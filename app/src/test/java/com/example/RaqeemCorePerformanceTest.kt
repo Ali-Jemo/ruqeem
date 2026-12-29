@@ -243,17 +243,21 @@ class RaqeemCorePerformanceTest {
             cacheFile.delete()
         }
 
-        // Verify 3-day rolling Adhan scheduler returns non-zero armed alarms
-        val settings = UserSettings()
+        // Verify 3-day rolling Adhan scheduler returns expected armed alarms
+        val defaultSettings = UserSettings()
         val timings = PrayerTimeCalculator.calculateForDate(
             Calendar.getInstance(),
-            settings.latitude,
-            settings.longitude,
-            settings.timeZoneOffsetHours,
-            settings.calculationMethod
+            defaultSettings.latitude,
+            defaultSettings.longitude,
+            defaultSettings.timeZoneOffsetHours,
+            defaultSettings.calculationMethod
         )
-        val armed = AdhanScheduler.scheduleDailyPrayers(context, settings, timings)
-        assertTrue("Expected >= 10 armed alarms across 3-day window, got $armed", armed >= 10)
+        val defaultArmed = AdhanScheduler.scheduleDailyPrayers(context, defaultSettings, timings)
+        assertTrue("Expected >= 6 armed alarms for 3 default Jafari prayers across 3 days, got $defaultArmed", defaultArmed >= 6)
+
+        val allFiveSettings = defaultSettings.copy(adhanAsr = true, adhanIsha = true)
+        val allFiveArmed = AdhanScheduler.scheduleDailyPrayers(context, allFiveSettings, timings)
+        assertTrue("Expected >= 10 armed alarms when all 5 prayers enabled across 3 days, got $allFiveArmed", allFiveArmed >= 10)
 
         // Process-scoped audio runtime returns stable singleton across ViewModel lifecycles
         val c1 = RaqeemAudioRuntime.getOrCreate(context)
