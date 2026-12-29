@@ -12,8 +12,10 @@ import com.example.data.local.DailyFardLogEntity
 import com.example.data.local.FavoriteDhikrEntity
 import com.example.data.local.FavoriteDuaEntity
 import com.example.data.local.KhatmahJuzEntity
+import com.example.data.local.OfflineCitiesStore
 import com.example.data.local.OfflineQuranStore
 import com.example.data.local.PersonalDhikrEntity
+import com.example.data.seed.RaqeemAudioCatalog
 import com.example.data.local.QadaDebtEntity
 import com.example.data.local.QuranBookmarkEntity
 import com.example.data.local.RaqeemDao
@@ -41,6 +43,7 @@ import com.example.domain.toArabicDigits
 import com.example.service.AdhanAudioCache
 import com.example.service.AdhanPlaybackService
 import com.example.service.AdhanScheduler
+import com.example.service.OfflineAudioDownloadManager
 import com.example.service.RaqeemAudioRuntime
 import com.example.service.RaqeemMediaService
 import kotlinx.coroutines.flow.Flow
@@ -323,6 +326,57 @@ class RaqeemCorePerformanceTest {
         assertTrue(kahf.isSuccess)
         assertEquals(110, kahf.getOrThrow().size)
         assertEquals(0, networkCalls)
+    }
+
+    @Test
+    fun `offline cities database searches Iraq and global cities with IANA timezones`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue(
+            "Offline cities failed to load: ${OfflineCitiesStore.lastLoadError}",
+            OfflineCitiesStore.ensureLoaded(context)
+        )
+        assertTrue("Expected > 5000 offline cities, got ${OfflineCitiesStore.cityCount()}", OfflineCitiesStore.cityCount() > 5000)
+
+        val karbala = OfflineCitiesStore.searchCities(context, "كربلاء")
+        assertTrue("Expected Karbala hit", karbala.any { it.id == "karbala" })
+        assertEquals(3.0, karbala.first { it.id == "karbala" }.toCityLocation().timeZoneOffsetHours, 0.01)
+
+        val mosul = OfflineCitiesStore.searchCities(context, "الموصل")
+        assertTrue("Expected Mosul hit", mosul.any { it.countryEn == "Iraq" && it.nameEn.equals("Mosul", ignoreCase = true) })
+
+        val dearborn = OfflineCitiesStore.searchCities(context, "Dearborn")
+        assertTrue("Expected Dearborn hit", dearborn.isNotEmpty())
+        val dearbornTz = dearborn.first().toCityLocation().timeZoneOffsetHours
+        assertTrue("Expected Detroit/Dearborn offset -5 or -4, got $dearbornTz", dearbornTz in -5.0..-4.0)
+
+        val london = OfflineCitiesStore.searchCities(context, "لندن")
+        assertTrue("Expected London hit", london.any { it.id == "london" })
+    }
+
+    @Test
+    fun `offline audio download manager resolves local files and catalog exposes all 114 surahs per reciter`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val reciter = RaqeemAudioCatalog.studioReciters.first()
+        val all114 = RaqeemAudioCatalog.fullSurahTracksForReciter(reciter)
+        assertEquals(114, all114.size)
+        assertTrue(all114.first().streamUrl.endsWith("/001.mp3"))
+        assertTrue(all114.last().streamUrl.endsWith("/114.mp3"))
+
+        val track = all114.first()
+        OfflineAudioDownloadManager.deleteTrack(context, track.id)
+        assertEquals(track.streamUrl, OfflineAudioDownloadManager.resolvePlaybackUrl(context, track.id, track.streamUrl))
+
+        val file = OfflineAudioDownloadManager.fileForTrack(context, track.id)
+        file.writeBytes(ByteArray(16 * 1024) { 7 })
+        try {
+            val ids = OfflineAudioDownloadManager.refreshState(context)
+            assertTrue(track.id in ids)
+            assertTrue(OfflineAudioDownloadManager.isDownloaded(context, track.id))
+            assertTrue(OfflineAudioDownloadManager.resolvePlaybackUrl(context, track.id, track.streamUrl).startsWith("file:"))
+            assertTrue(OfflineAudioDownloadManager.totalBytes.value >= 16 * 1024L)
+        } finally {
+            OfflineAudioDownloadManager.deleteTrack(context, track.id)
+        }
     }
 
     private class InMemoryRaqeemDao : RaqeemDao {

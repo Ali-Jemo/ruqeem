@@ -41,6 +41,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -52,6 +55,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueuePlayNext
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -67,6 +71,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -74,6 +79,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +101,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.local.OfflineQuranStore
 import com.example.data.seed.RaqeemAudioCatalog
 import com.example.domain.AudioEqPreset
 import com.example.domain.AudioPlayerSkin
@@ -108,6 +115,7 @@ import com.example.service.AudioPlaybackState
 import com.example.service.AudioQueueState
 import com.example.service.AudioRepeatMode
 import com.example.service.AudioTimelineState
+import com.example.service.OfflineAudioDownloadManager
 import com.example.ui.components.FluidWaveformBars
 import com.example.ui.components.RaqeemAsyncImage
 import com.example.ui.components.RaqeemSubScreenTopBar
@@ -170,19 +178,33 @@ fun RaqeemAudioStudioScreen(
     // Collect only low-frequency state here; isolate 4Hz timeline & 1Hz sleep timer into leaf composables!
     val queue by queueFlow.collectAsStateWithLifecycle()
     val fxState by fxFlow.collectAsStateWithLifecycle()
+    val downloadedIds by OfflineAudioDownloadManager.downloadedIds.collectAsStateWithLifecycle()
+    val downloadProgress by OfflineAudioDownloadManager.downloadProgress.collectAsStateWithLifecycle()
+    val totalDownloadedBytes by OfflineAudioDownloadManager.totalBytes.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { OfflineAudioDownloadManager.refreshState(context) }
+    }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
     val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
     val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
 
     var activeTab by remember { mutableStateOf(AudioStudioTab.NOW_PLAYING) }
-    var selectedLibraryCategory by remember { mutableIntStateOf(0) } // 0=الكل, 1=سور, 2=إذاعات, 3=أذان, 4=المفضلة
+    var selectedLibraryCategory by remember { mutableIntStateOf(0) } // 0=الكل, 1=كل السور 114, 2=إذاعات, 3=أذان, 4=المحفوظات, 5=المفضلة
+    var selectedReciterIdx by remember { mutableIntStateOf(0) }
+    var surahSearchQuery by remember { mutableStateOf("") }
     var showSyncedText by remember { mutableStateOf(true) }
     var showQueueSheet by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
 
-    val allCatalogTracks = remember(studioPrefs.localTracks) {
-        RaqeemAudioCatalog.allBuiltInTracks + studioPrefs.localTracks
+    val selectedStudioReciter = RaqeemAudioCatalog.studioReciters[selectedReciterIdx.coerceIn(0, RaqeemAudioCatalog.studioReciters.lastIndex)]
+    val fullSurahTracks = remember(selectedStudioReciter.id) {
+        RaqeemAudioCatalog.fullSurahTracksForReciter(selectedStudioReciter)
+    }
+
+    val allCatalogTracks = remember(studioPrefs.localTracks, fullSurahTracks) {
+        (RaqeemAudioCatalog.allBuiltInTracks + fullSurahTracks + studioPrefs.localTracks).distinctBy { it.id }
     }
 
     val currentTrack = queue.currentTrack ?: RaqeemAudioCatalog.quranSurahTracks.first()
@@ -555,6 +577,48 @@ fun RaqeemAudioStudioScreen(
                                         tag = "studio_eq_chip"
                                     )
                                 }
+                                if (!currentTrack.isLiveStream && !currentTrack.isLocal) {
+                                    item {
+                                        val isSaved = currentTrack.id in downloadedIds
+                                        val prog = downloadProgress[currentTrack.id]
+                                        val dlLabel = when {
+                                            isSaved -> "محفوظ بدون إنترنت ✓"
+                                            prog != null -> "تحميل ${toArabicDigits((prog * 100).toInt())}٪"
+                                            else -> "حفظ بدون إنترنت"
+                                        }
+                                        StudioQuickToolChip(
+                                            icon = if (isSaved) Icons.Filled.CloudDone else Icons.Filled.CloudDownload,
+                                            label = dlLabel,
+                                            active = isSaved || prog != null,
+                                            onClick = {
+                                                when {
+                                                    prog != null -> {
+                                                        OfflineAudioDownloadManager.cancelDownload(currentTrack.id)
+                                                        Toast.makeText(context, "تم إلغاء التحميل", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                    isSaved -> {
+                                                        Toast.makeText(context, "هذا المقطع محفوظ بالفعل للتشغيل بدون إنترنت", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                    else -> {
+                                                        OfflineAudioDownloadManager.startDownload(
+                                                            context = context,
+                                                            trackId = currentTrack.id,
+                                                            streamUrl = currentTrack.streamUrl
+                                                        ) { ok ->
+                                                            Toast.makeText(
+                                                                context,
+                                                                if (ok) "تم حفظ «${currentTrack.titleAr}» للتشغيل بدون إنترنت"
+                                                                else "تعذر حفظ الملف حالياً، تحقق من الإنترنت",
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            tag = "studio_download_current_chip"
+                                        )
+                                    }
+                                }
                             }
 
                             if (audioState.errorMessage != null) {
@@ -579,13 +643,42 @@ fun RaqeemAudioStudioScreen(
                     }
 
                     AudioStudioTab.LIBRARY -> {
-                        val categories = listOf("الكل", "تلاوات السور", "إذاعات مباشرة", "الأذان", "المفضلة")
-                        val filteredTracks = remember(selectedLibraryCategory, allCatalogTracks, studioPrefs.favoriteTrackIds) {
+                        val categories = listOf(
+                            "الكل",
+                            "كل السور (١١٤)",
+                            "إذاعات مباشرة",
+                            "الأذان",
+                            "المحفوظات (${toArabicDigits(downloadedIds.size)})",
+                            "المفضلة"
+                        )
+                        val filteredTracks = remember(
+                            selectedLibraryCategory,
+                            allCatalogTracks,
+                            fullSurahTracks,
+                            surahSearchQuery,
+                            downloadedIds,
+                            studioPrefs.favoriteTrackIds
+                        ) {
                             when (selectedLibraryCategory) {
-                                1 -> RaqeemAudioCatalog.quranSurahTracks
+                                1 -> {
+                                    val q = surahSearchQuery.trim()
+                                    if (q.isEmpty()) {
+                                        fullSurahTracks
+                                    } else {
+                                        val normQ = OfflineQuranStore.normalizeArabicForSearch(q)
+                                        fullSurahTracks.filter {
+                                            OfflineQuranStore.normalizeArabicForSearch(it.titleAr).contains(normQ) ||
+                                                it.id.contains(q, ignoreCase = true)
+                                        }
+                                    }
+                                }
                                 2 -> RaqeemAudioCatalog.liveRadioTracks
                                 3 -> RaqeemAudioCatalog.adhanTracks
-                                4 -> allCatalogTracks.filter { studioPrefs.favoriteTrackIds.contains(it.id) }
+                                4 -> downloadedIds.mapNotNull { id ->
+                                    RaqeemAudioCatalog.resolveTrackById(id)
+                                        ?: studioPrefs.localTracks.firstOrNull { it.id == id }
+                                }.sortedBy { it.titleAr }
+                                5 -> allCatalogTracks.filter { studioPrefs.favoriteTrackIds.contains(it.id) }
                                 else -> RaqeemAudioCatalog.allBuiltInTracks
                             }
                         }
@@ -623,11 +716,111 @@ fun RaqeemAudioStudioScreen(
                                 }
                             }
 
+                            // Reciter Picker + Instant Surah Search inside "كل السور (١١٤)"
+                            if (selectedLibraryCategory == 1) {
+                                item(key = "reciter_picker_bar") {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            itemsIndexed(RaqeemAudioCatalog.studioReciters) { idx, rec ->
+                                                val chosen = idx == selectedReciterIdx
+                                                Surface(
+                                                    onClick = { selectedReciterIdx = idx },
+                                                    shape = CircleShape,
+                                                    color = if (chosen) {
+                                                        MaterialTheme.colorScheme.primaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surface
+                                                    },
+                                                    modifier = Modifier.border(
+                                                        0.8.dp,
+                                                        if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                        CircleShape
+                                                    )
+                                                ) {
+                                                    Text(
+                                                        text = rec.nameAr,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        OutlinedTextField(
+                                            value = surahSearchQuery,
+                                            onValueChange = { surahSearchQuery = it },
+                                            placeholder = { Text("ابحث عن أي سورة للاستماع أو التحميل بدون إنترنت...") },
+                                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                            trailingIcon = {
+                                                if (surahSearchQuery.isNotEmpty()) {
+                                                    IconButton(onClick = { surahSearchQuery = "" }) {
+                                                        Icon(Icons.Filled.Close, contentDescription = "مسح")
+                                                    }
+                                                }
+                                            },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Offline Downloads Storage Summary Banner inside "المحفوظات"
+                            if (selectedLibraryCategory == 4) {
+                                item(key = "offline_storage_summary") {
+                                    SoftNeumorphCard(
+                                        cornerRadius = 18.dp,
+                                        surfaceColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(14.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(
+                                                    text = "التلاوات والأصوات المحفوظة بدون إنترنت",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                                Text(
+                                                    text = "${toArabicDigits(downloadedIds.size)} ملفات • المساحة: ${OfflineAudioDownloadManager.formatBytesAr(totalDownloadedBytes)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            if (downloadedIds.isNotEmpty()) {
+                                                TextButton(
+                                                    onClick = {
+                                                        coroutineScope.launch {
+                                                            OfflineAudioDownloadManager.clearAll(context)
+                                                            Toast.makeText(context, "تم مسح جميع الملفات الصوتية المحفوظة", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    }
+                                                ) {
+                                                    Text("مسح الكل", color = MaterialTheme.colorScheme.error)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             if (filteredTracks.isEmpty()) {
                                 item {
                                     SoftNeumorphCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
                                         Text(
-                                            text = "لا توجد مقاطع في هذه القائمة بعد — اضغط أيقونة القلب لحفظ مقاطعك المفضلة.",
+                                            text = if (selectedLibraryCategory == 4) {
+                                                "لا توجد تلاوات محفوظة بعد — اضغط أيقونة السحابة بجانب أي سورة أو أذان لتحميله والاستماع له في السفر والمراقد بدون إنترنت."
+                                            } else {
+                                                "لا توجد مقاطع في هذه القائمة بعد — اضغط أيقونة القلب لحفظ مقاطعك المفضلة."
+                                            },
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(20.dp)
@@ -637,11 +830,15 @@ fun RaqeemAudioStudioScreen(
                             } else {
                                 items(filteredTracks, key = { it.id }, contentType = { "studio_track_row" }) { track ->
                                     val isActive = audioState.activeKey == track.id
+                                    val isDownloaded = track.id in downloadedIds
+                                    val dlProgress = downloadProgress[track.id]
                                     StudioTrackRowCard(
                                         track = track,
                                         isActive = isActive,
                                         isPlaying = isActive && audioState.isPlaying,
                                         isFavorite = studioPrefs.favoriteTrackIds.contains(track.id),
+                                        isDownloaded = isDownloaded,
+                                        downloadProgress = dlProgress,
                                         onPlay = {
                                             onPlayTrack(track, filteredTracks)
                                             activeTab = AudioStudioTab.NOW_PLAYING
@@ -650,7 +847,39 @@ fun RaqeemAudioStudioScreen(
                                             onEnqueueNext(track)
                                             Toast.makeText(context, "أُضيف «${track.titleAr}» لقائمة الانتظار", Toast.LENGTH_SHORT).show()
                                         },
-                                        onToggleFavorite = { onToggleFavoriteTrack(track.id) }
+                                        onToggleFavorite = { onToggleFavoriteTrack(track.id) },
+                                        onDownloadAction = if (!track.isLiveStream && !track.isLocal) {
+                                            {
+                                                when {
+                                                    dlProgress != null -> {
+                                                        OfflineAudioDownloadManager.cancelDownload(track.id)
+                                                        Toast.makeText(context, "تم إلغاء التحميل", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                    isDownloaded -> {
+                                                        coroutineScope.launch {
+                                                            OfflineAudioDownloadManager.deleteTrack(context, track.id)
+                                                            Toast.makeText(context, "تم حذف النسخة المحفوظة لـ «${track.titleAr}»", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    }
+                                                    else -> {
+                                                        OfflineAudioDownloadManager.startDownload(
+                                                            context = context,
+                                                            trackId = track.id,
+                                                            streamUrl = track.streamUrl
+                                                        ) { ok ->
+                                                            Toast.makeText(
+                                                                context,
+                                                                if (ok) "تم حفظ «${track.titleAr}» للتشغيل بدون إنترنت"
+                                                                else "تعذر التحميل حالياً، تحقق من الاتصال",
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            null
+                                        }
                                     )
                                 }
                             }
@@ -1048,9 +1277,12 @@ private fun StudioTrackRowCard(
     isActive: Boolean,
     isPlaying: Boolean,
     isFavorite: Boolean,
+    isDownloaded: Boolean = false,
+    downloadProgress: Float? = null,
     onPlay: () -> Unit,
     onEnqueueNext: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onDownloadAction: (() -> Unit)? = null,
     onDeleteLocal: (() -> Unit)? = null
 ) {
     SoftNeumorphCard(
@@ -1101,14 +1333,37 @@ private fun StudioTrackRowCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${track.artistAr} • ${if (track.isLiveStream) "مباشر" else track.subtitleAr}",
+                    text = buildString {
+                        append(track.artistAr)
+                        append(" • ")
+                        append(if (track.isLiveStream) "مباشر" else track.subtitleAr)
+                        if (isDownloaded) append(" • محفوظ ✓")
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isDownloaded) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
+            if (onDownloadAction != null) {
+                IconButton(onClick = onDownloadAction) {
+                    if (downloadProgress != null) {
+                        CircularProgressIndicator(
+                            progress = { downloadProgress.coerceIn(0.05f, 1f) },
+                            strokeWidth = 2.2.dp,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (isDownloaded) Icons.Filled.CloudDone else Icons.Filled.CloudDownload,
+                            contentDescription = if (isDownloaded) "محفوظ بدون إنترنت (اضغط للحذف)" else "تحميل للاستماع بدون إنترنت",
+                            tint = if (isDownloaded) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
             IconButton(onClick = onEnqueueNext) {
                 Icon(
                     imageVector = Icons.Filled.QueuePlayNext,

@@ -5,6 +5,7 @@ import com.example.domain.AudioTrackCategory
 import com.example.domain.AudioTrackItem
 import com.example.domain.OpenQuranRadioCatalog
 import com.example.domain.SyncedTextLine
+import com.example.domain.toArabicDigits
 
 /**
  * Clean-room Islamic audio catalog for Raqeem Audio Studio:
@@ -228,5 +229,75 @@ object RaqeemAudioCatalog {
 
     val allBuiltInTracks: List<AudioTrackItem> by lazy {
         quranSurahTracks + liveRadioTracks + adhanTracks
+    }
+
+    data class StudioSurahReciter(
+        val id: String,
+        val nameAr: String,
+        val serverBaseUrl: String
+    )
+
+    val studioReciters: List<StudioSurahReciter> = listOf(
+        StudioSurahReciter("basit", "عبد الباسط عبد الصمد", "https://server7.mp3quran.net/basit"),
+        StudioSurahReciter("minsh", "محمد صديق المنشاوي", "https://server10.mp3quran.net/minsh"),
+        StudioSurahReciter("afs", "مشاري راشد العفاسي", "https://server8.mp3quran.net/afs"),
+        StudioSurahReciter("husr", "محمود خليل الحصري", "https://server13.mp3quran.net/husr"),
+        StudioSurahReciter("maher", "ماهر المعيقلي", "https://server12.mp3quran.net/maher")
+    )
+
+    private val surahArtworks = listOf(
+        R.drawable.img_wallpaper_quran_1798542812053,
+        R.drawable.img_wallpaper_shrine_1798542814551,
+        R.drawable.img_ziyarat_abbas_1798554791690,
+        R.drawable.img_block_night_sky_1798548561786,
+        R.drawable.img_wallpaper_kaaba_1798542810704,
+        R.drawable.img_ziyarat_najaf_1798554791110,
+        R.drawable.img_ziyarat_samarra_1798554793819,
+        R.drawable.img_hero_sanctuary_1798542810713
+    )
+
+    /**
+     * Generates all 114 full Surah MP3 tracks for a given open MP3Quran reciter so users can
+     * stream or download any Surah offline for travel and shrines.
+     */
+    fun fullSurahTracksForReciter(reciter: StudioSurahReciter): List<AudioTrackItem> {
+        return QuranCatalog.allSurahs.map { s ->
+            val sss = s.number.toString().padStart(3, '0')
+            AudioTrackItem(
+                id = "full_${reciter.id}_$sss",
+                titleAr = "سورة ${s.nameAr}",
+                artistAr = reciter.nameAr,
+                subtitleAr = "${if (s.isMeccan) "مكية" else "مدنية"} • ${toArabicDigits(s.ayahCount)} آية",
+                category = AudioTrackCategory.QURAN_SURAH,
+                streamUrl = "${reciter.serverBaseUrl}/$sss.mp3",
+                artworkRes = surahArtworks[(s.number - 1) % surahArtworks.size],
+                durationHintSec = (s.ayahCount * 12).coerceAtLeast(30)
+            )
+        }
+    }
+
+    /**
+     * Resolves any built-in track or 114-Surah reciter track by ID so offline downloaded items
+     * remain visible in "المحفوظات" across all 5 reciters and app restarts.
+     */
+    fun resolveTrackById(trackId: String): AudioTrackItem? {
+        allBuiltInTracks.firstOrNull { it.id == trackId }?.let { return it }
+        if (!trackId.startsWith("full_")) return null
+        val parts = trackId.split('_')
+        if (parts.size != 3) return null
+        val reciter = studioReciters.firstOrNull { it.id == parts[1] } ?: return null
+        val surahNum = parts[2].toIntOrNull()?.takeIf { it in 1..114 } ?: return null
+        val s = QuranCatalog.surahByNumber(surahNum)
+        val sss = surahNum.toString().padStart(3, '0')
+        return AudioTrackItem(
+            id = trackId,
+            titleAr = "سورة ${s.nameAr}",
+            artistAr = reciter.nameAr,
+            subtitleAr = "${if (s.isMeccan) "مكية" else "مدنية"} • ${toArabicDigits(s.ayahCount)} آية",
+            category = AudioTrackCategory.QURAN_SURAH,
+            streamUrl = "${reciter.serverBaseUrl}/$sss.mp3",
+            artworkRes = surahArtworks[(s.number - 1) % surahArtworks.size],
+            durationHintSec = (s.ayahCount * 12).coerceAtLeast(30)
+        )
     }
 }

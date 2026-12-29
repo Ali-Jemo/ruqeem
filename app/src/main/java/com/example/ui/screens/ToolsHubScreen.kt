@@ -85,6 +85,7 @@ import com.example.ui.components.AppHealthCheckDialog
 import com.example.ui.components.FluidWaveformBars
 import com.example.ui.components.GroupedSettingsCard
 import com.example.ui.components.IslamicSectionHeader
+import com.example.ui.components.OfflineCityPickerDialog
 import com.example.ui.components.RaqeemAsyncImage
 import com.example.ui.components.RaqeemSubScreenTopBar
 import com.example.ui.components.SettingsRowItem
@@ -622,43 +623,10 @@ fun SettingsScreen(
     }
 
     if (showCityDialog) {
-        AlertDialog(
-            onDismissRequest = { showCityDialog = false },
-            title = { Text("اختر المدينة") },
-            text = {
-                LazyColumn(
-                    modifier = Modifier.height(340.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(RaqeemStaticData.cities, key = { it.id }) { city ->
-                        val selected = city.id == settings.cityId
-                        Surface(
-                            onClick = {
-                                onSelectCity(city)
-                                showCityDialog = false
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(city.nameAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text(city.countryAr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showCityDialog = false }) { Text("إغلاق") } }
+        OfflineCityPickerDialog(
+            selectedCityId = settings.cityId,
+            onSelectCity = onSelectCity,
+            onDismiss = { showCityDialog = false }
         )
     }
 

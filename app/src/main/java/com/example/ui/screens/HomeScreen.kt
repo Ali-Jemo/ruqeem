@@ -114,6 +114,7 @@ import com.example.ui.LivePrayerUiState
 import com.example.ui.components.AdaptiveMetrics
 import com.example.ui.components.FluidTapHalo
 import com.example.ui.components.HeroSanctuaryArtOverlay
+import com.example.ui.components.OfflineCityPickerDialog
 import com.example.ui.components.RaqeemAsyncImage
 import com.example.ui.components.SoftNeumorphCard
 import com.example.ui.components.formatCountdownHmsAr
@@ -732,49 +733,12 @@ fun HomeScreen(
         )
     }
 
-    // City Picker Dialog
+    // Offline 7,200+ Iraqi & Global City Picker Dialog
     if (showCityPicker) {
-        AlertDialog(
-            onDismissRequest = { showCityPicker = false },
-            title = { Text("اختر المدينة") },
-            text = {
-                LazyColumn(
-                    modifier = Modifier.height(340.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(RaqeemStaticData.cities, key = { it.id }) { city ->
-                        val selected = city.id == prayerState.settings.cityId
-                        Surface(
-                            onClick = {
-                                onSelectCity(city)
-                                showCityPicker = false
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(city.nameAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text(city.countryAr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                if (selected) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showCityPicker = false }) { Text("إغلاق") }
-            }
+        OfflineCityPickerDialog(
+            selectedCityId = prayerState.settings.cityId,
+            onSelectCity = onSelectCity,
+            onDismiss = { showCityPicker = false }
         )
     }
 

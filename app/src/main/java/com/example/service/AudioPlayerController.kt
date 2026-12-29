@@ -379,8 +379,14 @@ class AudioPlayerController(
                 releasePlayerSync()
                 if (playbackGeneration.get() != myGen) return@withContext null
                 val resolvedUrl = appContext?.let { ctx ->
-                    RaqeemStaticData.muezzins.firstOrNull { it.previewStreamUrl == url }
-                        ?.let { AdhanAudioCache.resolvePlaybackUrl(ctx, it) }
+                    val offlineAudio = OfflineAudioDownloadManager.resolvePlaybackUrl(ctx, key, url)
+                    if (offlineAudio != url) {
+                        offlineAudio
+                    } else {
+                        RaqeemStaticData.muezzins.firstOrNull { it.previewStreamUrl == url }
+                            ?.let { AdhanAudioCache.resolvePlaybackUrl(ctx, it) }
+                            ?: url
+                    }
                 } ?: url
                 runCatching {
                     MediaPlayer().apply {
