@@ -2,10 +2,12 @@ package com.example.data.local
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -26,11 +28,46 @@ import com.example.domain.UserSettings
 import com.example.ui.theme.PaletteStyle
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "raqeem_settings")
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "raqeem_settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
 
-class SettingsDataStore(private val context: Context) {
+class SettingsDataStore(context: Context) {
+    private val appContext = context.applicationContext
+
+    // Memoize JSON-backed preference blobs by raw JSON string so rapid counter taps
+    // (Tasbeeh, Salawat, Walk Steps) never re-parse JSON or allocate fresh Lists/Maps.
+    @Volatile private var cachedBlocksPair: Pair<String?, List<HomeBlockConfig>>? = null
+    @Volatile private var cachedCustomPair: Pair<String?, List<CustomBlockPlugin>>? = null
+    @Volatile private var cachedWidgetStylesPair: Pair<String?, Map<String, DesktopWidgetStyleConfig>>? = null
+
+    private fun decodeBlocksCached(raw: String?): List<HomeBlockConfig> {
+        val prev = cachedBlocksPair
+        if (prev != null && prev.first == raw) return prev.second
+        val parsed = RaqeemBlockCatalog.decodeLayout(raw)
+        cachedBlocksPair = raw to parsed
+        return parsed
+    }
+
+    private fun decodeCustomPluginsCached(raw: String?): List<CustomBlockPlugin> {
+        val prev = cachedCustomPair
+        if (prev != null && prev.first == raw) return prev.second
+        val parsed = RaqeemBlockCatalog.decodeCustomPlugins(raw)
+        cachedCustomPair = raw to parsed
+        return parsed
+    }
+
+    private fun decodeDesktopStylesCached(raw: String?): Map<String, DesktopWidgetStyleConfig> {
+        val prev = cachedWidgetStylesPair
+        if (prev != null && prev.first == raw) return prev.second
+        val parsed = RaqeemBlockCatalog.decodeDesktopStyles(raw)
+        cachedWidgetStylesPair = raw to parsed
+        return parsed
+    }
 
     private object Keys {
         val CITY_ID = stringPreferencesKey("city_id")
@@ -66,7 +103,7 @@ class SettingsDataStore(private val context: Context) {
         val DESKTOP_WIDGET_STYLES_JSON = stringPreferencesKey("desktop_widget_styles_json")
     }
 
-    val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
+    val settingsFlow: Flow<UserSettings> = appContext.dataStore.data.map { prefs ->
         UserSettings(
             cityId = prefs[Keys.CITY_ID] ?: "karbala",
             cityNameAr = prefs[Keys.CITY_NAME] ?: "كربلاء المقدسة",
@@ -97,16 +134,16 @@ class SettingsDataStore(private val context: Context) {
             dailyTasbeehTotal = prefs[Keys.DAILY_TASBEEH] ?: 0,
             savedWalkSteps = prefs[Keys.WALK_STEPS] ?: 0,
             backdropStyle = HomeBackdropStyle.fromId(prefs[Keys.BACKDROP_STYLE] ?: HomeBackdropStyle.QUIET_MINIMAL.id),
-            homeBlocks = RaqeemBlockCatalog.decodeLayout(prefs[Keys.HOME_BLOCKS_JSON]),
-            customBlocks = RaqeemBlockCatalog.decodeCustomPlugins(prefs[Keys.CUSTOM_BLOCKS_JSON]),
+            homeBlocks = decodeBlocksCached(prefs[Keys.HOME_BLOCKS_JSON]),
+            customBlocks = decodeCustomPluginsCached(prefs[Keys.CUSTOM_BLOCKS_JSON]),
             salawatTotal = prefs[Keys.SALAWAT_TOTAL] ?: 0,
             desktopWidgetTheme = DesktopWidgetTheme.fromId(prefs[Keys.DESKTOP_WIDGET_THEME] ?: DesktopWidgetTheme.LIGHT_MARBLE.id),
-            desktopWidgetStyles = RaqeemBlockCatalog.decodeDesktopStyles(prefs[Keys.DESKTOP_WIDGET_STYLES_JSON])
+            desktopWidgetStyles = decodeDesktopStylesCached(prefs[Keys.DESKTOP_WIDGET_STYLES_JSON])
         )
-    }
+    }.distinctUntilChanged()
 
     suspend fun updateCity(city: CityLocation) {
-        context.dataStore.edit {
+        appContext.dataStore.edit {
             it[Keys.CITY_ID] = city.id
             it[Keys.CITY_NAME] = city.nameAr
             it[Keys.LATITUDE] = city.latitude
@@ -116,7 +153,7 @@ class SettingsDataStore(private val context: Context) {
     }
 
     suspend fun updateGpsLocation(nameAr: String, lat: Double, lon: Double, tzOffset: Double) {
-        context.dataStore.edit {
+        appContext.dataStore.edit {
             it[Keys.CITY_ID] = "gps"
             it[Keys.CITY_NAME] = nameAr
             it[Keys.LATITUDE] = lat
@@ -126,15 +163,15 @@ class SettingsDataStore(private val context: Context) {
     }
 
     suspend fun updateCalculationMethod(method: CalculationMethod) {
-        context.dataStore.edit { it[Keys.CALC_METHOD] = method.id }
+        appContext.dataStore.edit { it[Keys.CALC_METHOD] = method.id }
     }
 
     suspend fun updateHijriOffset(offset: Int) {
-        context.dataStore.edit { it[Keys.HIJRI_OFFSET] = offset.coerceIn(-2, 2) }
+        appContext.dataStore.edit { it[Keys.HIJRI_OFFSET] = offset.coerceIn(-2, 2) }
     }
 
     suspend fun updateAdhanToggle(prayer: PrayerName, enabled: Boolean) {
-        context.dataStore.edit {
+        appContext.dataStore.edit {
             when (prayer) {
                 PrayerName.FAJR -> it[Keys.ADHAN_FAJR] = enabled
                 PrayerName.DHUHR -> it[Keys.ADHAN_DHUHR] = enabled
@@ -147,101 +184,101 @@ class SettingsDataStore(private val context: Context) {
     }
 
     suspend fun updateMuezzin(muezzinId: String) {
-        context.dataStore.edit { it[Keys.MUEZZIN_ID] = muezzinId }
+        appContext.dataStore.edit { it[Keys.MUEZZIN_ID] = muezzinId }
     }
 
     suspend fun updateReciter(reciter: QuranReciter) {
-        context.dataStore.edit { it[Keys.RECITER_ID] = reciter.id }
+        appContext.dataStore.edit { it[Keys.RECITER_ID] = reciter.id }
     }
 
     suspend fun updateLastRead(surahNumber: Int, ayahNumber: Int) {
-        context.dataStore.edit {
+        appContext.dataStore.edit {
             it[Keys.LAST_SURAH] = surahNumber
             it[Keys.LAST_AYAH] = ayahNumber
         }
     }
 
     suspend fun updateQuranFontSize(sp: Float) {
-        context.dataStore.edit { it[Keys.QURAN_FONT_SP] = sp.coerceIn(18f, 38f) }
+        appContext.dataStore.edit { it[Keys.QURAN_FONT_SP] = sp.coerceIn(18f, 38f) }
     }
 
     suspend fun updateDuaFontSize(sp: Float) {
-        context.dataStore.edit { it[Keys.DUA_FONT_SP] = sp.coerceIn(16f, 36f) }
+        appContext.dataStore.edit { it[Keys.DUA_FONT_SP] = sp.coerceIn(16f, 36f) }
     }
 
     suspend fun updateFontPreset(preset: FontSizePreset) {
-        context.dataStore.edit {
+        appContext.dataStore.edit {
             it[Keys.QURAN_FONT_SP] = preset.quranSp
             it[Keys.DUA_FONT_SP] = preset.duaSp
         }
     }
 
     suspend fun updateThemeMode(mode: ThemeMode) {
-        context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+        appContext.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
     suspend fun updatePaletteStyle(style: PaletteStyle) {
-        context.dataStore.edit { it[Keys.PALETTE_STYLE] = style.name }
+        appContext.dataStore.edit { it[Keys.PALETTE_STYLE] = style.name }
     }
 
     suspend fun updateUiSurfaceStyle(style: UiSurfaceStyle) {
-        context.dataStore.edit { it[Keys.UI_SURFACE_STYLE] = style.id }
+        appContext.dataStore.edit { it[Keys.UI_SURFACE_STYLE] = style.id }
     }
 
     suspend fun updateAutoUpdateLocation(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.AUTO_UPDATE_LOC] = enabled }
+        appContext.dataStore.edit { it[Keys.AUTO_UPDATE_LOC] = enabled }
     }
 
     suspend fun incrementFatihaParticipations() {
-        context.dataStore.edit {
+        appContext.dataStore.edit {
             val current = it[Keys.FATIHA_COUNT] ?: 0
             it[Keys.FATIHA_COUNT] = current + 1
         }
     }
 
     suspend fun incrementDailyTasbeeh(delta: Int = 1) {
-        context.dataStore.edit {
+        appContext.dataStore.edit {
             val current = it[Keys.DAILY_TASBEEH] ?: 0
             it[Keys.DAILY_TASBEEH] = (current + delta).coerceAtLeast(0)
         }
     }
 
     suspend fun resetDailyTasbeeh() {
-        context.dataStore.edit { it[Keys.DAILY_TASBEEH] = 0 }
+        appContext.dataStore.edit { it[Keys.DAILY_TASBEEH] = 0 }
     }
 
     suspend fun updateWalkSteps(steps: Int) {
-        context.dataStore.edit { it[Keys.WALK_STEPS] = steps.coerceAtLeast(0) }
+        appContext.dataStore.edit { it[Keys.WALK_STEPS] = steps.coerceAtLeast(0) }
     }
 
     suspend fun updateBackdropStyle(style: HomeBackdropStyle) {
-        context.dataStore.edit { it[Keys.BACKDROP_STYLE] = style.id }
+        appContext.dataStore.edit { it[Keys.BACKDROP_STYLE] = style.id }
     }
 
     suspend fun updateHomeBlocks(blocks: List<HomeBlockConfig>) {
-        context.dataStore.edit { it[Keys.HOME_BLOCKS_JSON] = RaqeemBlockCatalog.encodeLayout(blocks) }
+        appContext.dataStore.edit { it[Keys.HOME_BLOCKS_JSON] = RaqeemBlockCatalog.encodeLayout(blocks) }
     }
 
     suspend fun updateCustomBlocks(plugins: List<CustomBlockPlugin>) {
-        context.dataStore.edit { it[Keys.CUSTOM_BLOCKS_JSON] = RaqeemBlockCatalog.encodeCustomPlugins(plugins) }
+        appContext.dataStore.edit { it[Keys.CUSTOM_BLOCKS_JSON] = RaqeemBlockCatalog.encodeCustomPlugins(plugins) }
     }
 
     suspend fun incrementSalawat(delta: Int = 1) {
-        context.dataStore.edit {
+        appContext.dataStore.edit {
             val current = it[Keys.SALAWAT_TOTAL] ?: 0
             it[Keys.SALAWAT_TOTAL] = (current + delta).coerceAtLeast(0)
         }
     }
 
     suspend fun resetSalawat() {
-        context.dataStore.edit { it[Keys.SALAWAT_TOTAL] = 0 }
+        appContext.dataStore.edit { it[Keys.SALAWAT_TOTAL] = 0 }
     }
 
     suspend fun updateDesktopWidgetTheme(theme: DesktopWidgetTheme) {
-        context.dataStore.edit { it[Keys.DESKTOP_WIDGET_THEME] = theme.id }
+        appContext.dataStore.edit { it[Keys.DESKTOP_WIDGET_THEME] = theme.id }
     }
 
     suspend fun updateDesktopWidgetStyles(styles: Map<String, DesktopWidgetStyleConfig>) {
-        context.dataStore.edit { it[Keys.DESKTOP_WIDGET_STYLES_JSON] = RaqeemBlockCatalog.encodeDesktopStyles(styles) }
+        appContext.dataStore.edit { it[Keys.DESKTOP_WIDGET_STYLES_JSON] = RaqeemBlockCatalog.encodeDesktopStyles(styles) }
     }
 }

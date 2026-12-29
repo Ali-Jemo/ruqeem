@@ -30,3 +30,11 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 -dontwarn okhttp3.internal.platform.**
+
+# Strip verbose/debug logging calls in release builds for smaller DEX & lower runtime overhead
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

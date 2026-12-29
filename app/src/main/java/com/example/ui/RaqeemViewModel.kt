@@ -44,19 +44,31 @@ import com.example.ui.theme.PaletteStyle
 import com.example.ui.theme.ThemeMode
 import com.example.widget.RaqeemWidgetUpdater
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+
+@Immutable
+data class RaqeemThemeConfig(
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val paletteStyle: PaletteStyle = PaletteStyle.EMERALD_ISLAMIC,
+    val surfaceStyle: UiSurfaceStyle = UiSurfaceStyle.SOFT_NEUMORPH
+)
 
 sealed interface SurahContentState {
     data object Idle : SurahContentState
@@ -120,6 +132,17 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         initialValue = UserSettings()
     )
 
+    // Dedicated narrow theme slice so non-theme changes (ticks, tasbeeh, bookmarks)
+    // never recompose the root RaqeemTheme or app shell.
+    val themeConfig: StateFlow<RaqeemThemeConfig> = settings
+        .map { RaqeemThemeConfig(it.themeMode, it.paletteStyle, it.uiSurfaceStyle) }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = RaqeemThemeConfig()
+        )
+
     val bookmarks: StateFlow<List<QuranBookmarkEntity>> = repository.bookmarksFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -162,8 +185,17 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         initialValue = emptyList()
     )
 
-    val todayFardLog: StateFlow<DailyFardLogEntity> = repository.observeDailyFard(todayDateKey)
-        .map { it ?: DailyFardLogEntity(dateKey = todayDateKey) }
+    private val _minuteTick = MutableStateFlow(System.currentTimeMillis() / 60_000L)
+    private val _remainingSeconds = MutableStateFlow(3600)
+    val remainingSeconds: StateFlow<Int> = _remainingSeconds.asStateFlow()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val todayFardLog: StateFlow<DailyFardLogEntity> = _minuteTick
+        .map { todayDateKey }
+        .distinctUntilChanged()
+        .flatMapLatest { dateKey ->
+            repository.observeDailyFard(dateKey).map { it ?: DailyFardLogEntity(dateKey = dateKey) }
+        }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -183,10 +215,6 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = 0
     )
-
-    private val _minuteTick = MutableStateFlow(System.currentTimeMillis() / 60_000L)
-    private val _remainingSeconds = MutableStateFlow(3600)
-    val remainingSeconds: StateFlow<Int> = _remainingSeconds.asStateFlow()
 
     val livePrayerState: StateFlow<LivePrayerUiState> = combine(settings, _minuteTick) { userSettings, _ ->
         val now = Calendar.getInstance()
@@ -209,11 +237,13 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
             gregorianDateAr = HijriCalendarEngine.formatGregorianAr(now),
             currentHour24 = now.get(Calendar.HOUR_OF_DAY)
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = LivePrayerUiState()
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = LivePrayerUiState()
+        )
 
     private val _homeBlocksOverride = MutableStateFlow<List<HomeBlockConfig>?>(null)
 
@@ -227,22 +257,37 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _surahState = MutableStateFlow<SurahContentState>(SurahContentState.Idle)
     val surahState: StateFlow<SurahContentState> = _surahState.asStateFlow()
+    private var lastLoadedReciterId: String? = null
 
     private val _aladhanCheckState = MutableStateFlow<AladhanCheckState>(AladhanCheckState.Idle)
     val aladhanCheckState: StateFlow<AladhanCheckState> = _aladhanCheckState.asStateFlow()
 
     init {
-        // Lightweight 1-second countdown ticker: updates ONLY _remainingSeconds (never recomposes root app!)
+        // Lifecycle-aware, zero-drift 1Hz ticker: runs ONLY while a countdown UI is actively
+        // visible on screen, consuming 0% CPU and 0 wakeups while the app is backgrounded.
         viewModelScope.launch {
-            while (true) {
-                delay(1000L)
-                val nextRem = (_remainingSeconds.value - 1).coerceAtLeast(0)
-                _remainingSeconds.value = nextRem
-                val nowMin = System.currentTimeMillis() / 60_000L
-                if (nowMin != _minuteTick.value || nextRem == 0) {
-                    _minuteTick.value = nowMin
+            _remainingSeconds.subscriptionCount
+                .map { it > 0 }
+                .distinctUntilChanged()
+                .collectLatest { hasSubscribers ->
+                    if (!hasSubscribers) return@collectLatest
+                    _minuteTick.value = System.currentTimeMillis() / 60_000L
+                    while (true) {
+                        val sleepMs = (1000L - (System.currentTimeMillis() % 1000L)).coerceAtLeast(50L)
+                        delay(sleepMs)
+                        val nextRem = (_remainingSeconds.value - 1).coerceAtLeast(0)
+                        _remainingSeconds.value = nextRem
+                        val nowMin = System.currentTimeMillis() / 60_000L
+                        if (nowMin != _minuteTick.value || nextRem == 0) {
+                            _minuteTick.value = nowMin
+                        }
+                    }
                 }
-            }
+        }
+        // Gently warm the user's last-read Surah from local Room cache into RAM on IO thread
+        viewModelScope.launch(Dispatchers.IO) {
+            val initialSettings = runCatching { repository.settingsFlow.first() }.getOrNull() ?: return@launch
+            repository.prewarmSurah(initialSettings.lastReadSurah)
         }
         // Only reschedule Adhan alarms off the Main thread when prayer-timing or alarm settings actually change
         viewModelScope.launch(Dispatchers.IO) {
@@ -267,26 +312,35 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch(Dispatchers.IO) {
             settings
                 .map { s ->
-                    "${s.cityId}|${s.calculationMethod.id}|${s.hijriOffsetDays}|${s.dailyTasbeehTotal}|${s.desktopWidgetTheme.id}|${s.desktopWidgetStyles}"
+                    "${s.cityId}|${s.calculationMethod.id}|${s.hijriOffsetDays}|${s.dailyTasbeehTotal}|${s.desktopWidgetTheme.id}|${s.desktopWidgetStyles}" to s
                 }
-                .distinctUntilChanged()
-                .collect {
-                    RaqeemWidgetUpdater.refreshAll(getApplication())
+                .distinctUntilChanged { old, new -> old.first == new.first }
+                .collect { (_, s) ->
+                    RaqeemWidgetUpdater.refreshAll(getApplication(), s)
                 }
         }
     }
 
-    fun loadSurah(surahNumber: Int, forceReload: Boolean = false) {
+    fun loadSurah(surahNumber: Int, forceReload: Boolean = false, reciterOverride: QuranReciter? = null) {
+        val reciter = reciterOverride ?: settings.value.selectedReciter
         val current = _surahState.value
-        if (!forceReload && current is SurahContentState.Success && current.surahNumber == surahNumber) {
+        if (!forceReload &&
+            current is SurahContentState.Success &&
+            current.surahNumber == surahNumber &&
+            lastLoadedReciterId == reciter.id
+        ) {
             return
         }
-        val reciter = settings.value.selectedReciter
         viewModelScope.launch {
-            _surahState.value = SurahContentState.Loading(surahNumber)
-            val result = repository.loadSurahAyahs(surahNumber, reciter)
+            if (current !is SurahContentState.Success || current.surahNumber != surahNumber) {
+                _surahState.value = SurahContentState.Loading(surahNumber)
+            }
+            val result = repository.loadSurahAyahs(surahNumber, reciter, forceReload = forceReload)
             _surahState.value = result.fold(
-                onSuccess = { SurahContentState.Success(surahNumber, it) },
+                onSuccess = {
+                    lastLoadedReciterId = reciter.id
+                    SurahContentState.Success(surahNumber, it)
+                },
                 onFailure = { SurahContentState.Error(surahNumber, it.message ?: "تعذر تحميل السورة") }
             )
             repository.updateLastRead(surahNumber, 1)
@@ -323,7 +377,8 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             repository.updateReciter(reciter)
             if (currentSurahNumber != null) {
-                loadSurah(currentSurahNumber, forceReload = true)
+                // Re-maps audio URLs instantaneously from RAM/Room cache without re-fetching Surah text
+                loadSurah(currentSurahNumber, forceReload = false, reciterOverride = reciter)
             }
         }
     }
@@ -402,7 +457,7 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch {
             repository.saveDailyFard(updated)
-            RaqeemWidgetUpdater.refreshAll(getApplication())
+            RaqeemWidgetUpdater.refreshAll(getApplication(), settings.value)
         }
     }
 

@@ -514,7 +514,7 @@ private fun QuranIndexPane(
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(filteredSurahs, key = { it.number }) { surah ->
+                    items(filteredSurahs, key = { it.number }, contentType = { "surah_row" }) { surah ->
                         SurahRowCard(
                             surah = surah,
                             isSelected = activeSurahNumber == surah.number,
@@ -532,7 +532,7 @@ private fun QuranIndexPane(
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items((1..30).toList(), key = { it }) { juz ->
+                    items((1..30).toList(), key = { it }, contentType = { "juz_row" }) { juz ->
                         val firstSurahInJuz = remember(juz) {
                             QuranCatalog.allSurahs.firstOrNull { it.startJuz >= juz }
                                 ?: QuranCatalog.allSurahs.last()
@@ -635,7 +635,7 @@ private fun QuranIndexPane(
                             }
                         }
                     }
-                    items(OpenQuranRadioCatalog.stations, key = { it.id }) { station ->
+                    items(OpenQuranRadioCatalog.stations, key = { it.id }, contentType = { "radio_row" }) { station ->
                         val isPlaying = audioState.activeKey == station.id &&
                             (audioState.isPlaying || audioState.isBuffering)
                         SoftNeumorphCard(
@@ -753,7 +753,7 @@ private fun QuranIndexPane(
                         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(bookmarks, key = { it.id }) { bm ->
+                        items(bookmarks, key = { it.id }, contentType = { "bookmark_row" }) { bm ->
                             SoftNeumorphCard(
                                 onClick = { onSelectSurah(bm.surahNumber) },
                                 cornerRadius = 20.dp,

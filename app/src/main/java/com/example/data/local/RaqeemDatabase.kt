@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -12,6 +13,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 
+@Immutable
 @Entity(tableName = "cached_ayahs", primaryKeys = ["surahNumber", "numberInSurah"])
 data class CachedAyahEntity(
     val surahNumber: Int,
@@ -20,6 +22,7 @@ data class CachedAyahEntity(
     val tafsirAr: String
 )
 
+@Immutable
 @Entity(tableName = "quran_bookmarks")
 data class QuranBookmarkEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
@@ -30,18 +33,21 @@ data class QuranBookmarkEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "favorite_duas")
 data class FavoriteDuaEntity(
     @PrimaryKey val duaId: String,
     val savedAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "favorite_adhkar")
 data class FavoriteDhikrEntity(
     @PrimaryKey val dhikrId: String,
     val savedAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "custom_tasbeeh")
 data class CustomTasbeehEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
@@ -51,6 +57,7 @@ data class CustomTasbeehEntity(
     val currentCount: Int = 0
 )
 
+@Immutable
 @Entity(tableName = "khatmah_juz")
 data class KhatmahJuzEntity(
     @PrimaryKey val juzNumber: Int,
@@ -58,6 +65,7 @@ data class KhatmahJuzEntity(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "personal_adhkar")
 data class PersonalDhikrEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
@@ -68,6 +76,7 @@ data class PersonalDhikrEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "daily_fard_log")
 data class DailyFardLogEntity(
     @PrimaryKey val dateKey: String, // e.g. "2026-12-29"
@@ -78,6 +87,7 @@ data class DailyFardLogEntity(
     val ishaDone: Boolean = false
 )
 
+@Immutable
 @Entity(tableName = "qada_debt")
 data class QadaDebtEntity(
     @PrimaryKey val id: Int = 1,

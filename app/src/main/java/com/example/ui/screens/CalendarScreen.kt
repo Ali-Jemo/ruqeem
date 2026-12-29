@@ -90,6 +90,18 @@ fun CalendarScreen(
         HijriCalendarEngine.occasionsForMonth(displayMonth)
     }
     val occasionDays = remember(monthOccasions) { monthOccasions.map { it.hijriDay }.toSet() }
+    // Pre-compute all Gregorian day numbers for the displayed Hijri month once instead of per recomposition
+    val monthGregorianDays = remember(displayYear, displayMonth, monthLength, prayerState.settings.hijriOffsetDays) {
+        IntArray(monthLength + 1) { d ->
+            if (d == 0) 0
+            else HijriCalendarEngine.convertHijriToGregorian(
+                displayYear,
+                displayMonth,
+                d,
+                prayerState.settings.hijriOffsetDays
+            ).third
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -261,12 +273,7 @@ fun CalendarScreen(
                                                         displayMonth == prayerState.hijriDate.month &&
                                                         dayNum == prayerState.hijriDate.day
                                                     val hasEvent = occasionDays.contains(dayNum)
-                                                    val (_, _, gDay) = HijriCalendarEngine.convertHijriToGregorian(
-                                                        displayYear,
-                                                        displayMonth,
-                                                        dayNum,
-                                                        prayerState.settings.hijriOffsetDays
-                                                    )
+                                                    val gDay = monthGregorianDays[dayNum]
                                                     Box(
                                                         modifier = Modifier
                                                             .weight(1f)

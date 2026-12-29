@@ -106,12 +106,14 @@ data class PrayerTimings(
     )
 }
 
+@Immutable
 data class MonthlyPrayerRow(
     val dayOfMonth: Int,
     val hijriDayText: String,
     val timings: PrayerTimings
 )
 
+@Immutable
 data class HolyDestination(
     val id: String,
     val nameAr: String,
@@ -166,6 +168,7 @@ enum class QuranReciter(
     }
 }
 
+@Immutable
 data class QuranRadioStation(
     val id: String,
     val titleAr: String,
@@ -256,6 +259,7 @@ data class HijriDate(
     fun shortAr(): String = "${toArabicDigits(day)} $monthNameAr ${toArabicDigits(year)}"
 }
 
+@Immutable
 data class IslamicOccasion(
     val hijriMonth: Int,
     val hijriDay: Int,
@@ -264,6 +268,7 @@ data class IslamicOccasion(
     val isJoyous: Boolean = true
 )
 
+@Immutable
 data class PilgrimSite(
     val id: String,
     val nameAr: String,
@@ -274,6 +279,7 @@ data class PilgrimSite(
     val longitude: Double
 )
 
+@Immutable
 data class WallpaperItem(
     val id: String,
     val titleAr: String,
@@ -281,6 +287,7 @@ data class WallpaperItem(
     @DrawableRes val drawableRes: Int
 )
 
+@Immutable
 data class MuezzinItem(
     val id: String,
     val nameAr: String,
@@ -306,6 +313,7 @@ data class DhikrItem(
     val virtueAr: String
 )
 
+@Immutable
 data class HajjRitualStep(
     val stepNumber: Int,
     val titleAr: String,
@@ -314,6 +322,7 @@ data class HajjRitualStep(
     val duaAr: String
 )
 
+@Immutable
 data class RamadanDayDua(
     val day: Int,
     val duaAr: String

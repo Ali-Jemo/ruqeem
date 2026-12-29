@@ -1,0 +1,210 @@
+package com.example
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.RaqeemRepository
+import com.example.data.local.CachedAyahEntity
+import com.example.data.local.CustomTasbeehEntity
+import com.example.data.local.DailyFardLogEntity
+import com.example.data.local.FavoriteDhikrEntity
+import com.example.data.local.FavoriteDuaEntity
+import com.example.data.local.KhatmahJuzEntity
+import com.example.data.local.PersonalDhikrEntity
+import com.example.data.local.QadaDebtEntity
+import com.example.data.local.QuranBookmarkEntity
+import com.example.data.local.RaqeemDao
+import com.example.data.local.SettingsDataStore
+import com.example.data.remote.AyahDto
+import com.example.data.remote.QuranApiService
+import com.example.data.remote.QuranEditionsResponse
+import com.example.data.remote.SurahEditionDto
+import com.example.domain.BlockSize
+import com.example.domain.CalculationMethod
+import com.example.domain.CustomBlockPlugin
+import com.example.domain.DesktopWidgetSize
+import com.example.domain.DesktopWidgetStyleConfig
+import com.example.domain.HijriCalendarEngine
+import com.example.domain.HomeBlockConfig
+import com.example.domain.PrayerTimeCalculator
+import com.example.domain.QuranReciter
+import com.example.domain.RaqeemBlockCatalog
+import com.example.domain.RaqeemBlockIds
+import com.example.domain.formatMinutes12hAr
+import com.example.domain.toArabicDigits
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.Calendar
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class RaqeemCorePerformanceTest {
+
+    @Test
+    fun `prayer timings are monotonically ordered across methods`() {
+        val cal = Calendar.getInstance().apply { set(2026, Calendar.MARCH, 15, 10, 0, 0) }
+        val karbala = PrayerTimeCalculator.calculateForDate(cal, 32.6160, 44.0249, 3.0, CalculationMethod.JAFARI)
+        assertTrue(karbala.fajrMinutes < karbala.sunriseMinutes)
+        assertTrue(karbala.sunriseMinutes < karbala.dhuhrMinutes)
+        assertTrue(karbala.dhuhrMinutes < karbala.asrMinutes)
+        assertTrue(karbala.asrMinutes < karbala.maghribMinutes)
+        assertTrue(karbala.maghribMinutes < karbala.ishaMinutes)
+
+        val mecca = PrayerTimeCalculator.calculateForDate(cal, 21.4225, 39.8262, 3.0, CalculationMethod.UMM_AL_QURA)
+        assertEquals(90, (mecca.ishaMinutes - mecca.maghribMinutes + 1440) % 1440)
+
+        // Karbala to Kaaba bearing is south-southwest (~197 deg)
+        val bearing = PrayerTimeCalculator.calculateBearing(32.6160, 44.0249, 21.4225, 39.8262)
+        assertTrue("Expected Karbala Qibla bearing near 197 deg, got $bearing", bearing in 192.0..205.0)
+    }
+
+    @Test
+    fun `hijri calendar conversion round trips accurately`() {
+        val hijri = HijriCalendarEngine.convertGregorianToHijri(2026, 3, 20, 0)
+        val (gy, gm, gd) = HijriCalendarEngine.convertHijriToGregorian(hijri.year, hijri.month, hijri.day, 0)
+        assertEquals(2026, gy)
+        assertEquals(3, gm)
+        assertEquals(20, gd)
+        val monthLen = HijriCalendarEngine.hijriMonthLength(hijri.year, hijri.month)
+        assertTrue(monthLen in 29..30)
+    }
+
+    @Test
+    fun `block catalog json and share code round trip cleanly`() {
+        val layout = listOf(
+            HomeBlockConfig(RaqeemBlockIds.CONTINUE_READING, BlockSize.EXPANDED, true, 0.85f, 0xFF0D7A5FL),
+            HomeBlockConfig(RaqeemBlockIds.MINI_TASBEEH, BlockSize.COMPACT, true, 0.92f, null)
+        )
+        val decodedLayout = RaqeemBlockCatalog.decodeLayout(RaqeemBlockCatalog.encodeLayout(layout))
+        assertEquals(layout, decodedLayout)
+
+        val styles = mapOf(
+            "desktop_prayer" to DesktopWidgetStyleConfig(
+                opacity = 0.8f,
+                accentHex = 0xFF2DD49AL,
+                bgTintHex = 0xFF0A2E25L,
+                size = DesktopWidgetSize.LARGE
+            )
+        )
+        val decodedStyles = RaqeemBlockCatalog.decodeDesktopStyles(RaqeemBlockCatalog.encodeDesktopStyles(styles))
+        assertEquals(styles, decodedStyles)
+
+        val plugin = CustomBlockPlugin(
+            id = "test_plugin",
+            titleAr = "ورد الصباح",
+            bodyAr = "سبحان الله وبحمده",
+            hasCounter = true,
+            targetCount = 100
+        )
+        val shareDecoded = CustomBlockPlugin.decodeShareCode(plugin.encodeShareCode())
+        assertNotNull(shareDecoded)
+        assertEquals(plugin.titleAr, shareDecoded!!.titleAr)
+        assertEquals(plugin.targetCount, shareDecoded.targetCount)
+    }
+
+    @Test
+    fun `arabic digits and 12h time formatter handle boundaries`() {
+        assertEquals("١٢:٠٠ ص", formatMinutes12hAr(0))
+        assertEquals("١٢:٠٠ م", formatMinutes12hAr(720))
+        assertEquals("١١:٥٩ م", formatMinutes12hAr(1439))
+        assertEquals("٢٠٢٦", toArabicDigits(2026))
+    }
+
+    @Test
+    fun `repository loadSurahAyahs is cache-first and switches reciters without extra network calls`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fakeDao = InMemoryRaqeemDao()
+        var remoteCalls = 0
+        val fakeApi = object : QuranApiService {
+            override suspend fun getSurahWithTafsirAndAudio(
+                surahNumber: Int,
+                reciterEdition: String
+            ): QuranEditionsResponse {
+                remoteCalls += 1
+                val ayahs = listOf(
+                    AyahDto(1, 1, "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", "https://example.com/1.mp3"),
+                    AyahDto(2, 2, "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ", "https://example.com/2.mp3")
+                )
+                return QuranEditionsResponse(
+                    code = 200,
+                    status = "OK",
+                    data = listOf(
+                        SurahEditionDto(surahNumber, "الفاتحة", ayahs),
+                        SurahEditionDto(surahNumber, "تفسير", ayahs),
+                        SurahEditionDto(surahNumber, "صوت", ayahs)
+                    )
+                )
+            }
+        }
+
+        val repo = RaqeemRepository(
+            dao = fakeDao,
+            settingsStore = SettingsDataStore(context),
+            quranApiProvider = { fakeApi }
+        )
+
+        // First load hits network and writes through to Room + RAM LRU
+        val first = repo.loadSurahAyahs(1, QuranReciter.ABDUL_BASIT)
+        assertTrue(first.isSuccess)
+        assertEquals(1, remoteCalls)
+
+        // Second load with another reciter serves immediately from RAM cache with ZERO network calls
+        val second = repo.loadSurahAyahs(1, QuranReciter.MINSHAWI)
+        assertTrue(second.isSuccess)
+        assertEquals(1, remoteCalls)
+        assertEquals(
+            QuranReciter.MINSHAWI.everyAyahUrl(1, 1),
+            second.getOrThrow().first().audioUrl
+        )
+
+        // Explicit forceReload bypasses local cache and refreshes from network
+        val refreshed = repo.loadSurahAyahs(1, QuranReciter.MINSHAWI, forceReload = true)
+        assertTrue(refreshed.isSuccess)
+        assertEquals(2, remoteCalls)
+    }
+
+    private class InMemoryRaqeemDao : RaqeemDao {
+        private val ayahsBySurah = mutableMapOf<Int, List<CachedAyahEntity>>()
+
+        override suspend fun getAyahsForSurah(surahNumber: Int): List<CachedAyahEntity> =
+            ayahsBySurah[surahNumber].orEmpty()
+
+        override suspend fun insertAyahs(ayahs: List<CachedAyahEntity>) {
+            ayahs.groupBy { it.surahNumber }.forEach { (s, list) ->
+                ayahsBySurah[s] = list
+            }
+        }
+
+        override fun observeCachedSurahCount(): Flow<Int> = flowOf(ayahsBySurah.size)
+        override suspend fun clearCachedAyahs() = ayahsBySurah.clear()
+        override fun observeBookmarks(): Flow<List<QuranBookmarkEntity>> = flowOf(emptyList())
+        override suspend fun insertBookmark(bookmark: QuranBookmarkEntity) = Unit
+        override suspend fun deleteBookmark(id: Int) = Unit
+        override fun observeFavoriteDuaIds(): Flow<List<String>> = flowOf(emptyList())
+        override suspend fun addFavoriteDua(entity: FavoriteDuaEntity) = Unit
+        override suspend fun removeFavoriteDua(duaId: String) = Unit
+        override fun observeFavoriteDhikrIds(): Flow<List<String>> = flowOf(emptyList())
+        override suspend fun addFavoriteDhikr(entity: FavoriteDhikrEntity) = Unit
+        override suspend fun removeFavoriteDhikr(dhikrId: String) = Unit
+        override fun observeCustomTasbeeh(): Flow<List<CustomTasbeehEntity>> = flowOf(emptyList())
+        override suspend fun upsertCustomTasbeeh(entity: CustomTasbeehEntity) = Unit
+        override suspend fun deleteCustomTasbeeh(id: Int) = Unit
+        override fun observeKhatmahJuz(): Flow<List<KhatmahJuzEntity>> = flowOf(emptyList())
+        override suspend fun upsertKhatmahJuz(entity: KhatmahJuzEntity) = Unit
+        override suspend fun clearKhatmahProgress() = Unit
+        override fun observePersonalAdhkar(): Flow<List<PersonalDhikrEntity>> = flowOf(emptyList())
+        override suspend fun upsertPersonalDhikr(entity: PersonalDhikrEntity) = Unit
+        override suspend fun deletePersonalDhikr(id: Int) = Unit
+        override fun observeDailyFard(dateKey: String): Flow<DailyFardLogEntity?> = flowOf(null)
+        override suspend fun upsertDailyFard(entity: DailyFardLogEntity) = Unit
+        override fun observeQadaDebt(): Flow<QadaDebtEntity?> = flowOf(null)
+        override suspend fun upsertQadaDebt(entity: QadaDebtEntity) = Unit
+    }
+}

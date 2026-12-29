@@ -1,5 +1,6 @@
 package com.example.data
 
+import android.util.LruCache
 import com.example.data.local.CachedAyahEntity
 import com.example.data.local.CustomTasbeehEntity
 import com.example.data.local.DailyFardLogEntity
@@ -44,6 +45,10 @@ class RaqeemRepository(
 ) {
     private val quranApi: QuranApiService by lazy(quranApiProvider)
     private val aladhanApi: AladhanApiService by lazy(aladhanApiProvider)
+
+    // Hot in-memory LRU cache for recently opened Surahs (<1ms reopen & instant reciter switch).
+    private val surahMemoryCache = LruCache<Int, List<CachedAyahEntity>>(16)
+
     val settingsFlow: Flow<UserSettings> = settingsStore.settingsFlow
     val bookmarksFlow: Flow<List<QuranBookmarkEntity>> = dao.observeBookmarks()
     val favoriteDuaIdsFlow: Flow<List<String>> = dao.observeFavoriteDuaIds()
@@ -56,8 +61,55 @@ class RaqeemRepository(
 
     fun observeDailyFard(dateKey: String): Flow<DailyFardLogEntity?> = dao.observeDailyFard(dateKey)
 
-    suspend fun loadSurahAyahs(surahNumber: Int, reciter: QuranReciter): Result<List<AyahItem>> =
+    private fun mapCachedToAyahItems(
+        cached: List<CachedAyahEntity>,
+        reciter: QuranReciter
+    ): List<AyahItem> = cached.map {
+        AyahItem(
+            surahNumber = it.surahNumber,
+            numberInSurah = it.numberInSurah,
+            textAr = it.textAr,
+            tafsirAr = it.tafsirAr,
+            audioUrl = reciter.everyAyahUrl(it.surahNumber, it.numberInSurah)
+        )
+    }
+
+    /**
+     * Silently warms a cached Surah from Room SQLite into RAM so opening it is instantaneous.
+     */
+    suspend fun prewarmSurah(surahNumber: Int) = withContext(Dispatchers.IO) {
+        if (surahMemoryCache.get(surahNumber) != null) return@withContext
+        val cached = runCatching { dao.getAyahsForSurah(surahNumber) }.getOrNull()
+        if (!cached.isNullOrEmpty()) {
+            surahMemoryCache.put(surahNumber, cached)
+        }
+    }
+
+    /**
+     * Cache-first Surah loader:
+     * 1. Hot in-memory LRU cache (<1ms)
+     * 2. Local Room SQLite cache (~5ms, zero network latency)
+     * 3. Remote AlQuran.cloud API (writes through to Room + LRU)
+     * 4. Offline bundled Surahs fallback
+     * Pass [forceReload] = true to bypass local cache and refresh from network.
+     */
+    suspend fun loadSurahAyahs(
+        surahNumber: Int,
+        reciter: QuranReciter,
+        forceReload: Boolean = false
+    ): Result<List<AyahItem>> =
         withContext(Dispatchers.IO) {
+            if (!forceReload) {
+                surahMemoryCache.get(surahNumber)?.takeIf { it.isNotEmpty() }?.let { mem ->
+                    return@withContext Result.success(mapCachedToAyahItems(mem, reciter))
+                }
+                val localCached = dao.getAyahsForSurah(surahNumber)
+                if (localCached.isNotEmpty()) {
+                    surahMemoryCache.put(surahNumber, localCached)
+                    return@withContext Result.success(mapCachedToAyahItems(localCached, reciter))
+                }
+            }
+
             val remoteResult = runCatching {
                 val response = quranApi.getSurahWithTafsirAndAudio(surahNumber, reciter.apiEdition)
                 val editions = response.data
@@ -66,43 +118,43 @@ class RaqeemRepository(
                 val audio = editions.getOrNull(2)?.ayahs.orEmpty()
                 if (uthmani.isEmpty()) error("Empty surah response")
 
-                val items = uthmani.mapIndexed { idx, ayahDto ->
+                val entities = ArrayList<CachedAyahEntity>(uthmani.size)
+                val items = ArrayList<AyahItem>(uthmani.size)
+                uthmani.forEachIndexed { idx, ayahDto ->
+                    val tafsirText = tafsir.getOrNull(idx)?.text ?: "التفسير غير متوفر لهذه الآية حالياً."
                     val apiAudio = audio.getOrNull(idx)?.audio?.takeIf { it.isNotBlank() }
-                    AyahItem(
-                        surahNumber = surahNumber,
-                        numberInSurah = ayahDto.numberInSurah,
-                        textAr = ayahDto.text,
-                        tafsirAr = tafsir.getOrNull(idx)?.text ?: "التفسير غير متوفر لهذه الآية حالياً.",
-                        audioUrl = apiAudio ?: reciter.everyAyahUrl(surahNumber, ayahDto.numberInSurah)
+                    entities.add(
+                        CachedAyahEntity(
+                            surahNumber = surahNumber,
+                            numberInSurah = ayahDto.numberInSurah,
+                            textAr = ayahDto.text,
+                            tafsirAr = tafsirText
+                        )
+                    )
+                    items.add(
+                        AyahItem(
+                            surahNumber = surahNumber,
+                            numberInSurah = ayahDto.numberInSurah,
+                            textAr = ayahDto.text,
+                            tafsirAr = tafsirText,
+                            audioUrl = apiAudio ?: reciter.everyAyahUrl(surahNumber, ayahDto.numberInSurah)
+                        )
                     )
                 }
-                dao.insertAyahs(
-                    items.map {
-                        CachedAyahEntity(
-                            surahNumber = it.surahNumber,
-                            numberInSurah = it.numberInSurah,
-                            textAr = it.textAr,
-                            tafsirAr = it.tafsirAr
-                        )
-                    }
-                )
+                dao.insertAyahs(entities)
+                surahMemoryCache.put(surahNumber, entities)
                 items
             }
             if (remoteResult.isSuccess) return@withContext remoteResult
 
+            // Fallback to local cache if forceReload failed due to offline state
+            surahMemoryCache.get(surahNumber)?.takeIf { it.isNotEmpty() }?.let { mem ->
+                return@withContext Result.success(mapCachedToAyahItems(mem, reciter))
+            }
             val cached = dao.getAyahsForSurah(surahNumber)
             if (cached.isNotEmpty()) {
-                return@withContext Result.success(
-                    cached.map {
-                        AyahItem(
-                            surahNumber = it.surahNumber,
-                            numberInSurah = it.numberInSurah,
-                            textAr = it.textAr,
-                            tafsirAr = it.tafsirAr,
-                            audioUrl = reciter.everyAyahUrl(it.surahNumber, it.numberInSurah)
-                        )
-                    }
-                )
+                surahMemoryCache.put(surahNumber, cached)
+                return@withContext Result.success(mapCachedToAyahItems(cached, reciter))
             }
 
             val bundled = QuranCatalog.bundledSurahs[surahNumber]
@@ -165,7 +217,10 @@ class RaqeemRepository(
         }
     }
 
-    suspend fun clearCachedSurahs() = dao.clearCachedAyahs()
+    suspend fun clearCachedSurahs() {
+        surahMemoryCache.evictAll()
+        dao.clearCachedAyahs()
+    }
 
     suspend fun addBookmark(surahNumber: Int, surahNameAr: String, ayahNumber: Int, preview: String) {
         dao.insertBookmark(

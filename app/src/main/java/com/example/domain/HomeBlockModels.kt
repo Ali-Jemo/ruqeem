@@ -1,6 +1,7 @@
 package com.example.domain
 
 import android.util.Base64
+import androidx.compose.runtime.Immutable
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -73,6 +74,7 @@ enum class DesktopWidgetSize(
     }
 }
 
+@Immutable
 data class DesktopWidgetStyleConfig(
     val opacity: Float = 0.92f,
     val accentHex: Long? = null,
@@ -107,6 +109,7 @@ enum class BlockOrigin(val labelAr: String) {
     USER("إضافتي الخاصة")
 }
 
+@Immutable
 data class HomeBlockConfig(
     val id: String,
     val size: BlockSize = BlockSize.STANDARD,
@@ -115,6 +118,7 @@ data class HomeBlockConfig(
     val tintHex: Long? = null
 )
 
+@Immutable
 data class BuiltInBlockMeta(
     val id: String,
     val titleAr: String,
@@ -126,6 +130,7 @@ data class BuiltInBlockMeta(
     val supportsCompact: Boolean = true
 )
 
+@Immutable
 data class CustomBlockPlugin(
     val id: String,
     val titleAr: String,

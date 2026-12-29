@@ -55,7 +55,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,7 +104,9 @@ fun MediaGalleryScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var previewWallpaper by remember { mutableStateOf<WallpaperItem?>(null) }
+    var isApplyingWallpaper by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -258,17 +262,24 @@ fun MediaGalleryScreen(
                     ) {
                         Button(
                             onClick = {
-                                val res = ExportUtils.applyDrawableAsWallpaper(context, wp.drawableRes)
-                                Toast.makeText(
-                                    context,
-                                    if (res.isSuccess) "تم تعيين الخلفية بنجاح" else "تعذر تعيين الخلفية تلقائياً",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                previewWallpaper = null
+                                if (!isApplyingWallpaper) {
+                                    isApplyingWallpaper = true
+                                    coroutineScope.launch {
+                                        val res = ExportUtils.applyDrawableAsWallpaperAsync(context, wp.drawableRes)
+                                        isApplyingWallpaper = false
+                                        Toast.makeText(
+                                            context,
+                                            if (res.isSuccess) "تم تعيين الخلفية بنجاح" else "تعذر تعيين الخلفية تلقائياً",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        previewWallpaper = null
+                                    }
+                                }
                             },
+                            enabled = !isApplyingWallpaper,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("تعيين كخلفية")
+                            Text(if (isApplyingWallpaper) "جاري التعيين..." else "تعيين كخلفية")
                         }
                         OutlinedButton(
                             onClick = {

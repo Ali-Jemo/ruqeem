@@ -66,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -125,6 +126,7 @@ import java.util.Calendar
 
 private val LocalBlockStyle = compositionLocalOf<Pair<Float, Long?>> { 0.92f to null }
 
+@Immutable
 data class HomeBlockCallbacks(
     val onTogglePrimaryMetric: () -> Unit,
     val onToggleFard: (PrayerName) -> Unit,
@@ -150,6 +152,7 @@ data class HomeBlockCallbacks(
     val onOpenVisitorGuide: () -> Unit
 )
 
+@Immutable
 data class HomeBlockRenderState(
     val prayerState: LivePrayerUiState,
     val showCountdownPrimary: Boolean,

@@ -121,7 +121,9 @@ fun VisitorGuideScreen(
         }
     }
 
-    // Real Step Counter Sensor with Accelerometer Step Detector fallback
+    // Real Step Counter Sensor with Accelerometer Step Detector fallback.
+    // Batches DataStore disk persistence every 10 steps (and flushes on stop/dispose)
+    // to eliminate per-step flash writes and reduce battery drain during long walks.
     DisposableEffect(isWalking) {
         if (!isWalking) {
             onDispose { }
@@ -130,12 +132,17 @@ fun VisitorGuideScreen(
             val stepDetector = sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
             val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
             var lastPeakTime = 0L
+            var unsavedSteps = 0
 
             val listener = object : SensorEventListener {
                 override fun onSensorChanged(event: SensorEvent) {
                     if (event.sensor.type == Sensor.TYPE_STEP_DETECTOR) {
                         steps += 1
-                        onSaveWalkSteps(steps)
+                        unsavedSteps += 1
+                        if (unsavedSteps >= 10) {
+                            unsavedSteps = 0
+                            onSaveWalkSteps(steps)
+                        }
                     } else if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
                         val mag = sqrt(
                             event.values[0] * event.values[0] +
@@ -146,7 +153,11 @@ fun VisitorGuideScreen(
                         if (mag > 12.2f && now - lastPeakTime > 380L) {
                             lastPeakTime = now
                             steps += 1
-                            onSaveWalkSteps(steps)
+                            unsavedSteps += 1
+                            if (unsavedSteps >= 10) {
+                                unsavedSteps = 0
+                                onSaveWalkSteps(steps)
+                            }
                         }
                     }
                 }
@@ -160,6 +171,9 @@ fun VisitorGuideScreen(
             }
             onDispose {
                 sm.unregisterListener(listener)
+                if (unsavedSteps > 0) {
+                    onSaveWalkSteps(steps)
+                }
             }
         }
     }

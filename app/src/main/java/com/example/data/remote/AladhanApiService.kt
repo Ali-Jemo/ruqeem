@@ -1,5 +1,6 @@
 package com.example.data.remote
 
+import androidx.compose.runtime.Immutable
 import com.example.domain.CalculationMethod
 import com.squareup.moshi.JsonClass
 import retrofit2.Retrofit
@@ -49,6 +50,7 @@ data class AladhanHijriMonthDto(
     val ar: String? = null
 )
 
+@Immutable
 data class AladhanVerificationResult(
     val fajr: String,
     val sunrise: String,

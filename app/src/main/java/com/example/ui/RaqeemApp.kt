@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -51,6 +52,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.AdaptiveMetrics
 import com.example.ui.components.FloatingSanctuaryAudioPill
 import com.example.ui.components.RubElHizbEmblem
 import com.example.ui.components.calculateAdaptiveMetrics
@@ -76,7 +78,6 @@ import com.example.ui.screens.SurahReaderScreen
 import com.example.ui.screens.TasbeehScreen
 import com.example.ui.screens.VisitorGuideScreen
 import com.example.ui.theme.RaqeemTheme
-import com.example.ui.theme.ThemeMode
 
 enum class RaqeemTab(
     val routeId: String,
@@ -110,49 +111,45 @@ sealed interface SubRoute {
     data object BlockStore : SubRoute
 }
 
+/**
+ * Root shell with scoped StateFlow collection:
+ * Only [RaqeemViewModel.themeConfig] is observed at the root, while every tab and sub-route
+ * collects strictly the Room/DataStore flows it displays. This cuts cold-start SQLite queries
+ * and eliminates cross-screen recompositions.
+ */
 @Composable
 fun RaqeemApp(viewModel: RaqeemViewModel) {
-    val prayerState by viewModel.livePrayerState.collectAsStateWithLifecycle()
-    val homeBlocks by viewModel.homeBlocks.collectAsStateWithLifecycle()
-    val settings = prayerState.settings
-    val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
-    val favoriteDuaIds by viewModel.favoriteDuaIds.collectAsStateWithLifecycle()
-    val favoriteDhikrIds by viewModel.favoriteDhikrIds.collectAsStateWithLifecycle()
-    val customTasbeeh by viewModel.customTasbeehList.collectAsStateWithLifecycle()
-    val completedKhatmahJuz by viewModel.completedKhatmahJuz.collectAsStateWithLifecycle()
-    val personalAdhkar by viewModel.personalAdhkarList.collectAsStateWithLifecycle()
-    val todayFardLog by viewModel.todayFardLog.collectAsStateWithLifecycle()
-    val qadaDebt by viewModel.qadaDebt.collectAsStateWithLifecycle()
-    val cachedSurahCount by viewModel.cachedSurahCount.collectAsStateWithLifecycle()
-    val surahState by viewModel.surahState.collectAsStateWithLifecycle()
-    val aladhanCheckState by viewModel.aladhanCheckState.collectAsStateWithLifecycle()
-    val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+    val themeConfig by viewModel.themeConfig.collectAsStateWithLifecycle()
 
     var currentTab by remember { mutableStateOf(RaqeemTab.HOME) }
     val subStack = remember { mutableStateListOf<SubRoute>() }
 
-    fun pushSub(route: SubRoute) {
-        subStack.add(route)
+    val pushSub = remember(subStack) { { route: SubRoute -> subStack.add(route); Unit } }
+    val replaceTopSub = remember(subStack) {
+        { route: SubRoute ->
+            if (subStack.isNotEmpty()) {
+                subStack[subStack.lastIndex] = route
+            } else {
+                subStack.add(route)
+            }
+        }
     }
-
-    fun replaceTopSub(route: SubRoute) {
-        if (subStack.isNotEmpty()) {
-            subStack[subStack.lastIndex] = route
-        } else {
-            subStack.add(route)
+    val popSub = remember(subStack) {
+        {
+            if (subStack.isNotEmpty()) {
+                subStack.removeAt(subStack.lastIndex)
+            }
         }
     }
 
-    fun popSub() {
-        if (subStack.isNotEmpty()) {
-            subStack.removeAt(subStack.lastIndex)
-        }
+    BackHandler(enabled = subStack.isNotEmpty()) {
+        popSub()
     }
 
     RaqeemTheme(
-        themeMode = settings.themeMode,
-        paletteStyle = settings.paletteStyle,
-        surfaceStyle = settings.uiSurfaceStyle
+        themeMode = themeConfig.themeMode,
+        paletteStyle = themeConfig.paletteStyle,
+        surfaceStyle = themeConfig.surfaceStyle
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val metrics = remember(maxWidth) { calculateAdaptiveMetrics(maxWidth) }
@@ -166,390 +163,528 @@ fun RaqeemApp(viewModel: RaqeemViewModel) {
                 label = "root_subscreen_transition"
             ) { sub ->
                 if (sub != null) {
-                    when (sub) {
-                        SubRoute.Quran -> Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                            QuranScreen(
-                                metrics = metrics,
-                                lastReadSurah = settings.lastReadSurah,
-                                lastReadAyah = settings.lastReadAyah,
-                                bookmarks = bookmarks,
-                                surahState = surahState,
-                                fontSizeSp = settings.quranFontSizeSp,
-                                selectedReciter = settings.selectedReciter,
-                                audioState = audioState,
-                                sleepTimerRemainingFlow = viewModel.sleepTimerRemainingSec,
-                                onBack = ::popSub,
-                                onOpenSurah = { pushSub(SubRoute.SurahReader(it)) },
-                                onLoadSurah = viewModel::loadSurah,
-                                onDeleteBookmark = viewModel::deleteBookmark,
-                                onFontSizeChange = viewModel::setQuranFontSize,
-                                onSelectReciter = { reciter, surahNum ->
-                                    viewModel.selectReciter(reciter, surahNum)
-                                },
-                                onBookmarkAyah = viewModel::addBookmark,
-                                onSaveLastRead = viewModel::saveLastRead,
-                                onPlayAudio = { key, url, title, onDone ->
-                                    viewModel.audioController.playUrl(key, url, title, onDone)
-                                },
-                                onTogglePauseResume = { viewModel.audioController.togglePauseResume() },
-                                onStopAudio = { viewModel.audioController.stop() },
-                                onCycleRepeat = { viewModel.audioController.cycleRepeatMode() },
-                                onSetSleepTimer = { viewModel.audioController.setSleepTimer(it) },
-                                onCycleSpeed = { viewModel.audioController.cyclePlaybackSpeed() }
-                            )
-                        }
-
-                        is SubRoute.SurahReader -> SurahReaderScreen(
-                            surahNumber = sub.surahNumber,
-                            surahState = surahState,
-                            fontSizeSp = settings.quranFontSizeSp,
-                            selectedReciter = settings.selectedReciter,
-                            audioState = audioState,
-                            sleepTimerRemainingFlow = viewModel.sleepTimerRemainingSec,
-                            onLoadSurah = viewModel::loadSurah,
-                            onNavigateSurah = { nextSurah -> replaceTopSub(SubRoute.SurahReader(nextSurah)) },
-                            onBack = ::popSub,
-                            onFontSizeChange = viewModel::setQuranFontSize,
-                            onSelectReciter = { reciter ->
-                                viewModel.selectReciter(reciter, sub.surahNumber)
-                            },
-                            onBookmarkAyah = viewModel::addBookmark,
-                            onSaveLastRead = viewModel::saveLastRead,
-                            onPlayAudio = { key, url, title, onDone ->
-                                viewModel.audioController.playUrl(key, url, title, onDone)
-                            },
-                            onTogglePauseResume = { viewModel.audioController.togglePauseResume() },
-                            onStopAudio = { viewModel.audioController.stop() },
-                            onCycleRepeat = { viewModel.audioController.cycleRepeatMode() },
-                            onSetSleepTimer = { viewModel.audioController.setSleepTimer(it) },
-                            onCycleSpeed = { viewModel.audioController.cyclePlaybackSpeed() }
-                        )
-
-                        is SubRoute.Duas -> Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                            DuasScreen(
-                                metrics = metrics,
-                                favoriteIds = favoriteDuaIds,
-                                duaFontSizeSp = settings.duaFontSizeSp,
-                                initialCategoryFilter = sub.initialFilter,
-                                onBack = ::popSub,
-                                onOpenDua = { pushSub(SubRoute.DuaReader(it)) },
-                                onToggleFavorite = viewModel::toggleFavoriteDua,
-                                onFontSizeChange = viewModel::setDuaFontSize
-                            )
-                        }
-
-                        is SubRoute.DuaReader -> DuaReaderScreen(
-                            duaId = sub.duaId,
-                            fontSizeSp = settings.duaFontSizeSp,
-                            isFavorite = favoriteDuaIds.contains(sub.duaId),
-                            onBack = ::popSub,
-                            onToggleFavorite = { viewModel.toggleFavoriteDua(sub.duaId) },
-                            onFontSizeChange = viewModel::setDuaFontSize
-                        )
-
-                        is SubRoute.Adhkar -> AdhkarScreen(
-                            initialTab = sub.initialTab,
-                            favoriteDhikrIds = favoriteDhikrIds,
-                            personalAdhkar = personalAdhkar,
-                            onBack = ::popSub,
-                            onToggleFavoriteDhikr = viewModel::toggleFavoriteDhikr,
-                            onAddPersonalDhikr = viewModel::addPersonalDhikr,
-                            onUpdatePersonalDhikrCount = viewModel::updatePersonalDhikrCount,
-                            onDeletePersonalDhikr = viewModel::deletePersonalDhikr
-                        )
-
-                        SubRoute.Qibla -> QiblaScreen(
-                            settings = settings,
-                            metrics = metrics,
-                            onBack = ::popSub
-                        )
-
-                        SubRoute.PrayerTimes -> PrayerTimesScreen(
-                            prayerState = prayerState,
-                            remainingSecondsFlow = viewModel.remainingSeconds,
-                            audioState = audioState,
-                            aladhanCheckState = aladhanCheckState,
-                            onBack = ::popSub,
-                            onSelectCity = viewModel::selectCity,
-                            onUpdateGps = viewModel::updateFromGps,
-                            onSelectMethod = viewModel::selectCalculationMethod,
-                            onToggleAdhan = viewModel::setAdhanToggle,
-                            onSelectMuezzin = viewModel::selectMuezzin,
-                            onPreviewMuezzin = { key, url, title ->
-                                viewModel.audioController.playUrl(key, url, title)
-                            },
-                            onVerifyAladhan = viewModel::verifyTodayTimingsOnline,
-                            onClearAladhanCheck = viewModel::clearAladhanCheck
-                        )
-
-                        SubRoute.RakaatCounter -> RakaatCounterScreen(onBack = ::popSub)
-
-                        SubRoute.Tasbeeh -> TasbeehScreen(
-                            dailyTotal = settings.dailyTasbeehTotal,
-                            customTasbeehList = customTasbeeh,
-                            onBack = ::popSub,
-                            onIncrementDaily = { viewModel.incrementDailyTasbeeh(1) },
-                            onResetDaily = viewModel::resetDailyTasbeeh,
-                            onAddCustomTasbeeh = viewModel::addCustomTasbeeh,
-                            onUpdateCustomCount = viewModel::updateCustomTasbeehCount,
-                            onDeleteCustomTasbeeh = viewModel::deleteCustomTasbeeh
-                        )
-
-                        SubRoute.Calendar -> CalendarScreen(
-                            prayerState = prayerState,
-                            onBack = ::popSub,
-                            onHijriOffsetChange = viewModel::setHijriOffset
-                        )
-
-                        SubRoute.VisitorGuide -> VisitorGuideScreen(
-                            settings = settings,
-                            onBack = ::popSub,
-                            onSaveWalkSteps = viewModel::updateWalkSteps
-                        )
-
-                        SubRoute.MediaGallery -> MediaGalleryScreen(
-                            audioState = audioState,
-                            onBack = ::popSub,
-                            onPlayAudio = { key, url, title ->
-                                viewModel.audioController.playUrl(key, url, title)
-                            }
-                        )
-
-                        SubRoute.Khatmah -> KhatmahScreen(
-                            completedJuz = completedKhatmahJuz,
-                            fatihaParticipations = settings.fatihaParticipations,
-                            onBack = ::popSub,
-                            onToggleJuz = viewModel::toggleKhatmahJuz,
-                            onResetKhatmah = viewModel::resetKhatmah,
-                            onParticipateFatiha = viewModel::participateFatiha,
-                            onOpenSurah = { pushSub(SubRoute.SurahReader(it)) }
-                        )
-
-                        SubRoute.Faraidi -> FaraidiScreen(
-                            todayFardLog = todayFardLog,
-                            todayTimings = prayerState.todayTimings,
-                            qadaDebt = qadaDebt,
-                            onBack = ::popSub,
-                            onToggleFard = viewModel::toggleTodayFard,
-                            onAdjustQada = { f, d, a, m, i, fast ->
-                                viewModel.adjustQadaDebt(f, d, a, m, i, fast)
-                            }
-                        )
-
-                        SubRoute.HajjPortal -> HajjPortalScreen(onBack = ::popSub)
-
-                        SubRoute.RamadanImsakiyah -> RamadanImsakiyahScreen(
-                            settings = settings,
-                            onBack = ::popSub
-                        )
-
-                        SubRoute.BlockStore -> BlockStoreScreen(
-                            prayerState = prayerState,
-                            todayFardLog = todayFardLog,
-                            activeBlocks = homeBlocks,
-                            customBlocks = settings.customBlocks,
-                            desktopWidgetTheme = settings.desktopWidgetTheme,
-                            desktopWidgetStyles = settings.desktopWidgetStyles,
-                            onBack = ::popSub,
-                            onSelectDesktopWidgetTheme = viewModel::setDesktopWidgetTheme,
-                            onUpdateDesktopWidgetStyle = viewModel::updateDesktopWidgetStyle,
-                            onToggleBuiltInBlock = viewModel::toggleHomeBlock,
-                            onCycleBlockSize = viewModel::cycleHomeBlockSize,
-                            onCreateCustomBlock = viewModel::createCustomBlock,
-                            onDeleteCustomBlock = viewModel::deleteCustomBlock
-                        )
-                    }
+                    SubRouteHost(
+                        sub = sub,
+                        viewModel = viewModel,
+                        metrics = metrics,
+                        pushSub = pushSub,
+                        replaceTopSub = replaceTopSub,
+                        popSub = popSub
+                    )
                 } else {
-                    val tabContent: @Composable (Modifier) -> Unit = { contentModifier ->
-                        Box(modifier = contentModifier) {
-                            AnimatedContent(
-                                targetState = currentTab,
-                                transitionSpec = {
-                                    fadeIn(tween(130)) togetherWith fadeOut(tween(90))
-                                },
-                                label = "tab_crossfade"
-                            ) { tab ->
-                                when (tab) {
-                                    RaqeemTab.HOME -> HomeScreen(
-                                        prayerState = prayerState,
-                                        remainingSecondsFlow = viewModel.remainingSeconds,
-                                        homeBlocks = homeBlocks,
-                                        metrics = metrics,
-                                        todayFardLog = todayFardLog,
-                                        completedKhatmahCount = completedKhatmahJuz.size,
-                                        onSelectCity = viewModel::selectCity,
-                                        onSetThemeMode = viewModel::setThemeMode,
-                                        onSelectBackdrop = viewModel::setBackdropStyle,
-                                        onMoveBlock = viewModel::moveHomeBlock,
-                                        onCycleBlockSize = viewModel::cycleHomeBlockSize,
-                                        onToggleBlock = viewModel::toggleHomeBlock,
-                                        onUpdateBlockStyle = viewModel::updateHomeBlockStyle,
-                                        onRemoveBlock = viewModel::removeHomeBlock,
-                                        onResetLayout = viewModel::resetHomeLayout,
-                                        onOpenBlockStore = { pushSub(SubRoute.BlockStore) },
-                                        onToggleFard = viewModel::toggleTodayFard,
-                                        onIncrementTasbeeh = { viewModel.incrementDailyTasbeeh(1) },
-                                        onResetTasbeeh = viewModel::resetDailyTasbeeh,
-                                        onIncrementSalawat = { viewModel.incrementSalawat(1) },
-                                        onResetSalawat = viewModel::resetSalawat,
-                                        onIncrementCustomBlock = viewModel::incrementCustomBlockCounter,
-                                        onResetCustomBlock = viewModel::resetCustomBlockCounter,
-                                        onOpenPrayerTimes = { pushSub(SubRoute.PrayerTimes) },
-                                        onOpenQuran = { pushSub(SubRoute.Quran) },
-                                        onOpenSurah = { pushSub(SubRoute.SurahReader(it)) },
-                                        onOpenDuas = { filter -> pushSub(SubRoute.Duas(filter)) },
-                                        onOpenDua = { pushSub(SubRoute.DuaReader(it)) },
-                                        onOpenAdhkar = { pushSub(SubRoute.Adhkar(0)) },
-                                        onOpenQibla = { pushSub(SubRoute.Qibla) },
-                                        onOpenRakaat = { pushSub(SubRoute.RakaatCounter) },
-                                        onOpenTasbeeh = { pushSub(SubRoute.Tasbeeh) },
-                                        onOpenCalendar = { pushSub(SubRoute.Calendar) },
-                                        onOpenKhatmah = { pushSub(SubRoute.Khatmah) },
-                                        onOpenFaraidi = { pushSub(SubRoute.Faraidi) },
-                                        onOpenMedia = { pushSub(SubRoute.MediaGallery) },
-                                        onOpenVisitorGuide = { pushSub(SubRoute.VisitorGuide) }
-                                    )
+                    MainTabsShell(
+                        currentTab = currentTab,
+                        themeConfig = themeConfig,
+                        metrics = metrics,
+                        viewModel = viewModel,
+                        onSelectTab = { currentTab = it },
+                        pushSub = pushSub
+                    )
+                }
+            }
+        }
+    }
+}
 
-                                    RaqeemTab.SECTIONS -> SectionsScreen(
-                                        metrics = metrics,
-                                        themeMode = settings.themeMode,
-                                        onOpenQuran = { pushSub(SubRoute.Quran) },
-                                        onOpenDuas = { filter -> pushSub(SubRoute.Duas(filter)) },
-                                        onOpenAdhkar = { initialTab -> pushSub(SubRoute.Adhkar(initialTab)) },
-                                        onOpenTasbeeh = { pushSub(SubRoute.Tasbeeh) },
-                                        onOpenRakaat = { pushSub(SubRoute.RakaatCounter) },
-                                        onOpenCalendar = { pushSub(SubRoute.Calendar) },
-                                        onOpenPrayerTimes = { pushSub(SubRoute.PrayerTimes) },
-                                        onOpenQibla = { pushSub(SubRoute.Qibla) },
-                                        onOpenKhatmah = { pushSub(SubRoute.Khatmah) },
-                                        onOpenMedia = { pushSub(SubRoute.MediaGallery) },
-                                        onOpenFaraidi = { pushSub(SubRoute.Faraidi) },
-                                        onOpenBlockStore = { pushSub(SubRoute.BlockStore) },
-                                        onOpenHajj = { pushSub(SubRoute.HajjPortal) },
-                                        onOpenRamadan = { pushSub(SubRoute.RamadanImsakiyah) },
-                                        onOpenVisitorGuide = { pushSub(SubRoute.VisitorGuide) }
-                                    )
+@Composable
+private fun SubRouteHost(
+    sub: SubRoute,
+    viewModel: RaqeemViewModel,
+    metrics: AdaptiveMetrics,
+    pushSub: (SubRoute) -> Unit,
+    replaceTopSub: (SubRoute) -> Unit,
+    popSub: () -> Unit
+) {
+    when (sub) {
+        SubRoute.Quran -> {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+            val surahState by viewModel.surahState.collectAsStateWithLifecycle()
+            val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+            Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+                QuranScreen(
+                    metrics = metrics,
+                    lastReadSurah = settings.lastReadSurah,
+                    lastReadAyah = settings.lastReadAyah,
+                    bookmarks = bookmarks,
+                    surahState = surahState,
+                    fontSizeSp = settings.quranFontSizeSp,
+                    selectedReciter = settings.selectedReciter,
+                    audioState = audioState,
+                    sleepTimerRemainingFlow = viewModel.sleepTimerRemainingSec,
+                    onBack = popSub,
+                    onOpenSurah = { pushSub(SubRoute.SurahReader(it)) },
+                    onLoadSurah = { num, force -> viewModel.loadSurah(num, force) },
+                    onDeleteBookmark = viewModel::deleteBookmark,
+                    onFontSizeChange = viewModel::setQuranFontSize,
+                    onSelectReciter = { reciter, surahNum ->
+                        viewModel.selectReciter(reciter, surahNum)
+                    },
+                    onBookmarkAyah = viewModel::addBookmark,
+                    onSaveLastRead = viewModel::saveLastRead,
+                    onPlayAudio = { key, url, title, onDone ->
+                        viewModel.audioController.playUrl(key, url, title, onDone)
+                    },
+                    onTogglePauseResume = { viewModel.audioController.togglePauseResume() },
+                    onStopAudio = { viewModel.audioController.stop() },
+                    onCycleRepeat = { viewModel.audioController.cycleRepeatMode() },
+                    onSetSleepTimer = { viewModel.audioController.setSleepTimer(it) },
+                    onCycleSpeed = { viewModel.audioController.cyclePlaybackSpeed() }
+                )
+            }
+        }
 
-                                    RaqeemTab.FAVORITES -> FavoritesScreen(
-                                        bookmarks = bookmarks,
-                                        favoriteDuaIds = favoriteDuaIds,
-                                        favoriteDhikrIds = favoriteDhikrIds,
-                                        onOpenSurah = { pushSub(SubRoute.SurahReader(it)) },
-                                        onDeleteBookmark = viewModel::deleteBookmark,
-                                        onOpenDua = { pushSub(SubRoute.DuaReader(it)) },
-                                        onRemoveFavoriteDua = viewModel::toggleFavoriteDua,
-                                        onOpenAdhkar = { pushSub(SubRoute.Adhkar(0)) },
-                                        onRemoveFavoriteDhikr = viewModel::toggleFavoriteDhikr
-                                    )
+        is SubRoute.SurahReader -> {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val surahState by viewModel.surahState.collectAsStateWithLifecycle()
+            val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+            SurahReaderScreen(
+                surahNumber = sub.surahNumber,
+                surahState = surahState,
+                fontSizeSp = settings.quranFontSizeSp,
+                selectedReciter = settings.selectedReciter,
+                audioState = audioState,
+                sleepTimerRemainingFlow = viewModel.sleepTimerRemainingSec,
+                onLoadSurah = { num, force -> viewModel.loadSurah(num, force) },
+                onNavigateSurah = { nextSurah -> replaceTopSub(SubRoute.SurahReader(nextSurah)) },
+                onBack = popSub,
+                onFontSizeChange = viewModel::setQuranFontSize,
+                onSelectReciter = { reciter ->
+                    viewModel.selectReciter(reciter, sub.surahNumber)
+                },
+                onBookmarkAyah = viewModel::addBookmark,
+                onSaveLastRead = viewModel::saveLastRead,
+                onPlayAudio = { key, url, title, onDone ->
+                    viewModel.audioController.playUrl(key, url, title, onDone)
+                },
+                onTogglePauseResume = { viewModel.audioController.togglePauseResume() },
+                onStopAudio = { viewModel.audioController.stop() },
+                onCycleRepeat = { viewModel.audioController.cycleRepeatMode() },
+                onSetSleepTimer = { viewModel.audioController.setSleepTimer(it) },
+                onCycleSpeed = { viewModel.audioController.cyclePlaybackSpeed() }
+            )
+        }
 
-                                    RaqeemTab.SETTINGS -> SettingsScreen(
-                                        settings = settings,
-                                        cachedSurahCount = cachedSurahCount,
-                                        onOpenPrayerTimes = { pushSub(SubRoute.PrayerTimes) },
-                                        onSelectCity = viewModel::selectCity,
-                                        onToggleAutoLocation = viewModel::setAutoUpdateLocation,
-                                        onThemeChange = viewModel::setThemeMode,
-                                        onPaletteChange = viewModel::setPaletteStyle,
-                                        onSurfaceStyleChange = viewModel::setUiSurfaceStyle,
-                                        onFontPresetChange = viewModel::setFontPreset,
-                                        onMethodChange = viewModel::selectCalculationMethod,
-                                        onHijriOffsetChange = viewModel::setHijriOffset,
-                                        onClearCache = viewModel::clearCachedSurahs
-                                    )
-                                }
-                            }
-                        }
+        is SubRoute.Duas -> {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val favoriteDuaIds by viewModel.favoriteDuaIds.collectAsStateWithLifecycle()
+            Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+                DuasScreen(
+                    metrics = metrics,
+                    favoriteIds = favoriteDuaIds,
+                    duaFontSizeSp = settings.duaFontSizeSp,
+                    initialCategoryFilter = sub.initialFilter,
+                    onBack = popSub,
+                    onOpenDua = { pushSub(SubRoute.DuaReader(it)) },
+                    onToggleFavorite = viewModel::toggleFavoriteDua,
+                    onFontSizeChange = viewModel::setDuaFontSize
+                )
+            }
+        }
+
+        is SubRoute.DuaReader -> {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val favoriteDuaIds by viewModel.favoriteDuaIds.collectAsStateWithLifecycle()
+            DuaReaderScreen(
+                duaId = sub.duaId,
+                fontSizeSp = settings.duaFontSizeSp,
+                isFavorite = favoriteDuaIds.contains(sub.duaId),
+                onBack = popSub,
+                onToggleFavorite = { viewModel.toggleFavoriteDua(sub.duaId) },
+                onFontSizeChange = viewModel::setDuaFontSize
+            )
+        }
+
+        is SubRoute.Adhkar -> {
+            val favoriteDhikrIds by viewModel.favoriteDhikrIds.collectAsStateWithLifecycle()
+            val personalAdhkar by viewModel.personalAdhkarList.collectAsStateWithLifecycle()
+            AdhkarScreen(
+                initialTab = sub.initialTab,
+                favoriteDhikrIds = favoriteDhikrIds,
+                personalAdhkar = personalAdhkar,
+                onBack = popSub,
+                onToggleFavoriteDhikr = viewModel::toggleFavoriteDhikr,
+                onAddPersonalDhikr = viewModel::addPersonalDhikr,
+                onUpdatePersonalDhikrCount = viewModel::updatePersonalDhikrCount,
+                onDeletePersonalDhikr = viewModel::deletePersonalDhikr
+            )
+        }
+
+        SubRoute.Qibla -> {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            QiblaScreen(
+                settings = settings,
+                metrics = metrics,
+                onBack = popSub
+            )
+        }
+
+        SubRoute.PrayerTimes -> {
+            val prayerState by viewModel.livePrayerState.collectAsStateWithLifecycle()
+            val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+            val aladhanCheckState by viewModel.aladhanCheckState.collectAsStateWithLifecycle()
+            PrayerTimesScreen(
+                prayerState = prayerState,
+                remainingSecondsFlow = viewModel.remainingSeconds,
+                audioState = audioState,
+                aladhanCheckState = aladhanCheckState,
+                onBack = popSub,
+                onSelectCity = viewModel::selectCity,
+                onUpdateGps = viewModel::updateFromGps,
+                onSelectMethod = viewModel::selectCalculationMethod,
+                onToggleAdhan = viewModel::setAdhanToggle,
+                onSelectMuezzin = viewModel::selectMuezzin,
+                onPreviewMuezzin = { key, url, title ->
+                    viewModel.audioController.playUrl(key, url, title)
+                },
+                onVerifyAladhan = viewModel::verifyTodayTimingsOnline,
+                onClearAladhanCheck = viewModel::clearAladhanCheck
+            )
+        }
+
+        SubRoute.RakaatCounter -> RakaatCounterScreen(onBack = popSub)
+
+        SubRoute.Tasbeeh -> {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val customTasbeeh by viewModel.customTasbeehList.collectAsStateWithLifecycle()
+            TasbeehScreen(
+                dailyTotal = settings.dailyTasbeehTotal,
+                customTasbeehList = customTasbeeh,
+                onBack = popSub,
+                onIncrementDaily = { viewModel.incrementDailyTasbeeh(1) },
+                onResetDaily = viewModel::resetDailyTasbeeh,
+                onAddCustomTasbeeh = viewModel::addCustomTasbeeh,
+                onUpdateCustomCount = viewModel::updateCustomTasbeehCount,
+                onDeleteCustomTasbeeh = viewModel::deleteCustomTasbeeh
+            )
+        }
+
+        SubRoute.Calendar -> {
+            val prayerState by viewModel.livePrayerState.collectAsStateWithLifecycle()
+            CalendarScreen(
+                prayerState = prayerState,
+                onBack = popSub,
+                onHijriOffsetChange = viewModel::setHijriOffset
+            )
+        }
+
+        SubRoute.VisitorGuide -> {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            VisitorGuideScreen(
+                settings = settings,
+                onBack = popSub,
+                onSaveWalkSteps = viewModel::updateWalkSteps
+            )
+        }
+
+        SubRoute.MediaGallery -> {
+            val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+            MediaGalleryScreen(
+                audioState = audioState,
+                onBack = popSub,
+                onPlayAudio = { key, url, title ->
+                    viewModel.audioController.playUrl(key, url, title)
+                }
+            )
+        }
+
+        SubRoute.Khatmah -> {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val completedKhatmahJuz by viewModel.completedKhatmahJuz.collectAsStateWithLifecycle()
+            KhatmahScreen(
+                completedJuz = completedKhatmahJuz,
+                fatihaParticipations = settings.fatihaParticipations,
+                onBack = popSub,
+                onToggleJuz = viewModel::toggleKhatmahJuz,
+                onResetKhatmah = viewModel::resetKhatmah,
+                onParticipateFatiha = viewModel::participateFatiha,
+                onOpenSurah = { pushSub(SubRoute.SurahReader(it)) }
+            )
+        }
+
+        SubRoute.Faraidi -> {
+            val prayerState by viewModel.livePrayerState.collectAsStateWithLifecycle()
+            val todayFardLog by viewModel.todayFardLog.collectAsStateWithLifecycle()
+            val qadaDebt by viewModel.qadaDebt.collectAsStateWithLifecycle()
+            FaraidiScreen(
+                todayFardLog = todayFardLog,
+                todayTimings = prayerState.todayTimings,
+                qadaDebt = qadaDebt,
+                onBack = popSub,
+                onToggleFard = viewModel::toggleTodayFard,
+                onAdjustQada = { f, d, a, m, i, fast ->
+                    viewModel.adjustQadaDebt(f, d, a, m, i, fast)
+                }
+            )
+        }
+
+        SubRoute.HajjPortal -> HajjPortalScreen(onBack = popSub)
+
+        SubRoute.RamadanImsakiyah -> {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            RamadanImsakiyahScreen(
+                settings = settings,
+                onBack = popSub
+            )
+        }
+
+        SubRoute.BlockStore -> {
+            val prayerState by viewModel.livePrayerState.collectAsStateWithLifecycle()
+            val todayFardLog by viewModel.todayFardLog.collectAsStateWithLifecycle()
+            val homeBlocks by viewModel.homeBlocks.collectAsStateWithLifecycle()
+            BlockStoreScreen(
+                prayerState = prayerState,
+                todayFardLog = todayFardLog,
+                activeBlocks = homeBlocks,
+                customBlocks = prayerState.settings.customBlocks,
+                desktopWidgetTheme = prayerState.settings.desktopWidgetTheme,
+                desktopWidgetStyles = prayerState.settings.desktopWidgetStyles,
+                onBack = popSub,
+                onSelectDesktopWidgetTheme = viewModel::setDesktopWidgetTheme,
+                onUpdateDesktopWidgetStyle = viewModel::updateDesktopWidgetStyle,
+                onToggleBuiltInBlock = viewModel::toggleHomeBlock,
+                onCycleBlockSize = viewModel::cycleHomeBlockSize,
+                onCreateCustomBlock = viewModel::createCustomBlock,
+                onDeleteCustomBlock = viewModel::deleteCustomBlock
+            )
+        }
+    }
+}
+
+@Composable
+private fun MainTabsShell(
+    currentTab: RaqeemTab,
+    themeConfig: RaqeemThemeConfig,
+    metrics: AdaptiveMetrics,
+    viewModel: RaqeemViewModel,
+    onSelectTab: (RaqeemTab) -> Unit,
+    pushSub: (SubRoute) -> Unit
+) {
+    if (metrics.useNavigationRail) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            NavigationRail(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .statusBarsPadding(),
+                containerColor = MaterialTheme.colorScheme.background,
+                header = {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    ) {
+                        RubElHizbEmblem(
+                            color = MaterialTheme.colorScheme.primary,
+                            size = 28.dp
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "رقيم",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
                     }
+                }
+            ) {
+                RaqeemTab.entries.forEach { tab ->
+                    val selected = currentTab == tab
+                    NavigationRailItem(
+                        selected = selected,
+                        onClick = { onSelectTab(tab) },
+                        icon = {
+                            Icon(
+                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                contentDescription = tab.labelAr
+                            )
+                        },
+                        label = { Text(tab.labelAr) },
+                        colors = NavigationRailItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        ),
+                        modifier = Modifier.testTag("nav_${tab.routeId}")
+                    )
+                }
+            }
+            VerticalDivider(
+                thickness = 0.6.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = if (currentTab == RaqeemTab.HOME) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing
+            ) { innerPadding ->
+                TabContentHost(
+                    currentTab = currentTab,
+                    themeConfig = themeConfig,
+                    metrics = metrics,
+                    viewModel = viewModel,
+                    pushSub = pushSub,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                )
+            }
+        }
+    } else {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = if (currentTab == RaqeemTab.HOME) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing,
+            bottomBar = {
+                Column {
+                    IsolatedFloatingAudioPillHost(viewModel = viewModel)
+                    RaqeemBottomNavBar(
+                        currentTab = currentTab,
+                        onSelectTab = onSelectTab
+                    )
+                }
+            }
+        ) { innerPadding ->
+            TabContentHost(
+                currentTab = currentTab,
+                themeConfig = themeConfig,
+                metrics = metrics,
+                viewModel = viewModel,
+                pushSub = pushSub,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            )
+        }
+    }
+}
 
-                    if (metrics.useNavigationRail) {
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            NavigationRail(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .statusBarsPadding(),
-                                containerColor = MaterialTheme.colorScheme.background,
-                                header = {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier.padding(vertical = 12.dp)
-                                    ) {
-                                        RubElHizbEmblem(
-                                            color = MaterialTheme.colorScheme.primary,
-                                            size = 28.dp
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = "رقيم",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onBackground
-                                        )
-                                    }
-                                }
-                            ) {
-                                RaqeemTab.entries.forEach { tab ->
-                                    val selected = currentTab == tab
-                                    NavigationRailItem(
-                                        selected = selected,
-                                        onClick = { currentTab = tab },
-                                        icon = {
-                                            Icon(
-                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                contentDescription = tab.labelAr
-                                            )
-                                        },
-                                        label = { Text(tab.labelAr) },
-                                        colors = NavigationRailItemDefaults.colors(
-                                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                        ),
-                                        modifier = Modifier.testTag("nav_${tab.routeId}")
-                                    )
-                                }
-                            }
-                            VerticalDivider(
-                                thickness = 0.6.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            )
-                            Scaffold(
-                                containerColor = MaterialTheme.colorScheme.background,
-                                contentWindowInsets = if (currentTab == RaqeemTab.HOME) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing
-                            ) { innerPadding ->
-                                tabContent(
-                                    Modifier
-                                        .fillMaxSize()
-                                        .padding(innerPadding)
-                                )
-                            }
-                        }
-                    } else {
-                        Scaffold(
-                            containerColor = MaterialTheme.colorScheme.background,
-                            contentWindowInsets = if (currentTab == RaqeemTab.HOME) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing,
-                            bottomBar = {
-                                Column {
-                                    FloatingSanctuaryAudioPill(
-                                        audioState = audioState,
-                                        sleepTimerRemainingFlow = viewModel.sleepTimerRemainingSec,
-                                        onTogglePauseResume = { viewModel.audioController.togglePauseResume() },
-                                        onStop = { viewModel.audioController.stop() }
-                                    )
-                                    RaqeemBottomNavBar(
-                                        currentTab = currentTab,
-                                        onSelectTab = { currentTab = it }
-                                    )
-                                }
-                            }
-                        ) { innerPadding ->
-                            tabContent(
-                                Modifier
-                                    .fillMaxSize()
-                                    .padding(innerPadding)
-                            )
-                        }
-                    }
+@Composable
+private fun IsolatedFloatingAudioPillHost(viewModel: RaqeemViewModel) {
+    val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+    FloatingSanctuaryAudioPill(
+        audioState = audioState,
+        sleepTimerRemainingFlow = viewModel.sleepTimerRemainingSec,
+        onTogglePauseResume = { viewModel.audioController.togglePauseResume() },
+        onStop = { viewModel.audioController.stop() }
+    )
+}
+
+@Composable
+private fun TabContentHost(
+    currentTab: RaqeemTab,
+    themeConfig: RaqeemThemeConfig,
+    metrics: AdaptiveMetrics,
+    viewModel: RaqeemViewModel,
+    pushSub: (SubRoute) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier) {
+        AnimatedContent(
+            targetState = currentTab,
+            transitionSpec = {
+                fadeIn(tween(130)) togetherWith fadeOut(tween(90))
+            },
+            label = "tab_crossfade"
+        ) { tab ->
+            when (tab) {
+                RaqeemTab.HOME -> {
+                    val prayerState by viewModel.livePrayerState.collectAsStateWithLifecycle()
+                    val homeBlocks by viewModel.homeBlocks.collectAsStateWithLifecycle()
+                    val todayFardLog by viewModel.todayFardLog.collectAsStateWithLifecycle()
+                    val completedKhatmahJuz by viewModel.completedKhatmahJuz.collectAsStateWithLifecycle()
+                    HomeScreen(
+                        prayerState = prayerState,
+                        remainingSecondsFlow = viewModel.remainingSeconds,
+                        homeBlocks = homeBlocks,
+                        metrics = metrics,
+                        todayFardLog = todayFardLog,
+                        completedKhatmahCount = completedKhatmahJuz.size,
+                        onSelectCity = viewModel::selectCity,
+                        onSetThemeMode = viewModel::setThemeMode,
+                        onSelectBackdrop = viewModel::setBackdropStyle,
+                        onMoveBlock = viewModel::moveHomeBlock,
+                        onCycleBlockSize = viewModel::cycleHomeBlockSize,
+                        onToggleBlock = viewModel::toggleHomeBlock,
+                        onUpdateBlockStyle = viewModel::updateHomeBlockStyle,
+                        onRemoveBlock = viewModel::removeHomeBlock,
+                        onResetLayout = viewModel::resetHomeLayout,
+                        onOpenBlockStore = { pushSub(SubRoute.BlockStore) },
+                        onToggleFard = viewModel::toggleTodayFard,
+                        onIncrementTasbeeh = { viewModel.incrementDailyTasbeeh(1) },
+                        onResetTasbeeh = viewModel::resetDailyTasbeeh,
+                        onIncrementSalawat = { viewModel.incrementSalawat(1) },
+                        onResetSalawat = viewModel::resetSalawat,
+                        onIncrementCustomBlock = viewModel::incrementCustomBlockCounter,
+                        onResetCustomBlock = viewModel::resetCustomBlockCounter,
+                        onOpenPrayerTimes = { pushSub(SubRoute.PrayerTimes) },
+                        onOpenQuran = { pushSub(SubRoute.Quran) },
+                        onOpenSurah = { pushSub(SubRoute.SurahReader(it)) },
+                        onOpenDuas = { filter -> pushSub(SubRoute.Duas(filter)) },
+                        onOpenDua = { pushSub(SubRoute.DuaReader(it)) },
+                        onOpenAdhkar = { pushSub(SubRoute.Adhkar(0)) },
+                        onOpenQibla = { pushSub(SubRoute.Qibla) },
+                        onOpenRakaat = { pushSub(SubRoute.RakaatCounter) },
+                        onOpenTasbeeh = { pushSub(SubRoute.Tasbeeh) },
+                        onOpenCalendar = { pushSub(SubRoute.Calendar) },
+                        onOpenKhatmah = { pushSub(SubRoute.Khatmah) },
+                        onOpenFaraidi = { pushSub(SubRoute.Faraidi) },
+                        onOpenMedia = { pushSub(SubRoute.MediaGallery) },
+                        onOpenVisitorGuide = { pushSub(SubRoute.VisitorGuide) }
+                    )
+                }
+
+                RaqeemTab.SECTIONS -> SectionsScreen(
+                    metrics = metrics,
+                    themeMode = themeConfig.themeMode,
+                    onOpenQuran = { pushSub(SubRoute.Quran) },
+                    onOpenDuas = { filter -> pushSub(SubRoute.Duas(filter)) },
+                    onOpenAdhkar = { initialTab -> pushSub(SubRoute.Adhkar(initialTab)) },
+                    onOpenTasbeeh = { pushSub(SubRoute.Tasbeeh) },
+                    onOpenRakaat = { pushSub(SubRoute.RakaatCounter) },
+                    onOpenCalendar = { pushSub(SubRoute.Calendar) },
+                    onOpenPrayerTimes = { pushSub(SubRoute.PrayerTimes) },
+                    onOpenQibla = { pushSub(SubRoute.Qibla) },
+                    onOpenKhatmah = { pushSub(SubRoute.Khatmah) },
+                    onOpenMedia = { pushSub(SubRoute.MediaGallery) },
+                    onOpenFaraidi = { pushSub(SubRoute.Faraidi) },
+                    onOpenBlockStore = { pushSub(SubRoute.BlockStore) },
+                    onOpenHajj = { pushSub(SubRoute.HajjPortal) },
+                    onOpenRamadan = { pushSub(SubRoute.RamadanImsakiyah) },
+                    onOpenVisitorGuide = { pushSub(SubRoute.VisitorGuide) }
+                )
+
+                RaqeemTab.FAVORITES -> {
+                    val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+                    val favoriteDuaIds by viewModel.favoriteDuaIds.collectAsStateWithLifecycle()
+                    val favoriteDhikrIds by viewModel.favoriteDhikrIds.collectAsStateWithLifecycle()
+                    FavoritesScreen(
+                        bookmarks = bookmarks,
+                        favoriteDuaIds = favoriteDuaIds,
+                        favoriteDhikrIds = favoriteDhikrIds,
+                        onOpenSurah = { pushSub(SubRoute.SurahReader(it)) },
+                        onDeleteBookmark = viewModel::deleteBookmark,
+                        onOpenDua = { pushSub(SubRoute.DuaReader(it)) },
+                        onRemoveFavoriteDua = viewModel::toggleFavoriteDua,
+                        onOpenAdhkar = { pushSub(SubRoute.Adhkar(0)) },
+                        onRemoveFavoriteDhikr = viewModel::toggleFavoriteDhikr
+                    )
+                }
+
+                RaqeemTab.SETTINGS -> {
+                    val settings by viewModel.settings.collectAsStateWithLifecycle()
+                    val cachedSurahCount by viewModel.cachedSurahCount.collectAsStateWithLifecycle()
+                    SettingsScreen(
+                        settings = settings,
+                        cachedSurahCount = cachedSurahCount,
+                        onOpenPrayerTimes = { pushSub(SubRoute.PrayerTimes) },
+                        onSelectCity = viewModel::selectCity,
+                        onToggleAutoLocation = viewModel::setAutoUpdateLocation,
+                        onThemeChange = viewModel::setThemeMode,
+                        onPaletteChange = viewModel::setPaletteStyle,
+                        onSurfaceStyleChange = viewModel::setUiSurfaceStyle,
+                        onFontPresetChange = viewModel::setFontPreset,
+                        onMethodChange = viewModel::selectCalculationMethod,
+                        onHijriOffsetChange = viewModel::setHijriOffset,
+                        onClearCache = viewModel::clearCachedSurahs
+                    )
                 }
             }
         }

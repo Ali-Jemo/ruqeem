@@ -506,7 +506,16 @@ fun HomeScreen(
             }
 
             // Modular Bento Block Rows (fast, zero-jank, instant reorder/resize/style)
-            items(bentoRows, key = { it.key }) { row ->
+            items(
+                items = bentoRows,
+                key = { it.key },
+                contentType = { row ->
+                    when (row) {
+                        is BentoRow.Full -> "full_${row.block.id}"
+                        is BentoRow.PairRow -> "pair_${row.first.size.id}"
+                    }
+                }
+            ) { row ->
                 Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                     when (row) {
                         is BentoRow.Full -> {

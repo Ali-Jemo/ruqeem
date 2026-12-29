@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.domain.UiSurfaceStyle
 import com.example.domain.toArabicDigits
 import com.example.ui.theme.AmiriFontFamily
@@ -78,6 +79,7 @@ fun RaqeemAsyncImage(
         ImageRequest.Builder(context)
             .data(resId)
             .allowRgb565(true)
+            .precision(Precision.INEXACT)
             .crossfade(120)
             .build()
     }

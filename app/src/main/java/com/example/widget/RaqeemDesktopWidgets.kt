@@ -27,15 +27,19 @@ import com.example.domain.HijriCalendarEngine
 import com.example.domain.PrayerName
 import com.example.domain.PrayerTimeCalculator
 import com.example.domain.RaqeemBlockCatalog
+import com.example.domain.UserSettings
 import com.example.domain.formatMinutes12hAr
 import com.example.domain.toArabicDigits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
+
+private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 private val widgetVerses = listOf(
     "أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ" to "سورة الرعد • ٢٨",
@@ -181,7 +185,7 @@ class RaqeemPrayerWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        widgetScope.launch {
             try {
                 updateWidgets(context, appWidgetManager, appWidgetIds)
             } finally {
@@ -191,9 +195,15 @@ class RaqeemPrayerWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        suspend fun updateWidgets(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        suspend fun updateWidgets(
+            context: Context,
+            manager: AppWidgetManager,
+            ids: IntArray,
+            preloadedSettings: UserSettings? = null
+        ) {
             if (ids.isEmpty()) return
-            val settings = runCatching { SettingsDataStore(context).settingsFlow.first() }.getOrNull()
+            val settings = preloadedSettings
+                ?: runCatching { SettingsDataStore(context).settingsFlow.first() }.getOrNull()
             val theme = settings?.desktopWidgetTheme ?: DesktopWidgetTheme.LIGHT_MARBLE
             val style = settings?.desktopWidgetStyles?.get(DesktopWidgetType.PRAYER.id)
             val spec = colorSpecFor(theme, style)
@@ -252,7 +262,7 @@ class RaqeemAyahWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        widgetScope.launch {
             try {
                 updateWidgets(context, appWidgetManager, appWidgetIds)
             } finally {
@@ -265,7 +275,7 @@ class RaqeemAyahWidgetProvider : AppWidgetProvider() {
         super.onReceive(context, intent)
         if (intent.action == ACTION_NEXT_AYAH) {
             val pendingResult = goAsync()
-            CoroutineScope(Dispatchers.IO).launch {
+            widgetScope.launch {
                 try {
                     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     val nextIdx = (prefs.getInt(KEY_AYAH_INDEX, 0) + 1) % widgetVerses.size
@@ -285,9 +295,15 @@ class RaqeemAyahWidgetProvider : AppWidgetProvider() {
         private const val PREFS_NAME = "raqeem_widget_prefs"
         private const val KEY_AYAH_INDEX = "ayah_index"
 
-        suspend fun updateWidgets(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        suspend fun updateWidgets(
+            context: Context,
+            manager: AppWidgetManager,
+            ids: IntArray,
+            preloadedSettings: UserSettings? = null
+        ) {
             if (ids.isEmpty()) return
-            val settings = runCatching { SettingsDataStore(context).settingsFlow.first() }.getOrNull()
+            val settings = preloadedSettings
+                ?: runCatching { SettingsDataStore(context).settingsFlow.first() }.getOrNull()
             val theme = settings?.desktopWidgetTheme ?: DesktopWidgetTheme.LIGHT_MARBLE
             val style = settings?.desktopWidgetStyles?.get(DesktopWidgetType.AYAH.id)
             val spec = colorSpecFor(theme, style)
@@ -325,7 +341,7 @@ class RaqeemTasbeehWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        widgetScope.launch {
             try {
                 updateWidgets(context, appWidgetManager, appWidgetIds)
             } finally {
@@ -339,7 +355,7 @@ class RaqeemTasbeehWidgetProvider : AppWidgetProvider() {
         val action = intent.action ?: return
         if (action == ACTION_INCREMENT_TASBEEH || action == ACTION_RESET_TASBEEH) {
             val pendingResult = goAsync()
-            CoroutineScope(Dispatchers.IO).launch {
+            widgetScope.launch {
                 try {
                     val store = SettingsDataStore(context)
                     if (action == ACTION_INCREMENT_TASBEEH) store.incrementDailyTasbeeh(1) else store.resetDailyTasbeeh()
@@ -357,9 +373,15 @@ class RaqeemTasbeehWidgetProvider : AppWidgetProvider() {
         private const val ACTION_INCREMENT_TASBEEH = "com.example.widget.ACTION_INCREMENT_TASBEEH"
         private const val ACTION_RESET_TASBEEH = "com.example.widget.ACTION_RESET_TASBEEH"
 
-        suspend fun updateWidgets(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        suspend fun updateWidgets(
+            context: Context,
+            manager: AppWidgetManager,
+            ids: IntArray,
+            preloadedSettings: UserSettings? = null
+        ) {
             if (ids.isEmpty()) return
-            val settings = runCatching { SettingsDataStore(context).settingsFlow.first() }.getOrNull()
+            val settings = preloadedSettings
+                ?: runCatching { SettingsDataStore(context).settingsFlow.first() }.getOrNull()
             val count = settings?.dailyTasbeehTotal ?: 0
             val style = settings?.desktopWidgetStyles?.get(DesktopWidgetType.TASBEEH.id)
             val spec = colorSpecFor(settings?.desktopWidgetTheme ?: DesktopWidgetTheme.LIGHT_MARBLE, style)
@@ -409,7 +431,7 @@ class RaqeemFaraidiWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        widgetScope.launch {
             try {
                 updateWidgets(context, appWidgetManager, appWidgetIds)
             } finally {
@@ -423,7 +445,7 @@ class RaqeemFaraidiWidgetProvider : AppWidgetProvider() {
         if (intent.action == ACTION_TOGGLE_FARD) {
             val prayerKey = intent.getStringExtra(EXTRA_PRAYER_KEY) ?: return
             val pendingResult = goAsync()
-            CoroutineScope(Dispatchers.IO).launch {
+            widgetScope.launch {
                 try {
                     val dao = RaqeemDatabase.getInstance(context).raqeemDao()
                     val key = todayDateKey()
@@ -451,9 +473,15 @@ class RaqeemFaraidiWidgetProvider : AppWidgetProvider() {
         private const val ACTION_TOGGLE_FARD = "com.example.widget.ACTION_TOGGLE_FARD"
         private const val EXTRA_PRAYER_KEY = "extra_prayer_key"
 
-        suspend fun updateWidgets(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        suspend fun updateWidgets(
+            context: Context,
+            manager: AppWidgetManager,
+            ids: IntArray,
+            preloadedSettings: UserSettings? = null
+        ) {
             if (ids.isEmpty()) return
-            val settings = runCatching { SettingsDataStore(context).settingsFlow.first() }.getOrNull()
+            val settings = preloadedSettings
+                ?: runCatching { SettingsDataStore(context).settingsFlow.first() }.getOrNull()
             val theme = settings?.desktopWidgetTheme ?: DesktopWidgetTheme.LIGHT_MARBLE
             val style = settings?.desktopWidgetStyles?.get(DesktopWidgetType.FARAIDI.id)
             val spec = colorSpecFor(theme, style)
@@ -515,7 +543,7 @@ class RaqeemHijriWisdomWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        widgetScope.launch {
             try {
                 updateWidgets(context, appWidgetManager, appWidgetIds)
             } finally {
@@ -528,7 +556,7 @@ class RaqeemHijriWisdomWidgetProvider : AppWidgetProvider() {
         super.onReceive(context, intent)
         if (intent.action == ACTION_NEXT_WISDOM) {
             val pendingResult = goAsync()
-            CoroutineScope(Dispatchers.IO).launch {
+            widgetScope.launch {
                 try {
                     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     val list = RaqeemBlockCatalog.imamAliWisdoms
@@ -549,9 +577,15 @@ class RaqeemHijriWisdomWidgetProvider : AppWidgetProvider() {
         private const val PREFS_NAME = "raqeem_widget_prefs"
         private const val KEY_WISDOM_INDEX = "wisdom_index"
 
-        suspend fun updateWidgets(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        suspend fun updateWidgets(
+            context: Context,
+            manager: AppWidgetManager,
+            ids: IntArray,
+            preloadedSettings: UserSettings? = null
+        ) {
             if (ids.isEmpty()) return
-            val settings = runCatching { SettingsDataStore(context).settingsFlow.first() }.getOrNull()
+            val settings = preloadedSettings
+                ?: runCatching { SettingsDataStore(context).settingsFlow.first() }.getOrNull()
             val style = settings?.desktopWidgetStyles?.get(DesktopWidgetType.HIJRI_WISDOM.id)
             val spec = colorSpecFor(settings?.desktopWidgetTheme ?: DesktopWidgetTheme.LIGHT_MARBLE, style)
             val bgBitmap = buildWidgetBgBitmap(spec)
@@ -645,24 +679,30 @@ enum class DesktopWidgetType(
 
 object RaqeemWidgetUpdater {
 
-    fun refreshAll(context: Context) {
-        CoroutineScope(Dispatchers.IO).launch {
-            val manager = AppWidgetManager.getInstance(context)
+    fun refreshAll(context: Context, preloadedSettings: UserSettings? = null) {
+        val appContext = context.applicationContext
+        widgetScope.launch {
+            val manager = AppWidgetManager.getInstance(appContext)
 
-            val prayerIds = manager.getAppWidgetIds(ComponentName(context, RaqeemPrayerWidgetProvider::class.java))
-            if (prayerIds.isNotEmpty()) RaqeemPrayerWidgetProvider.updateWidgets(context, manager, prayerIds)
+            val prayerIds = manager.getAppWidgetIds(ComponentName(appContext, RaqeemPrayerWidgetProvider::class.java))
+            val ayahIds = manager.getAppWidgetIds(ComponentName(appContext, RaqeemAyahWidgetProvider::class.java))
+            val tasbeehIds = manager.getAppWidgetIds(ComponentName(appContext, RaqeemTasbeehWidgetProvider::class.java))
+            val faraidiIds = manager.getAppWidgetIds(ComponentName(appContext, RaqeemFaraidiWidgetProvider::class.java))
+            val hijriIds = manager.getAppWidgetIds(ComponentName(appContext, RaqeemHijriWisdomWidgetProvider::class.java))
 
-            val ayahIds = manager.getAppWidgetIds(ComponentName(context, RaqeemAyahWidgetProvider::class.java))
-            if (ayahIds.isNotEmpty()) RaqeemAyahWidgetProvider.updateWidgets(context, manager, ayahIds)
+            // Zero I/O fast-path when no desktop widgets are pinned on the launcher
+            if (prayerIds.isEmpty() && ayahIds.isEmpty() && tasbeehIds.isEmpty() && faraidiIds.isEmpty() && hijriIds.isEmpty()) {
+                return@launch
+            }
 
-            val tasbeehIds = manager.getAppWidgetIds(ComponentName(context, RaqeemTasbeehWidgetProvider::class.java))
-            if (tasbeehIds.isNotEmpty()) RaqeemTasbeehWidgetProvider.updateWidgets(context, manager, tasbeehIds)
+            val resolvedSettings = preloadedSettings
+                ?: runCatching { SettingsDataStore(appContext).settingsFlow.first() }.getOrNull()
 
-            val faraidiIds = manager.getAppWidgetIds(ComponentName(context, RaqeemFaraidiWidgetProvider::class.java))
-            if (faraidiIds.isNotEmpty()) RaqeemFaraidiWidgetProvider.updateWidgets(context, manager, faraidiIds)
-
-            val hijriIds = manager.getAppWidgetIds(ComponentName(context, RaqeemHijriWisdomWidgetProvider::class.java))
-            if (hijriIds.isNotEmpty()) RaqeemHijriWisdomWidgetProvider.updateWidgets(context, manager, hijriIds)
+            if (prayerIds.isNotEmpty()) RaqeemPrayerWidgetProvider.updateWidgets(appContext, manager, prayerIds, resolvedSettings)
+            if (ayahIds.isNotEmpty()) RaqeemAyahWidgetProvider.updateWidgets(appContext, manager, ayahIds, resolvedSettings)
+            if (tasbeehIds.isNotEmpty()) RaqeemTasbeehWidgetProvider.updateWidgets(appContext, manager, tasbeehIds, resolvedSettings)
+            if (faraidiIds.isNotEmpty()) RaqeemFaraidiWidgetProvider.updateWidgets(appContext, manager, faraidiIds, resolvedSettings)
+            if (hijriIds.isNotEmpty()) RaqeemHijriWisdomWidgetProvider.updateWidgets(appContext, manager, hijriIds, resolvedSettings)
         }
     }
 

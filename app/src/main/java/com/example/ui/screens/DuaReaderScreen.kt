@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,7 +68,6 @@ import com.example.ui.components.RubElHizbEmblem
 import com.example.ui.components.SoftNeumorphCard
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.GoldLight
-import kotlinx.coroutines.delay
 
 private enum class ReaderPaperStyle(val labelAr: String, val bgColor: Color, val cardColor: Color, val textColor: Color) {
     PAPER("أبيض زمردي", Color(0xFFF6F9F7), Color(0xFFFFFFFF), Color(0xFF15241E)),
@@ -120,13 +120,25 @@ fun DuaReaderPane(
         scrollState.scrollTo(0)
     }
 
+    // Vsync-synced 60/120Hz smooth auto-scroll (replaces choppy 25fps delay loop)
     LaunchedEffect(autoScrolling, scrollSpeed) {
+        if (!autoScrolling) return@LaunchedEffect
+        var lastFrameMs = withFrameMillis { it }
+        var carryPx = 0f
         while (autoScrolling) {
-            if (scrollState.value < scrollState.maxValue) {
-                scrollState.scrollTo((scrollState.value + scrollSpeed.toInt().coerceAtLeast(1)).coerceAtMost(scrollState.maxValue))
-                delay(40L)
-            } else {
-                autoScrolling = false
+            val nowMs = withFrameMillis { it }
+            val dtSec = ((nowMs - lastFrameMs).coerceIn(0L, 100L)) / 1000f
+            lastFrameMs = nowMs
+            val pxPerSec = scrollSpeed * 32f
+            carryPx += pxPerSec * dtSec
+            val delta = carryPx.toInt()
+            if (delta >= 1) {
+                carryPx -= delta
+                if (scrollState.value < scrollState.maxValue) {
+                    scrollState.scrollTo((scrollState.value + delta).coerceAtMost(scrollState.maxValue))
+                } else {
+                    autoScrolling = false
+                }
             }
         }
     }

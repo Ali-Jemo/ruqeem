@@ -491,7 +491,7 @@ fun SurahReaderPane(
                             if (surahNumber != 1 && surahNumber != 9) {
                                 item { BasmalaHeader(cardBg = cardBg) }
                             }
-                            items(ayahs, key = { it.numberInSurah }) { ayah ->
+                            items(ayahs, key = { it.numberInSurah }, contentType = { "ayah_card" }) { ayah ->
                                 val idx = (ayah.numberInSurah - 1).coerceIn(0, ayahs.lastIndex)
                                 val isThisActive = audioState.activeKey == "ayah_${surahNumber}_${ayah.numberInSurah}" && audioState.isActive
                                 val isThisPlaying = isThisActive && audioState.isPlaying

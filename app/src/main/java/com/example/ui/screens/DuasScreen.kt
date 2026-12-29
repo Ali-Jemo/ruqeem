@@ -362,7 +362,11 @@ private fun DuasIndexPane(
                 }
             }
 
-            items(filteredDuas, key = { it.id }) { dua ->
+            items(
+                items = filteredDuas,
+                key = { it.id },
+                contentType = { if (it.backgroundRes != null) "ziyarat_photo_card" else "dua_card" }
+            ) { dua ->
                 val isFav = favoriteIds.contains(dua.id)
                 val isSelected = activeDuaId == dua.id
                 if (dua.backgroundRes != null) {

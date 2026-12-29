@@ -23,10 +23,26 @@ import com.example.R
 import com.example.domain.MonthlyPrayerRow
 import com.example.domain.formatMinutes12hAr
 import com.example.domain.toArabicDigits
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
 object ExportUtils {
+
+    private val ioExportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private fun startChooserSafe(context: Context, shareIntent: Intent, chooserTitle: String) {
+        val chooser = Intent.createChooser(shareIntent, chooserTitle).apply {
+            if (context !is android.app.Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        runCatching { context.startActivity(chooser) }
+    }
 
     fun sharePlainText(context: Context, title: String, text: String) {
         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -38,7 +54,8 @@ object ExportUtils {
     }
 
     /**
-     * Renders an illuminated Islamic Ayah Card PNG and opens the Android share sheet.
+     * Renders an illuminated Islamic Ayah Card PNG on [Dispatchers.IO] and opens the Android share sheet
+     * on the Main thread — preventing UI frame drops during 1080x1080 PNG encoding.
      */
     fun shareAyahAsImageCard(
         context: Context,
@@ -46,88 +63,98 @@ object ExportUtils {
         ayahNumber: Int,
         ayahText: String
     ) {
-        val width = 1080
-        val height = 1080
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
+        val appContext = context.applicationContext
+        ioExportScope.launch {
+            val uri = runCatching {
+                val width = 1080
+                val height = 1080
+                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                try {
+                    val canvas = Canvas(bitmap)
 
-        // Deep Emerald sanctuary gradient
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f, 0f, width.toFloat(), height.toFloat(),
-                intArrayOf(Color.parseColor("#063A32"), Color.parseColor("#0F5C4D"), Color.parseColor("#082924")),
-                null,
-                Shader.TileMode.CLAMP
-            )
+                    // Deep Emerald sanctuary gradient
+                    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader = LinearGradient(
+                            0f, 0f, width.toFloat(), height.toFloat(),
+                            intArrayOf(Color.parseColor("#063A32"), Color.parseColor("#0F5C4D"), Color.parseColor("#082924")),
+                            null,
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+
+                    // Ornate Gold double border
+                    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#D9AE54")
+                        style = Paint.Style.STROKE
+                        strokeWidth = 6f
+                    }
+                    canvas.drawRoundRect(RectF(44f, 44f, width - 44f, height - 44f), 36f, 36f, borderPaint)
+                    borderPaint.strokeWidth = 2f
+                    canvas.drawRoundRect(RectF(62f, 62f, width - 62f, height - 62f), 28f, 28f, borderPaint)
+
+                    val amiri = ResourcesCompat.getFont(appContext, R.font.amiri) ?: Typeface.SERIF
+                    val cairo = ResourcesCompat.getFont(appContext, R.font.cairo) ?: Typeface.SANS_SERIF
+
+                    // Header badge
+                    val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#E5BA5D")
+                        textSize = 44f
+                        textAlign = Paint.Align.CENTER
+                        typeface = amiri
+                    }
+                    canvas.drawText("﴿ سورة $surahNameAr • الآية ${toArabicDigits(ayahNumber)} ﴾", width / 2f, 150f, headerPaint)
+
+                    // Ayah body centered via StaticLayout
+                    val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#FFFDF7")
+                        textSize = if (ayahText.length > 180) 46f else 58f
+                        typeface = amiri
+                    }
+                    val textWidth = width - 190
+                    val layout = StaticLayout.Builder.obtain(ayahText, 0, ayahText.length, bodyPaint, textWidth)
+                        .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                        .setLineSpacing(18f, 1.2f)
+                        .build()
+
+                    canvas.save()
+                    val startY = ((height - layout.height) / 2f).coerceAtLeast(210f)
+                    canvas.translate(95f, startY)
+                    layout.draw(canvas)
+                    canvas.restore()
+
+                    // Footer branding
+                    val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#B5DDD4")
+                        textSize = 32f
+                        textAlign = Paint.Align.CENTER
+                        typeface = cairo
+                    }
+                    canvas.drawText("تطبيق رقيم — رفيق المؤمن اليومي", width / 2f, height - 96f, footerPaint)
+
+                    val file = File(appContext.cacheDir, "raqeem_ayah_${surahNameAr}_$ayahNumber.png")
+                    FileOutputStream(file).use { out ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+                    }
+                    FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
+                } finally {
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                }
+            }.getOrNull() ?: return@launch
+
+            withContext(Dispatchers.Main) {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startChooserSafe(context, shareIntent, "مشاركة بطاقة الآية الكريمة")
+            }
         }
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
-
-        // Ornate Gold double border
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#D9AE54")
-            style = Paint.Style.STROKE
-            strokeWidth = 6f
-        }
-        canvas.drawRoundRect(RectF(44f, 44f, width - 44f, height - 44f), 36f, 36f, borderPaint)
-        borderPaint.strokeWidth = 2f
-        canvas.drawRoundRect(RectF(62f, 62f, width - 62f, height - 62f), 28f, 28f, borderPaint)
-
-        val amiri = ResourcesCompat.getFont(context, R.font.amiri) ?: Typeface.SERIF
-        val cairo = ResourcesCompat.getFont(context, R.font.cairo) ?: Typeface.SANS_SERIF
-
-        // Header badge
-        val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E5BA5D")
-            textSize = 44f
-            textAlign = Paint.Align.CENTER
-            typeface = amiri
-        }
-        canvas.drawText("﴿ سورة $surahNameAr • الآية ${toArabicDigits(ayahNumber)} ﴾", width / 2f, 150f, headerPaint)
-
-        // Ayah body centered via StaticLayout
-        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#FFFDF7")
-            textSize = if (ayahText.length > 180) 46f else 58f
-            typeface = amiri
-        }
-        val textWidth = width - 190
-        val layout = StaticLayout.Builder.obtain(ayahText, 0, ayahText.length, bodyPaint, textWidth)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setLineSpacing(18f, 1.2f)
-            .build()
-
-        canvas.save()
-        val startY = ((height - layout.height) / 2f).coerceAtLeast(210f)
-        canvas.translate(95f, startY)
-        layout.draw(canvas)
-        canvas.restore()
-
-        // Footer branding
-        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#B5DDD4")
-            textSize = 32f
-            textAlign = Paint.Align.CENTER
-            typeface = cairo
-        }
-        canvas.drawText("تطبيق رقيم — رفيق المؤمن اليومي", width / 2f, height - 96f, footerPaint)
-
-        val file = File(context.cacheDir, "raqeem_ayah_${surahNameAr}_$ayahNumber.png")
-        FileOutputStream(file).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
-        }
-        bitmap.recycle()
-
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "image/png"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(Intent.createChooser(shareIntent, "مشاركة بطاقة الآية الكريمة"))
     }
 
     /**
-     * Generates a real Monthly Prayer Timetable PDF document and launches Android Share Sheet.
+     * Generates a Monthly Prayer Timetable PDF document on [Dispatchers.IO] and opens Share Sheet.
      */
     fun exportMonthlyPrayerPdf(
         context: Context,
@@ -136,93 +163,104 @@ object ExportUtils {
         methodNameAr: String,
         rows: List<MonthlyPrayerRow>
     ) {
-        val pdf = PdfDocument()
-        val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
-        val page = pdf.startPage(pageInfo)
-        val canvas = page.canvas
+        val appContext = context.applicationContext
+        val rowsSnapshot = rows.toList()
+        ioExportScope.launch {
+            val uri = runCatching {
+                val pdf = PdfDocument()
+                try {
+                    val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
+                    val page = pdf.startPage(pageInfo)
+                    val canvas = page.canvas
 
-        val cairo = ResourcesCompat.getFont(context, R.font.cairo) ?: Typeface.SANS_SERIF
-        val headerBg = Paint().apply { color = Color.parseColor("#09594C") }
-        canvas.drawRect(0f, 0f, 595f, 88f, headerBg)
+                    val cairo = ResourcesCompat.getFont(appContext, R.font.cairo) ?: Typeface.SANS_SERIF
+                    val headerBg = Paint().apply { color = Color.parseColor("#09594C") }
+                    canvas.drawRect(0f, 0f, 595f, 88f, headerBg)
 
-        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 18f
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(cairo, Typeface.BOLD)
-        }
-        canvas.drawText("إمساكية وجدول أوقات الصلاة — $cityNameAr", 297f, 38f, titlePaint)
+                    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.WHITE
+                        textSize = 18f
+                        textAlign = Paint.Align.CENTER
+                        typeface = Typeface.create(cairo, Typeface.BOLD)
+                    }
+                    canvas.drawText("إمساكية وجدول أوقات الصلاة — $cityNameAr", 297f, 38f, titlePaint)
 
-        val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E5BA5D")
-            textSize = 11f
-            textAlign = Paint.Align.CENTER
-            typeface = cairo
-        }
-        canvas.drawText("$monthLabelAr  •  $methodNameAr  •  تطبيق رقيم", 297f, 64f, subPaint)
+                    val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#E5BA5D")
+                        textSize = 11f
+                        textAlign = Paint.Align.CENTER
+                        typeface = cairo
+                    }
+                    canvas.drawText("$monthLabelAr  •  $methodNameAr  •  تطبيق رقيم", 297f, 64f, subPaint)
 
-        // Column headers (RTL order from right to left)
-        val colPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#09594C")
-            textSize = 10f
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(cairo, Typeface.BOLD)
-        }
-        val rowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#172421")
-            textSize = 9.5f
-            textAlign = Paint.Align.CENTER
-            typeface = cairo
-        }
-        val altBg = Paint().apply { color = Color.parseColor("#F4EFE2") }
+                    // Column headers (RTL order from right to left)
+                    val colPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#09594C")
+                        textSize = 10f
+                        textAlign = Paint.Align.CENTER
+                        typeface = Typeface.create(cairo, Typeface.BOLD)
+                    }
+                    val rowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#172421")
+                        textSize = 9.5f
+                        textAlign = Paint.Align.CENTER
+                        typeface = cairo
+                    }
+                    val altBg = Paint().apply { color = Color.parseColor("#F4EFE2") }
 
-        val xs = floatArrayOf(545f, 470f, 392f, 322f, 252f, 182f, 112f, 45f)
-        val headers = listOf("اليوم", "الهجري", "الفجر", "الشروق", "الظهر", "العصر", "المغرب", "العشاء")
+                    val xs = floatArrayOf(545f, 470f, 392f, 322f, 252f, 182f, 112f, 45f)
+                    val headers = listOf("اليوم", "الهجري", "الفجر", "الشروق", "الظهر", "العصر", "المغرب", "العشاء")
 
-        var y = 112f
-        headers.forEachIndexed { idx, label ->
-            canvas.drawText(label, xs[idx], y, colPaint)
-        }
-        y += 10f
-        val linePaint = Paint().apply {
-            color = Color.parseColor("#C6932E")
-            strokeWidth = 1f
-        }
-        canvas.drawLine(16f, y, 579f, y, linePaint)
+                    var y = 112f
+                    headers.forEachIndexed { idx, label ->
+                        canvas.drawText(label, xs[idx], y, colPaint)
+                    }
+                    y += 10f
+                    val linePaint = Paint().apply {
+                        color = Color.parseColor("#C6932E")
+                        strokeWidth = 1f
+                    }
+                    canvas.drawLine(16f, y, 579f, y, linePaint)
 
-        rows.take(31).forEachIndexed { index, row ->
-            y += 21f
-            if (index % 2 == 0) {
-                canvas.drawRect(16f, y - 14f, 579f, y + 6f, altBg)
+                    rowsSnapshot.take(31).forEachIndexed { index, row ->
+                        y += 21f
+                        if (index % 2 == 0) {
+                            canvas.drawRect(16f, y - 14f, 579f, y + 6f, altBg)
+                        }
+                        val vals = listOf(
+                            toArabicDigits(row.dayOfMonth),
+                            row.hijriDayText.take(12),
+                            formatMinutes12hAr(row.timings.fajrMinutes),
+                            formatMinutes12hAr(row.timings.sunriseMinutes),
+                            formatMinutes12hAr(row.timings.dhuhrMinutes),
+                            formatMinutes12hAr(row.timings.asrMinutes),
+                            formatMinutes12hAr(row.timings.maghribMinutes),
+                            formatMinutes12hAr(row.timings.ishaMinutes)
+                        )
+                        vals.forEachIndexed { i, text ->
+                            canvas.drawText(text, xs[i], y, rowPaint)
+                        }
+                    }
+
+                    pdf.finishPage(page)
+
+                    val file = File(appContext.cacheDir, "raqeem_prayer_schedule.pdf")
+                    FileOutputStream(file).use { pdf.writeTo(it) }
+                    FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
+                } finally {
+                    pdf.close()
+                }
+            }.getOrNull() ?: return@launch
+
+            withContext(Dispatchers.Main) {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/pdf"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startChooserSafe(context, intent, "تصدير ومشاركة الجدول الشهري PDF")
             }
-            val vals = listOf(
-                toArabicDigits(row.dayOfMonth),
-                row.hijriDayText.take(12),
-                formatMinutes12hAr(row.timings.fajrMinutes),
-                formatMinutes12hAr(row.timings.sunriseMinutes),
-                formatMinutes12hAr(row.timings.dhuhrMinutes),
-                formatMinutes12hAr(row.timings.asrMinutes),
-                formatMinutes12hAr(row.timings.maghribMinutes),
-                formatMinutes12hAr(row.timings.ishaMinutes)
-            )
-            vals.forEachIndexed { i, text ->
-                canvas.drawText(text, xs[i], y, rowPaint)
-            }
         }
-
-        pdf.finishPage(page)
-
-        val file = File(context.cacheDir, "raqeem_prayer_schedule.pdf")
-        FileOutputStream(file).use { pdf.writeTo(it) }
-        pdf.close()
-
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/pdf"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(Intent.createChooser(intent, "تصدير ومشاركة الجدول الشهري PDF"))
     }
 
     private fun decodeBoundedDrawable(context: Context, @DrawableRes drawableRes: Int, maxDimPx: Int = 1440): Bitmap? {
@@ -242,32 +280,46 @@ object ExportUtils {
 
     fun applyDrawableAsWallpaper(context: Context, @DrawableRes drawableRes: Int): Result<Unit> {
         return runCatching {
-            val bitmap = decodeBoundedDrawable(context, drawableRes, maxDimPx = 1920)
+            val appContext = context.applicationContext
+            val bitmap = decodeBoundedDrawable(appContext, drawableRes, maxDimPx = 1920)
                 ?: error("تعذر قراءة الصورة")
             try {
-                WallpaperManager.getInstance(context).setBitmap(bitmap)
+                WallpaperManager.getInstance(appContext).setBitmap(bitmap)
             } finally {
                 if (!bitmap.isRecycled) bitmap.recycle()
             }
         }
     }
 
+    suspend fun applyDrawableAsWallpaperAsync(
+        context: Context,
+        @DrawableRes drawableRes: Int
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        applyDrawableAsWallpaper(context, drawableRes)
+    }
+
     fun shareDrawableImage(context: Context, @DrawableRes drawableRes: Int, titleAr: String) {
-        runCatching {
-            val bitmap = decodeBoundedDrawable(context, drawableRes, maxDimPx = 1440) ?: return
-            val file = File(context.cacheDir, "raqeem_wallpaper_$drawableRes.jpg")
-            try {
-                FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
-            } finally {
-                if (!bitmap.isRecycled) bitmap.recycle()
+        val appContext = context.applicationContext
+        ioExportScope.launch {
+            val uri = runCatching {
+                val bitmap = decodeBoundedDrawable(appContext, drawableRes, maxDimPx = 1440) ?: return@runCatching null
+                val file = File(appContext.cacheDir, "raqeem_wallpaper_$drawableRes.jpg")
+                try {
+                    FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+                } finally {
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                }
+                FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
+            }.getOrNull() ?: return@launch
+
+            withContext(Dispatchers.Main) {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/jpeg"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startChooserSafe(context, intent, "مشاركة $titleAr")
             }
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "image/jpeg"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            context.startActivity(Intent.createChooser(intent, "مشاركة $titleAr"))
         }
     }
 }

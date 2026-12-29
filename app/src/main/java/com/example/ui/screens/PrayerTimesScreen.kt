@@ -67,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,7 +111,10 @@ import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.GoldLight
 import com.example.ui.theme.LocalUiSurfaceStyle
 import com.google.android.gms.location.LocationServices
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.Locale
 
@@ -133,6 +137,7 @@ fun PrayerTimesScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
     val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
     val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
@@ -156,13 +161,19 @@ fun PrayerTimesScreen(
         val fused = LocationServices.getFusedLocationProviderClient(context)
         fused.lastLocation.addOnSuccessListener { loc ->
             if (loc != null) {
-                val cityName = runCatching {
-                    @Suppress("DEPRECATION")
-                    val list = Geocoder(context, Locale("ar")).getFromLocation(loc.latitude, loc.longitude, 1)
-                    list?.firstOrNull()?.locality ?: list?.firstOrNull()?.adminArea
-                }.getOrNull()
-                onUpdateGps(loc.latitude, loc.longitude, cityName)
-                Toast.makeText(context, "تم تحديث الموقع الجغرافي بنجاح", Toast.LENGTH_SHORT).show()
+                // Reverse geocoding performs network/binder IPC — run strictly on Dispatchers.IO
+                coroutineScope.launch {
+                    val cityName = withContext(Dispatchers.IO) {
+                        runCatching {
+                            @Suppress("DEPRECATION")
+                            val list = Geocoder(context.applicationContext, Locale("ar"))
+                                .getFromLocation(loc.latitude, loc.longitude, 1)
+                            list?.firstOrNull()?.locality ?: list?.firstOrNull()?.adminArea
+                        }.getOrNull()
+                    }
+                    onUpdateGps(loc.latitude, loc.longitude, cityName)
+                    Toast.makeText(context, "تم تحديث الموقع الجغرافي بنجاح", Toast.LENGTH_SHORT).show()
+                }
             } else {
                 Toast.makeText(context, "تعذر قراءة إشارة GPS، يمكنك اختيار مدينتك من القائمة", Toast.LENGTH_SHORT).show()
             }
@@ -221,23 +232,6 @@ fun PrayerTimesScreen(
     val todayCal = remember { Calendar.getInstance() }
     val currentMonthName = remember(todayCal) {
         "${HijriCalendarEngine.gregorianMonthsAr[todayCal.get(Calendar.MONTH)]} ${toArabicDigits(todayCal.get(Calendar.YEAR))}"
-    }
-    val monthlyRows = remember(
-        prayerState.settings.latitude,
-        prayerState.settings.longitude,
-        prayerState.settings.timeZoneOffsetHours,
-        prayerState.settings.calculationMethod,
-        prayerState.settings.hijriOffsetDays
-    ) {
-        PrayerTimeCalculator.calculateMonthlySchedule(
-            year = todayCal.get(Calendar.YEAR),
-            monthZeroBased = todayCal.get(Calendar.MONTH),
-            latitude = prayerState.settings.latitude,
-            longitude = prayerState.settings.longitude,
-            timeZoneOffsetHours = prayerState.settings.timeZoneOffsetHours,
-            method = prayerState.settings.calculationMethod,
-            hijriOffsetDays = prayerState.settings.hijriOffsetDays
-        )
     }
 
     Scaffold(
@@ -727,6 +721,24 @@ fun PrayerTimesScreen(
                 }
 
                 1 -> {
+                    // Deferred: compute 30-day astronomical schedule only when the Monthly tab is opened
+                    val monthlyRows = remember(
+                        prayerState.settings.latitude,
+                        prayerState.settings.longitude,
+                        prayerState.settings.timeZoneOffsetHours,
+                        prayerState.settings.calculationMethod,
+                        prayerState.settings.hijriOffsetDays
+                    ) {
+                        PrayerTimeCalculator.calculateMonthlySchedule(
+                            year = todayCal.get(Calendar.YEAR),
+                            monthZeroBased = todayCal.get(Calendar.MONTH),
+                            latitude = prayerState.settings.latitude,
+                            longitude = prayerState.settings.longitude,
+                            timeZoneOffsetHours = prayerState.settings.timeZoneOffsetHours,
+                            method = prayerState.settings.calculationMethod,
+                            hijriOffsetDays = prayerState.settings.hijriOffsetDays
+                        )
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -803,7 +815,7 @@ fun PrayerTimesScreen(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            items(monthlyRows) { row ->
+                            items(monthlyRows, key = { it.dayOfMonth }, contentType = { "monthly_row" }) { row ->
                                 val isToday = row.dayOfMonth == todayCal.get(Calendar.DAY_OF_MONTH)
                                 Surface(
                                     color = if (isToday) {
