@@ -18,6 +18,8 @@ import com.example.data.remote.AyahDto
 import com.example.data.remote.QuranApiService
 import com.example.data.remote.QuranEditionsResponse
 import com.example.data.remote.SurahEditionDto
+import com.example.domain.AudioEqPreset
+import com.example.domain.AudioPlayerSkin
 import com.example.domain.BlockSize
 import com.example.domain.CalculationMethod
 import com.example.domain.CustomBlockPlugin
@@ -50,15 +52,21 @@ class RaqeemCorePerformanceTest {
     @Test
     fun `prayer timings are monotonically ordered across methods`() {
         val cal = Calendar.getInstance().apply { set(2026, Calendar.MARCH, 15, 10, 0, 0) }
-        val karbala = PrayerTimeCalculator.calculateForDate(cal, 32.6160, 44.0249, 3.0, CalculationMethod.JAFARI)
-        assertTrue(karbala.fajrMinutes < karbala.sunriseMinutes)
-        assertTrue(karbala.sunriseMinutes < karbala.dhuhrMinutes)
-        assertTrue(karbala.dhuhrMinutes < karbala.asrMinutes)
-        assertTrue(karbala.asrMinutes < karbala.maghribMinutes)
-        assertTrue(karbala.maghribMinutes < karbala.ishaMinutes)
+        for (method in CalculationMethod.entries) {
+            val t = PrayerTimeCalculator.calculateForDate(cal, 32.6160, 44.0249, 3.0, method)
+            assertTrue("Fajr < Sunrise for ${method.id}", t.fajrMinutes < t.sunriseMinutes)
+            assertTrue("Sunrise < Dhuhr for ${method.id}", t.sunriseMinutes < t.dhuhrMinutes)
+            assertTrue("Dhuhr < Asr for ${method.id}", t.dhuhrMinutes < t.asrMinutes)
+            assertTrue("Asr < Maghrib for ${method.id}", t.asrMinutes < t.maghribMinutes)
+            assertTrue("Maghrib < Isha for ${method.id}", t.maghribMinutes < t.ishaMinutes)
+        }
 
         val mecca = PrayerTimeCalculator.calculateForDate(cal, 21.4225, 39.8262, 3.0, CalculationMethod.UMM_AL_QURA)
         assertEquals(90, (mecca.ishaMinutes - mecca.maghribMinutes + 1440) % 1440)
+
+        // Verify Audio Studio presets & skin cycling
+        assertEquals(5, AudioEqPreset.QURAN_CLARITY.bandGainsDb.size)
+        assertEquals(AudioPlayerSkin.VINYL, AudioPlayerSkin.VINYL.next().next().next())
 
         // Karbala to Kaaba bearing is south-southwest (~197 deg)
         val bearing = PrayerTimeCalculator.calculateBearing(32.6160, 44.0249, 21.4225, 39.8262)

@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.runtime.Immutable
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.example.MainActivity
@@ -25,10 +26,13 @@ import com.example.domain.UserSettings
 import com.example.widget.RaqeemWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Locale
+
+private val adhanIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 const val ADHAN_CHANNEL_ID = "raqeem_adhan_channel"
 private const val EXTRA_PRAYER_TITLE = "extra_prayer_title"
@@ -45,6 +49,7 @@ private const val IMSAK_BEFORE_FAJR_MINUTES = 10
 private const val IMSAK_BASE_CODE = 1900
 private const val SELF_TEST_REQUEST_CODE = 1990
 
+@Immutable
 data class AdhanHealthReport(
     val notificationsEnabled: Boolean,
     val channelEnabled: Boolean,
@@ -138,7 +143,7 @@ class AdhanBootReceiver : BroadcastReceiver() {
         if (!supported) return
 
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        adhanIoScope.launch {
             try {
                 val appCtx = context.applicationContext
                 val settings = SettingsDataStore(appCtx).settingsFlow.first()
@@ -150,7 +155,7 @@ class AdhanBootReceiver : BroadcastReceiver() {
                     method = settings.calculationMethod
                 )
                 AdhanScheduler.scheduleDailyPrayers(appCtx, settings, timings)
-                RaqeemWidgetUpdater.refreshAll(appCtx)
+                RaqeemWidgetUpdater.refreshAll(appCtx, settings)
             } catch (_: Exception) {
                 // Keep receiver resilient on direct-boot or constrained device states
             } finally {

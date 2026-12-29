@@ -167,10 +167,9 @@ fun RaqeemAudioStudioScreen(
 
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val timeline by timelineFlow.collectAsStateWithLifecycle()
+    // Collect only low-frequency state here; isolate 4Hz timeline & 1Hz sleep timer into leaf composables!
     val queue by queueFlow.collectAsStateWithLifecycle()
     val fxState by fxFlow.collectAsStateWithLifecycle()
-    val sleepRemaining by sleepTimerRemainingFlow.collectAsStateWithLifecycle()
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
     val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
@@ -417,66 +416,13 @@ fun RaqeemAudioStudioScreen(
                                 }
                             }
 
-                            // Timeline Scrubber (or Live Broadcast indicator)
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                if (timeline.isLiveStream) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = Color(0xFFDC2626).copy(alpha = 0.14f)
-                                        ) {
-                                            Text(
-                                                text = "● بث إذاعي مباشر",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFFDC2626),
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                            )
-                                        }
-                                        Text(
-                                            text = "صوت نقي ٢٤/٧",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                } else {
-                                    val durationMs = timeline.durationMs.takeIf { it > 0L }
-                                        ?: (currentTrack.durationHintSec * 1000L).coerceAtLeast(1L)
-                                    val posMs = timeline.positionMs.coerceIn(0L, durationMs)
-                                    Slider(
-                                        value = posMs.toFloat(),
-                                        onValueChange = { onSeekTo(it.toLong()) },
-                                        valueRange = 0f..durationMs.toFloat(),
-                                        enabled = audioState.activeKey == currentTrack.id && timeline.durationMs > 0L,
-                                        colors = SliderDefaults.colors(
-                                            thumbColor = MaterialTheme.colorScheme.primary,
-                                            activeTrackColor = MaterialTheme.colorScheme.primary
-                                        ),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("studio_seek_slider")
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = formatDurationMsAr(posMs),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = formatDurationMsAr(durationMs),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
+                            // Isolated 4Hz Timeline Scrubber (never recomposes Vinyl/Poster/Controls!)
+                            IsolatedStudioTimelineScrubber(
+                                timelineFlow = timelineFlow,
+                                currentTrack = currentTrack,
+                                activeKey = audioState.activeKey,
+                                onSeekTo = onSeekTo
+                            )
 
                             // Primary Transport Controls (Shuffle / Prev / Big Play-Pause / Next / Repeat)
                             Row(
@@ -586,16 +532,9 @@ fun RaqeemAudioStudioScreen(
                                     )
                                 }
                                 item {
-                                    StudioQuickToolChip(
-                                        icon = Icons.Filled.Bedtime,
-                                        label = if (sleepRemaining > 0) {
-                                            "نوم ${toArabicDigits((sleepRemaining + 59) / 60)} د"
-                                        } else {
-                                            "مؤقت النوم"
-                                        },
-                                        active = sleepRemaining > 0,
-                                        onClick = { showSleepDialog = true },
-                                        tag = "studio_sleep_chip"
+                                    IsolatedStudioSleepChip(
+                                        sleepTimerRemainingFlow = sleepTimerRemainingFlow,
+                                        onClick = { showSleepDialog = true }
                                     )
                                 }
                                 item {
@@ -626,17 +565,12 @@ fun RaqeemAudioStudioScreen(
                                 )
                             }
 
-                            // Synchronized Arabic Text Drawer
+                            // Isolated Synchronized Arabic Text Drawer (collects timelineFlow locally)
                             if (showSyncedText) {
-                                SyncedTextLyricsCard(
+                                IsolatedSyncedLyricsHost(
+                                    timelineFlow = timelineFlow,
                                     lines = currentTrack.syncedLines,
-                                    progressFraction = timeline.progressFraction,
-                                    canSeek = !timeline.isLiveStream && timeline.durationMs > 0L,
-                                    onSeekToFraction = { frac ->
-                                        if (timeline.durationMs > 0L) {
-                                            onSeekTo((timeline.durationMs * frac).toLong())
-                                        }
-                                    }
+                                    onSeekTo = onSeekTo
                                 )
                             }
 
@@ -701,7 +635,7 @@ fun RaqeemAudioStudioScreen(
                                     }
                                 }
                             } else {
-                                items(filteredTracks, key = { it.id }) { track ->
+                                items(filteredTracks, key = { it.id }, contentType = { "studio_track_row" }) { track ->
                                     val isActive = audioState.activeKey == track.id
                                     StudioTrackRowCard(
                                         track = track,
@@ -797,7 +731,7 @@ fun RaqeemAudioStudioScreen(
                                     }
                                 }
                             } else {
-                                items(studioPrefs.localTracks, key = { it.id }) { track ->
+                                items(studioPrefs.localTracks, key = { it.id }, contentType = { "local_track_row" }) { track ->
                                     val isActive = audioState.activeKey == track.id
                                     StudioTrackRowCard(
                                         track = track,
@@ -869,7 +803,11 @@ fun RaqeemAudioStudioScreen(
                         modifier = Modifier.height(320.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        itemsIndexed(queue.tracks, key = { idx, item -> "${item.id}_$idx" }) { idx, track ->
+                        itemsIndexed(
+                            items = queue.tracks,
+                            key = { idx, item -> "${item.id}_$idx" },
+                            contentType = { _, _ -> "queue_row" }
+                        ) { idx, track ->
                             val isCurrent = idx == queue.currentIndex
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
@@ -954,6 +892,113 @@ fun RaqeemAudioStudioScreen(
             }
         )
     }
+}
+
+@Composable
+private fun IsolatedStudioTimelineScrubber(
+    timelineFlow: StateFlow<AudioTimelineState>,
+    currentTrack: AudioTrackItem,
+    activeKey: String?,
+    onSeekTo: (Long) -> Unit
+) {
+    val timeline by timelineFlow.collectAsStateWithLifecycle()
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (timeline.isLiveStream) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFFDC2626).copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = "● بث إذاعي مباشر",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFDC2626),
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                Text(
+                    text = "صوت نقي ٢٤/٧",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            val durationMs = timeline.durationMs.takeIf { it > 0L }
+                ?: (currentTrack.durationHintSec * 1000L).coerceAtLeast(1L)
+            val posMs = timeline.positionMs.coerceIn(0L, durationMs)
+            Slider(
+                value = posMs.toFloat(),
+                onValueChange = { onSeekTo(it.toLong()) },
+                valueRange = 0f..durationMs.toFloat(),
+                enabled = activeKey == currentTrack.id && timeline.durationMs > 0L,
+                colors = SliderDefaults.colors(
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("studio_seek_slider")
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = formatDurationMsAr(posMs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = formatDurationMsAr(durationMs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun IsolatedStudioSleepChip(
+    sleepTimerRemainingFlow: StateFlow<Int>,
+    onClick: () -> Unit
+) {
+    val sleepRemaining by sleepTimerRemainingFlow.collectAsStateWithLifecycle()
+    StudioQuickToolChip(
+        icon = Icons.Filled.Bedtime,
+        label = if (sleepRemaining > 0) {
+            "نوم ${toArabicDigits((sleepRemaining + 59) / 60)} د"
+        } else {
+            "مؤقت النوم"
+        },
+        active = sleepRemaining > 0,
+        onClick = onClick,
+        tag = "studio_sleep_chip"
+    )
+}
+
+@Composable
+private fun IsolatedSyncedLyricsHost(
+    timelineFlow: StateFlow<AudioTimelineState>,
+    lines: List<com.example.domain.SyncedTextLine>,
+    onSeekTo: (Long) -> Unit
+) {
+    val timeline by timelineFlow.collectAsStateWithLifecycle()
+    SyncedTextLyricsCard(
+        lines = lines,
+        progressFraction = timeline.progressFraction,
+        canSeek = !timeline.isLiveStream && timeline.durationMs > 0L,
+        onSeekToFraction = { frac ->
+            if (timeline.durationMs > 0L) {
+                onSeekTo((timeline.durationMs * frac).toLong())
+            }
+        }
+    )
 }
 
 @Composable

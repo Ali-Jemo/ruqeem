@@ -48,7 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -82,7 +83,8 @@ import kotlin.math.sin
 
 /**
  * Skin 1: Mochy-inspired Spinning Obsidian & Emerald Vinyl Disc with animated golden tonearm.
- * Allocates zero animation frames when paused to preserve battery.
+ * Uses GPU-only [graphicsLayer] rotation + [drawWithCache] static vinyl geometry so spinning at
+ * 60/120Hz performs ZERO recompositions and ZERO per-frame allocations.
  */
 @Composable
 fun VinylDiscPlayerSkin(
@@ -90,9 +92,9 @@ fun VinylDiscPlayerSkin(
     isPlaying: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val discAngle = if (isPlaying) {
+    val discAngleState = if (isPlaying) {
         val transition = rememberInfiniteTransition(label = "vinyl_spin")
-        val angle by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -101,12 +103,11 @@ fun VinylDiscPlayerSkin(
             ),
             label = "vinyl_angle"
         )
-        angle
     } else {
-        0f
+        null
     }
 
-    val tonearmAngle by animateFloatAsState(
+    val tonearmAngleState = animateFloatAsState(
         targetValue = if (isPlaying) 24f else 4f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 220f),
         label = "tonearm_swing"
@@ -133,57 +134,64 @@ fun VinylDiscPlayerSkin(
                 )
         )
 
-        // Rotating Vinyl Record
+        // Rotating Vinyl Record — GPU-only rotationZ + drawWithCache grooves
         Box(
             modifier = Modifier
                 .size(244.dp)
-                .rotate(discAngle),
+                .graphicsLayer {
+                    rotationZ = discAngleState?.value ?: 0f
+                },
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val cx = size.width / 2f
-                val cy = size.height / 2f
-                val maxR = size.minDimension / 2f
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val maxR = size.minDimension / 2f
+                        val discBrush = Brush.radialGradient(
+                            colors = listOf(Color(0xFF0A241E), Color(0xFF091412), Color(0xFF050A09)),
+                            center = Offset(cx, cy),
+                            radius = maxR
+                        )
+                        val rimStroke = Stroke(width = 1.6.dp.toPx())
+                        val grooveStroke = Stroke(width = 0.8.dp.toPx())
+                        val arcStroke = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round)
+                        val rimRadius = maxR - 2.dp.toPx()
+                        val grooveRadii = FloatArray(11) { i ->
+                            maxR * (0.48f + ((i + 1).toFloat() / 11f) * 0.46f)
+                        }
+                        val arcTopLeft = Offset(cx - maxR * 0.78f, cy - maxR * 0.78f)
+                        val arcSize = Size(maxR * 1.56f, maxR * 1.56f)
 
-                // Outer obsidian-emerald vinyl body
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF0A241E), Color(0xFF091412), Color(0xFF050A09)),
-                        center = Offset(cx, cy),
-                        radius = maxR
-                    ),
-                    radius = maxR
-                )
-
-                // Golden rim
-                drawCircle(
-                    color = GoldLight.copy(alpha = 0.55f),
-                    radius = maxR - 2.dp.toPx(),
-                    style = Stroke(width = 1.6.dp.toPx())
-                )
-
-                // Concentric acoustic grooves
-                val grooveCount = 11
-                for (i in 1..grooveCount) {
-                    val r = maxR * (0.48f + (i.toFloat() / grooveCount) * 0.46f)
-                    drawCircle(
-                        color = if (i % 3 == 0) GoldLight.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f),
-                        radius = r,
-                        style = Stroke(width = 0.8.dp.toPx())
-                    )
-                }
-
-                // Specular diagonal highlight arc
-                drawArc(
-                    color = Color.White.copy(alpha = 0.12f),
-                    startAngle = -55f,
-                    sweepAngle = 38f,
-                    useCenter = false,
-                    topLeft = Offset(cx - maxR * 0.78f, cy - maxR * 0.78f),
-                    size = Size(maxR * 1.56f, maxR * 1.56f),
-                    style = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round)
-                )
-            }
+                        onDrawBehind {
+                            drawCircle(brush = discBrush, radius = maxR)
+                            drawCircle(
+                                color = GoldLight.copy(alpha = 0.55f),
+                                radius = rimRadius,
+                                style = rimStroke
+                            )
+                            for (idx in grooveRadii.indices) {
+                                val grooveNum = idx + 1
+                                drawCircle(
+                                    color = if (grooveNum % 3 == 0) GoldLight.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f),
+                                    radius = grooveRadii[idx],
+                                    style = grooveStroke
+                                )
+                            }
+                            drawArc(
+                                color = Color.White.copy(alpha = 0.12f),
+                                startAngle = -55f,
+                                sweepAngle = 38f,
+                                useCenter = false,
+                                topLeft = arcTopLeft,
+                                size = arcSize,
+                                style = arcStroke
+                            )
+                        }
+                    }
+            )
 
             // Center artwork label medallion
             Box(
@@ -208,46 +216,39 @@ fun VinylDiscPlayerSkin(
             }
         }
 
-        // Animated Metallic Brass Tonearm (pivots from top-end corner onto the record)
+        // Animated Metallic Brass Tonearm (GPU-only rotationZ + cached geometry)
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(end = 22.dp, top = 12.dp)
                 .size(92.dp, 146.dp)
-                .rotate(tonearmAngle)
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val pivot = Offset(size.width * 0.76f, size.height * 0.12f)
-                val elbow = Offset(size.width * 0.56f, size.height * 0.68f)
-                val head = Offset(size.width * 0.30f, size.height * 0.86f)
+                .graphicsLayer {
+                    rotationZ = tonearmAngleState.value
+                }
+                .drawWithCache {
+                    val pivot = Offset(size.width * 0.76f, size.height * 0.12f)
+                    val elbow = Offset(size.width * 0.56f, size.height * 0.68f)
+                    val head = Offset(size.width * 0.30f, size.height * 0.86f)
+                    val pivotBrush = Brush.radialGradient(
+                        listOf(GoldLight, GoldAntique),
+                        center = pivot,
+                        radius = 14.dp.toPx()
+                    )
+                    val pivotRadius = 12.dp.toPx()
+                    val armStroke1 = 4.dp.toPx()
+                    val armStroke2 = 4.5.dp.toPx()
+                    val headTopLeft = Offset(head.x - 7.dp.toPx(), head.y - 5.dp.toPx())
+                    val headSize = Size(14.dp.toPx(), 10.dp.toPx())
+                    val headRadius = CornerRadius(3.dp.toPx())
 
-                drawCircle(
-                    brush = Brush.radialGradient(listOf(GoldLight, GoldAntique), center = pivot, radius = 14.dp.toPx()),
-                    radius = 12.dp.toPx(),
-                    center = pivot
-                )
-                drawLine(
-                    color = GoldLight,
-                    start = pivot,
-                    end = elbow,
-                    strokeWidth = 4.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = GoldAntique,
-                    start = elbow,
-                    end = head,
-                    strokeWidth = 4.5.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawRoundRect(
-                    color = EmeraldPrimary,
-                    topLeft = Offset(head.x - 7.dp.toPx(), head.y - 5.dp.toPx()),
-                    size = Size(14.dp.toPx(), 10.dp.toPx()),
-                    cornerRadius = CornerRadius(3.dp.toPx())
-                )
-            }
-        }
+                    onDrawBehind {
+                        drawCircle(brush = pivotBrush, radius = pivotRadius, center = pivot)
+                        drawLine(color = GoldLight, start = pivot, end = elbow, strokeWidth = armStroke1, cap = StrokeCap.Round)
+                        drawLine(color = GoldAntique, start = elbow, end = head, strokeWidth = armStroke2, cap = StrokeCap.Round)
+                        drawRoundRect(color = EmeraldPrimary, topLeft = headTopLeft, size = headSize, cornerRadius = headRadius)
+                    }
+                }
+        )
     }
 }
 
@@ -445,9 +446,10 @@ private fun StudioSpectrumCanvas(
     barCount: Int,
     modifier: Modifier = Modifier
 ) {
-    val phase = if (isPlaying) {
+    // Keep State reference and read strictly inside Canvas draw phase — ZERO recompositions at 60/120Hz!
+    val phaseState = if (isPlaying) {
         val transition = rememberInfiniteTransition(label = "studio_wave")
-        val p by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = (2f * PI).toFloat(),
             animationSpec = infiniteRepeatable(
@@ -456,16 +458,17 @@ private fun StudioSpectrumCanvas(
             ),
             label = "wave_phase"
         )
-        p
     } else {
-        0f
+        null
     }
 
     Canvas(modifier = modifier) {
+        val phase = phaseState?.value ?: 0f
         val gap = 4.dp.toPx()
         val totalGaps = gap * (barCount - 1)
         val barW = ((size.width - totalGaps) / barCount).coerceAtLeast(2.dp.toPx())
         val midY = size.height / 2f
+        val corner = CornerRadius(barW / 2f, barW / 2f)
 
         for (i in 0 until barCount) {
             val centerFactor = 1f - abs((i - barCount / 2f) / (barCount / 2f)) * 0.45f
@@ -483,7 +486,7 @@ private fun StudioSpectrumCanvas(
                 color = if (isGoldBar) GoldLight else Color(0xFF7CF5CA),
                 topLeft = Offset(left, midY - barH / 2f),
                 size = Size(barW, barH),
-                cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                cornerRadius = corner
             )
         }
     }

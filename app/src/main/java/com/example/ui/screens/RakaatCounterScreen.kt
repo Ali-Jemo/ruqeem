@@ -75,11 +75,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -1063,19 +1062,19 @@ private fun RakaatStepperPill(
 }
 
 /**
- * Isolated active-only sensor pulse ring. Allocated ONLY while [isSessionActive] is true,
- * ensuring zero idle frame rendering cost when the sensor is turned off.
+ * Isolated GPU-only active sensor pulse ring. Allocated ONLY while [isSessionActive] is true
+ * and updates strictly in [graphicsLayer] — zero recompositions and zero layout passes.
  */
 @Composable
 private fun ActiveSensorPulseRing() {
     val radarAnim = rememberInfiniteTransition(label = "active_sajdah_radar")
-    val radarScale by radarAnim.animateFloat(
+    val radarScale = radarAnim.animateFloat(
         initialValue = 0.85f,
         targetValue = 1.5f,
         animationSpec = infiniteRepeatable(animation = tween(1100), repeatMode = RepeatMode.Restart),
         label = "radar_scale"
     )
-    val radarAlpha by radarAnim.animateFloat(
+    val radarAlpha = radarAnim.animateFloat(
         initialValue = 0.65f,
         targetValue = 0.0f,
         animationSpec = infiniteRepeatable(animation = tween(1100), repeatMode = RepeatMode.Restart),
@@ -1084,8 +1083,12 @@ private fun ActiveSensorPulseRing() {
     Box(
         modifier = Modifier
             .size(20.dp)
-            .scale(radarScale)
-            .alpha(radarAlpha)
+            .graphicsLayer {
+                val s = radarScale.value
+                scaleX = s
+                scaleY = s
+                alpha = radarAlpha.value
+            }
             .clip(CircleShape)
             .background(GoldLight)
     )

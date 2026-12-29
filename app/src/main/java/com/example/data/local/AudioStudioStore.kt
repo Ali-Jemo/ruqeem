@@ -2,9 +2,11 @@ package com.example.data.local
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -17,16 +19,34 @@ import com.example.domain.AudioStudioPreferences
 import com.example.domain.AudioTrackCategory
 import com.example.domain.AudioTrackItem
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-private val Context.audioStudioDataStore: DataStore<Preferences> by preferencesDataStore(name = "raqeem_audio_studio")
+private val Context.audioStudioDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "raqeem_audio_studio",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
 
 /**
- * Lightweight, migration-free persistence for Raqeem Audio Studio:
+ * Lightweight, corruption-resilient persistence for Raqeem Audio Studio:
  * stores preferred player skin, EQ preset, Bass/Reverb settings, favorites,
  * imported local SAF audio tracks (content:// URIs), and listening statistics.
  */
-class AudioStudioStore(private val context: Context) {
+class AudioStudioStore(context: Context) {
+    private val appContext = context.applicationContext
+
+    // Memoize local track list parsing by raw serialized value so periodic listening-stat
+    // commits never re-parse up to 120 local track entries or re-allocate fresh Lists.
+    @Volatile
+    private var cachedLocalTracksPair: Pair<String?, List<AudioTrackItem>>? = null
+
+    private fun decodeLocalTracksCached(raw: String?): List<AudioTrackItem> {
+        val prev = cachedLocalTracksPair
+        if (prev != null && prev.first == raw) return prev.second
+        val parsed = decodeLocalTracks(raw)
+        cachedLocalTracksPair = raw to parsed
+        return parsed
+    }
 
     private object Keys {
         val SKIN = stringPreferencesKey("studio_skin")
@@ -38,24 +58,24 @@ class AudioStudioStore(private val context: Context) {
         val TOTAL_LISTEN_SEC = longPreferencesKey("studio_total_listen_sec")
     }
 
-    val preferencesFlow: Flow<AudioStudioPreferences> = context.audioStudioDataStore.data.map { prefs ->
+    val preferencesFlow: Flow<AudioStudioPreferences> = appContext.audioStudioDataStore.data.map { prefs ->
         AudioStudioPreferences(
             playerSkin = AudioPlayerSkin.fromId(prefs[Keys.SKIN] ?: AudioPlayerSkin.VINYL.id),
             eqPreset = AudioEqPreset.fromId(prefs[Keys.EQ_PRESET] ?: AudioEqPreset.QURAN_CLARITY.id),
             bassStrength = (prefs[Keys.BASS_STRENGTH] ?: 120).coerceIn(0, 1000),
             reverbEnabled = prefs[Keys.REVERB_ENABLED] ?: false,
             favoriteTrackIds = prefs[Keys.FAVORITES] ?: emptySet(),
-            localTracks = decodeLocalTracks(prefs[Keys.LOCAL_TRACKS]),
+            localTracks = decodeLocalTracksCached(prefs[Keys.LOCAL_TRACKS]),
             totalListeningSeconds = (prefs[Keys.TOTAL_LISTEN_SEC] ?: 0L).coerceAtLeast(0L)
         )
-    }
+    }.distinctUntilChanged()
 
     suspend fun setPlayerSkin(skin: AudioPlayerSkin) {
-        context.audioStudioDataStore.edit { it[Keys.SKIN] = skin.id }
+        appContext.audioStudioDataStore.edit { it[Keys.SKIN] = skin.id }
     }
 
     suspend fun setEqSettings(preset: AudioEqPreset, bassStrength: Int, reverbEnabled: Boolean) {
-        context.audioStudioDataStore.edit {
+        appContext.audioStudioDataStore.edit {
             it[Keys.EQ_PRESET] = preset.id
             it[Keys.BASS_STRENGTH] = bassStrength.coerceIn(0, 1000)
             it[Keys.REVERB_ENABLED] = reverbEnabled
@@ -63,7 +83,7 @@ class AudioStudioStore(private val context: Context) {
     }
 
     suspend fun toggleFavorite(trackId: String) {
-        context.audioStudioDataStore.edit { prefs ->
+        appContext.audioStudioDataStore.edit { prefs ->
             val current = (prefs[Keys.FAVORITES] ?: emptySet()).toMutableSet()
             if (current.contains(trackId)) current.remove(trackId) else current.add(trackId)
             prefs[Keys.FAVORITES] = current
@@ -72,7 +92,7 @@ class AudioStudioStore(private val context: Context) {
 
     suspend fun addLocalTracks(newTracks: List<AudioTrackItem>) {
         if (newTracks.isEmpty()) return
-        context.audioStudioDataStore.edit { prefs ->
+        appContext.audioStudioDataStore.edit { prefs ->
             val existing = decodeLocalTracks(prefs[Keys.LOCAL_TRACKS]).toMutableList()
             val existingUrls = existing.map { it.streamUrl }.toMutableSet()
             newTracks.forEach { track ->
@@ -85,7 +105,7 @@ class AudioStudioStore(private val context: Context) {
     }
 
     suspend fun removeLocalTrack(trackId: String) {
-        context.audioStudioDataStore.edit { prefs ->
+        appContext.audioStudioDataStore.edit { prefs ->
             val remaining = decodeLocalTracks(prefs[Keys.LOCAL_TRACKS]).filterNot { it.id == trackId }
             prefs[Keys.LOCAL_TRACKS] = encodeLocalTracks(remaining)
         }
@@ -93,7 +113,7 @@ class AudioStudioStore(private val context: Context) {
 
     suspend fun addListeningSeconds(deltaSeconds: Long) {
         if (deltaSeconds <= 0L) return
-        context.audioStudioDataStore.edit { prefs ->
+        appContext.audioStudioDataStore.edit { prefs ->
             val prev = prefs[Keys.TOTAL_LISTEN_SEC] ?: 0L
             prefs[Keys.TOTAL_LISTEN_SEC] = prev + deltaSeconds
         }

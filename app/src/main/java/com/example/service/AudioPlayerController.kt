@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -398,7 +399,12 @@ class AudioPlayerController(
                     return@setOnPreparedListener
                 }
                 registerNoisyReceiver()
-                fxEngine.attachToSession(player.audioSessionId)
+                val sessionId = player.audioSessionId
+                scope.launch(ioAudioDispatcher) {
+                    if (playbackGeneration.get() == myGen) {
+                        fxEngine.attachToSession(sessionId)
+                    }
+                }
                 applyPlaybackSpeed(player, _state.value.playbackSpeed)
                 val duration = runCatching { player.duration.toLong().coerceAtLeast(0L) }.getOrDefault(0L)
                 _timeline.value = AudioTimelineState(
@@ -574,7 +580,7 @@ class AudioPlayerController(
         stopTimelinePolling()
         unregisterNoisyReceiver()
         abandonAudioFocus()
-        fxEngine.release()
+        scope.launch(ioAudioDispatcher) { fxEngine.release() }
         releasePlayerAsync()
         if (resetTimer) {
             sleepTimerJob?.cancel()
@@ -589,28 +595,56 @@ class AudioPlayerController(
         )
     }
 
+    /**
+     * Permanently tears down the controller and its coroutine scope (called from ViewModel.onCleared).
+     */
+    fun destroy() {
+        playbackGeneration.incrementAndGet()
+        activeOnCompleted = null
+        remainingRepeatsForCurrentTrack = 0
+        pausedByTransientFocusLoss = false
+        stopTimelinePolling()
+        sleepTimerJob?.cancel()
+        unregisterNoisyReceiver()
+        abandonAudioFocus()
+        val playerToRelease = mediaPlayer
+        mediaPlayer = null
+        scope.cancel()
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { fxEngine.release() }
+            if (playerToRelease != null) {
+                runCatching { playerToRelease.stop() }
+                runCatching { playerToRelease.release() }
+            }
+        }
+    }
+
     private fun startTimelinePolling() {
         timelinePollJob?.cancel()
         timelinePollJob = scope.launch {
             while (_state.value.isPlaying) {
                 val mp = mediaPlayer
+                val cur = _timeline.value
+                val needsUiTimeline = !cur.isLiveStream && _timeline.subscriptionCount.value > 0
+                val stepMs = if (needsUiTimeline) 250L else 1000L
                 if (mp != null) {
-                    runCatching {
-                        val pos = mp.currentPosition.toLong().coerceAtLeast(0L)
-                        val dur = mp.duration.toLong().coerceAtLeast(0L)
-                        val cur = _timeline.value
-                        if (!cur.isLiveStream && dur > 0L) {
-                            _timeline.value = cur.copy(positionMs = pos, durationMs = dur)
+                    if (needsUiTimeline) {
+                        runCatching {
+                            val pos = mp.currentPosition.toLong().coerceAtLeast(0L)
+                            val dur = mp.duration.toLong().coerceAtLeast(0L)
+                            if (dur > 0L && (pos != cur.positionMs || dur != cur.durationMs)) {
+                                _timeline.value = cur.copy(positionMs = pos, durationMs = dur)
+                            }
                         }
                     }
-                    accumulatedListenMs += 250L
+                    accumulatedListenMs += stepMs
                     if (accumulatedListenMs >= 10_000L) {
                         val deltaSec = accumulatedListenMs / 1000L
                         accumulatedListenMs %= 1000L
                         onListeningSecondsCommit?.invoke(deltaSec)
                     }
                 }
-                delay(250L)
+                delay(stepMs)
             }
         }
     }

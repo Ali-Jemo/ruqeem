@@ -56,12 +56,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -133,7 +133,7 @@ fun TasbeehScreen(
         }
     }
 
-    val buttonScale by animateFloatAsState(
+    val buttonScaleState = animateFloatAsState(
         targetValue = if (tapPulse) 0.95f else 1f,
         animationSpec = spring(dampingRatio = 0.45f, stiffness = 520f),
         label = "tasbeeh_bounce"
@@ -157,11 +157,19 @@ fun TasbeehScreen(
     }
 
     val isDone = count >= target
-    val progress by animateFloatAsState(
+    // Keep animation as State and read strictly inside Canvas draw phase — zero recompositions per tap!
+    val progressState = animateFloatAsState(
         targetValue = (phaseCount.toFloat() / phaseTarget.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f),
         animationSpec = spring(),
         label = "tasbeeh_progress"
     )
+    // Pre-compute 33-bead unit vectors once instead of running 66 trig calls on every animation frame
+    val beadUnitVectors = remember {
+        Pair(
+            FloatArray(33) { i -> cos(((-90.0 + i * (360.0 / 33.0)) * PI / 180.0)).toFloat() },
+            FloatArray(33) { i -> sin(((-90.0 + i * (360.0 / 33.0)) * PI / 180.0)).toFloat() }
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -303,11 +311,15 @@ fun TasbeehScreen(
                     }
                 }
 
-                // Sculpted 33-Bead Dial + Fluid Tap Halo
+                // Sculpted 33-Bead Dial + Fluid Tap Halo (GPU-only scale & draw-phase bead animation)
                 Box(
                     modifier = Modifier
                         .size(308.dp)
-                        .scale(buttonScale)
+                        .graphicsLayer {
+                            val s = buttonScaleState.value
+                            scaleX = s
+                            scaleY = s
+                        }
                         .softNeumorphCircle(
                             fillColor = MaterialTheme.colorScheme.surface,
                             isDark = isDark,
@@ -348,30 +360,35 @@ fun TasbeehScreen(
                         modifier = Modifier.fillMaxSize()
                     )
 
-                    // 33 luminous prayer beads circling the core
-                    val totalBeads = 33
-                    val litBeads = ((progress * totalBeads).toInt()).coerceIn(0, totalBeads)
+                    // 33 luminous prayer beads circling the core — reads progressState only in Draw phase
                     Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                        val totalBeads = 33
+                        val litBeads = ((progressState.value * totalBeads).toInt()).coerceIn(0, totalBeads)
                         val cx = size.width / 2f
                         val cy = size.height / 2f
                         val beadRingR = size.minDimension * 0.455f
                         val beadRadius = 5.5.dp.toPx()
+                        val litR = beadRadius * 1.15f
+                        val dimR = beadRadius * 0.85f
+                        val glintR = beadRadius * 0.35f
+                        val glintOffset = 1.5.dp.toPx()
+                        val cosArr = beadUnitVectors.first
+                        val sinArr = beadUnitVectors.second
 
                         for (i in 0 until totalBeads) {
-                            val angleRad = ((-90.0 + i * (360.0 / totalBeads)) * PI / 180.0).toFloat()
-                            val bx = cx + beadRingR * cos(angleRad)
-                            val by = cy + beadRingR * sin(angleRad)
+                            val bx = cx + beadRingR * cosArr[i]
+                            val by = cy + beadRingR * sinArr[i]
                             val isLit = i < litBeads
                             drawCircle(
                                 color = if (isLit) GoldLight else GoldAntique.copy(alpha = 0.22f),
-                                radius = if (isLit) beadRadius * 1.15f else beadRadius * 0.85f,
+                                radius = if (isLit) litR else dimR,
                                 center = Offset(bx, by)
                             )
                             if (isLit) {
                                 drawCircle(
                                     color = Color.White.copy(alpha = 0.65f),
-                                    radius = beadRadius * 0.35f,
-                                    center = Offset(bx - 1.5.dp.toPx(), by - 1.5.dp.toPx())
+                                    radius = glintR,
+                                    center = Offset(bx - glintOffset, by - glintOffset)
                                 )
                             }
                         }
@@ -395,19 +412,20 @@ fun TasbeehScreen(
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {
                             val strokeW = 6.dp.toPx()
+                            val stroke = Stroke(width = strokeW, cap = StrokeCap.Round)
                             drawArc(
                                 color = Color.White.copy(alpha = 0.16f),
                                 startAngle = -90f,
                                 sweepAngle = 360f,
                                 useCenter = false,
-                                style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                                style = stroke
                             )
                             drawArc(
                                 color = GoldLight,
                                 startAngle = -90f,
-                                sweepAngle = 360f * progress,
+                                sweepAngle = 360f * progressState.value,
                                 useCenter = false,
-                                style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                                style = stroke
                             )
                         }
 

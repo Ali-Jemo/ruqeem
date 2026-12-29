@@ -80,12 +80,14 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -311,12 +313,6 @@ fun QiblaScreen(
             onDispose { sensorManager.unregisterListener(listener) }
         }
     }
-
-    val animatedAzimuth by animateFloatAsState(
-        targetValue = unwrappedAzimuth,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 240f),
-        label = "smooth_compass"
-    )
 
     val targetBearing = remember(settings.latitude, settings.longitude, selectedDest) {
         PrayerTimeCalculator.calculateBearing(
@@ -554,7 +550,7 @@ fun QiblaScreen(
                 )
             } else {
                 AstrolabeQiblaDial(
-                    animatedAzimuth = animatedAzimuth,
+                    targetAzimuth = unwrappedAzimuth,
                     targetBearing = targetBearing,
                     isAligned = isAligned,
                     destinationLabel = selectedDest.nameAr
@@ -734,11 +730,17 @@ fun QiblaScreen(
 
 @Composable
 private fun AstrolabeQiblaDial(
-    animatedAzimuth: Float,
+    targetAzimuth: Float,
     targetBearing: Float,
     isAligned: Boolean,
     destinationLabel: String
 ) {
+    // Keep animation State inside the dial and read strictly inside draw phase — zero parent recompositions!
+    val animatedAzimuthState = animateFloatAsState(
+        targetValue = targetAzimuth,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 240f),
+        label = "smooth_compass"
+    )
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
     val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
     val ringColor = if (isAligned) GoldLight else MaterialTheme.colorScheme.outline
@@ -759,102 +761,84 @@ private fun AstrolabeQiblaDial(
             .padding(10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val radius = size.minDimension * 0.45f
+        // Pre-cache brushes, Paint, 72 tick coordinates, and arrow Paths ONCE per size/theme via drawWithCache!
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val center = Offset(cx, cy)
+                    val radius = size.minDimension * 0.45f
 
-            // Alignment luminous aura
-            if (isAligned) {
-                drawCircle(
-                    brush = Brush.radialGradient(
+                    val auraBrush = Brush.radialGradient(
                         colors = listOf(GoldLight.copy(alpha = 0.28f), EmeraldPrimary.copy(alpha = 0.08f), Color.Transparent),
-                        center = Offset(cx, cy),
+                        center = center,
                         radius = radius * 1.15f
-                    ),
-                    radius = radius * 1.15f,
-                    center = Offset(cx, cy)
-                )
-            }
+                    )
+                    val discBrush = Brush.radialGradient(
+                        colors = listOf(EmeraldDeep.copy(alpha = 0.14f), EmeraldDeep.copy(alpha = 0.03f)),
+                        center = center,
+                        radius = radius
+                    )
+                    val outerRingStroke = Stroke(width = 6.dp.toPx())
+                    val midRingStroke = Stroke(width = 1.5.dp.toPx())
+                    val innerRingStroke = Stroke(width = 1.dp.toPx())
 
-            // Inner parchment/emerald astrolabe disc
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(EmeraldDeep.copy(alpha = 0.14f), EmeraldDeep.copy(alpha = 0.03f)),
-                    center = Offset(cx, cy),
-                    radius = radius
-                ),
-                radius = radius,
-                center = Offset(cx, cy)
-            )
+                    val tickCount = 72
+                    val tickStartX = FloatArray(tickCount)
+                    val tickStartY = FloatArray(tickCount)
+                    val tickEndX = FloatArray(tickCount)
+                    val tickEndY = FloatArray(tickCount)
+                    val tickWidths = FloatArray(tickCount)
+                    val tickColors = Array(tickCount) { ringColor }
+                    val outerR = radius * 0.94f
+                    val cardinalW = 3.dp.toPx()
+                    val majorW = 2.dp.toPx()
+                    val minorW = 1.dp.toPx()
+                    val northRed = Color(0xFFD93829)
+                    val northRedArgb = northRed.toArgb()
 
-            // Double engraved brass rings
-            drawCircle(
-                color = ringColor,
-                radius = radius,
-                center = Offset(cx, cy),
-                style = Stroke(width = 6.dp.toPx())
-            )
-            drawCircle(
-                color = GoldAntique.copy(alpha = 0.55f),
-                radius = radius * 0.87f,
-                center = Offset(cx, cy),
-                style = Stroke(width = 1.5.dp.toPx())
-            )
-            drawCircle(
-                color = GoldAntique.copy(alpha = 0.25f),
-                radius = radius * 0.58f,
-                center = Offset(cx, cy),
-                style = Stroke(width = 1.dp.toPx())
-            )
-
-            // Rotating compass rose
-            rotate(degrees = -animatedAzimuth, pivot = Offset(cx, cy)) {
-                for (deg in 0 until 360 step 5) {
-                    val rad = (deg * PI / 180.0).toFloat()
-                    val isCardinal = deg % 90 == 0
-                    val isMajor = deg % 30 == 0
-                    val inner = when {
-                        isCardinal -> radius * 0.77f
-                        isMajor -> radius * 0.82f
-                        else -> radius * 0.86f
-                    }
-                    val outer = radius * 0.94f
-                    drawLine(
-                        color = when {
-                            deg == 0 -> Color(0xFFD93829)
+                    for (idx in 0 until tickCount) {
+                        val deg = idx * 5
+                        val rad = (deg * PI / 180.0).toFloat()
+                        val sinR = sin(rad)
+                        val cosR = cos(rad)
+                        val isCardinal = deg % 90 == 0
+                        val isMajor = deg % 30 == 0
+                        val inner = when {
+                            isCardinal -> radius * 0.77f
+                            isMajor -> radius * 0.82f
+                            else -> radius * 0.86f
+                        }
+                        tickStartX[idx] = cx + inner * sinR
+                        tickStartY[idx] = cy - inner * cosR
+                        tickEndX[idx] = cx + outerR * sinR
+                        tickEndY[idx] = cy - outerR * cosR
+                        tickWidths[idx] = when {
+                            isCardinal -> cardinalW
+                            isMajor -> majorW
+                            else -> minorW
+                        }
+                        tickColors[idx] = when {
+                            deg == 0 -> northRed
                             isCardinal -> GoldAntique
                             else -> ringColor.copy(alpha = 0.55f)
-                        },
-                        start = Offset(cx + inner * sin(rad), cy - inner * cos(rad)),
-                        end = Offset(cx + outer * sin(rad), cy - outer * cos(rad)),
-                        strokeWidth = when {
-                            isCardinal -> 3.dp.toPx()
-                            isMajor -> 2.dp.toPx()
-                            else -> 1.dp.toPx()
                         }
-                    )
-                }
+                    }
 
-                // Arabic Cardinal letters (ش، ق، ج، غ)
-                val cardinalPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-                    color = labelTextColor
-                    textSize = 14.sp.toPx()
-                    textAlign = AndroidPaint.Align.CENTER
-                    typeface = Typeface.DEFAULT_BOLD
-                }
-                val cardinals = listOf(0 to "ش", 90 to "ق", 180 to "ج", 270 to "غ")
-                val textR = radius * 0.67f
-                cardinals.forEach { (deg, ch) ->
-                    val rad = (deg * PI / 180.0).toFloat()
-                    val tx = cx + textR * sin(rad)
-                    val ty = cy - textR * cos(rad) + 5.dp.toPx()
-                    cardinalPaint.color = if (deg == 0) Color(0xFFD93829).toArgb() else labelTextColor
-                    drawContext.canvas.nativeCanvas.drawText(ch, tx, ty, cardinalPaint)
-                }
+                    val cardinalPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                        color = labelTextColor
+                        textSize = 14.sp.toPx()
+                        textAlign = AndroidPaint.Align.CENTER
+                        typeface = Typeface.DEFAULT_BOLD
+                    }
+                    val textR = radius * 0.67f
+                    val textOffsetY = 5.dp.toPx()
+                    val cardinalChars = arrayOf("ش", "ق", "ج", "غ")
+                    val cardinalX = floatArrayOf(cx, cx + textR, cx, cx - textR)
+                    val cardinalY = floatArrayOf(cy - textR + textOffsetY, cy + textOffsetY, cy + textR + textOffsetY, cy + textOffsetY)
 
-                // Qibla / Shrine Ornate Pointer
-                rotate(degrees = targetBearing, pivot = Offset(cx, cy)) {
                     val arrowPath = Path().apply {
                         moveTo(cx, cy - radius * 0.78f)
                         lineTo(cx - 17.dp.toPx(), cy - radius * 0.16f)
@@ -862,29 +846,59 @@ private fun AstrolabeQiblaDial(
                         lineTo(cx + 17.dp.toPx(), cy - radius * 0.16f)
                         close()
                     }
-                    drawPath(arrowPath, color = needleColor)
-
                     val tailPath = Path().apply {
                         moveTo(cx, cy + radius * 0.34f)
                         lineTo(cx - 8.dp.toPx(), cy)
                         lineTo(cx + 8.dp.toPx(), cy)
                         close()
                     }
-                    drawPath(tailPath, color = GoldAntique.copy(alpha = 0.55f))
+                    val beaconCenter = Offset(cx, cy - radius * 0.89f)
+                    val beaconRadius = 10.dp.toPx()
+                    val jewelOuter = 11.dp.toPx()
+                    val jewelInner = 4.5.dp.toPx()
 
-                    // Golden beacon jewel on compass rim
-                    drawCircle(
-                        color = if (isAligned) GoldLight else GoldAntique,
-                        radius = 10.dp.toPx(),
-                        center = Offset(cx, cy - radius * 0.89f)
-                    )
+                    onDrawBehind {
+                        if (isAligned) {
+                            drawCircle(brush = auraBrush, radius = radius * 1.15f, center = center)
+                        }
+                        drawCircle(brush = discBrush, radius = radius, center = center)
+                        drawCircle(color = ringColor, radius = radius, center = center, style = outerRingStroke)
+                        drawCircle(color = GoldAntique.copy(alpha = 0.55f), radius = radius * 0.87f, center = center, style = midRingStroke)
+                        drawCircle(color = GoldAntique.copy(alpha = 0.25f), radius = radius * 0.58f, center = center, style = innerRingStroke)
+
+                        // Rotate cached compass rose strictly in Draw phase
+                        rotate(degrees = -animatedAzimuthState.value, pivot = center) {
+                            for (idx in 0 until tickCount) {
+                                drawLine(
+                                    color = tickColors[idx],
+                                    start = Offset(tickStartX[idx], tickStartY[idx]),
+                                    end = Offset(tickEndX[idx], tickEndY[idx]),
+                                    strokeWidth = tickWidths[idx]
+                                )
+                            }
+
+                            val nativeCanvas = drawContext.canvas.nativeCanvas
+                            for (i in 0..3) {
+                                cardinalPaint.color = if (i == 0) northRedArgb else labelTextColor
+                                nativeCanvas.drawText(cardinalChars[i], cardinalX[i], cardinalY[i], cardinalPaint)
+                            }
+
+                            rotate(degrees = targetBearing, pivot = center) {
+                                drawPath(arrowPath, color = needleColor)
+                                drawPath(tailPath, color = GoldAntique.copy(alpha = 0.55f))
+                                drawCircle(
+                                    color = if (isAligned) GoldLight else GoldAntique,
+                                    radius = beaconRadius,
+                                    center = beaconCenter
+                                )
+                            }
+                        }
+
+                        drawCircle(color = GoldAntique, radius = jewelOuter, center = center)
+                        drawCircle(color = Color.White, radius = jewelInner, center = center)
+                    }
                 }
-            }
-
-            // Center astrolabe jewel
-            drawCircle(color = GoldAntique, radius = 11.dp.toPx(), center = Offset(cx, cy))
-            drawCircle(color = Color.White, radius = 4.5.dp.toPx(), center = Offset(cx, cy))
-        }
+        )
 
         Surface(
             shape = RoundedCornerShape(14.dp),
@@ -912,8 +926,21 @@ private fun ArQiblaCameraViewport(
     isAligned: Boolean,
     distanceKm: Int
 ) {
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val clampedOffsetFraction = (relativeAngle / 45f).coerceIn(-1f, 1f)
+
+    // Ensure CameraX releases camera hardware immediately when exiting AR mode or Qibla screen
+    DisposableEffect(context) {
+        onDispose {
+            runCatching {
+                val future = ProcessCameraProvider.getInstance(context)
+                if (future.isDone) {
+                    future.get().unbindAll()
+                }
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -969,15 +996,15 @@ private fun ArQiblaCameraViewport(
                 )
             }
 
+            // GPU-only horizontal translation — eliminates layout passes on every 30Hz sensor tick!
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = if (isAligned) Color(0xDD0E6B5B) else Color(0xCC172421),
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(
-                        start = if (clampedOffsetFraction > 0) (clampedOffsetFraction * 90).dp else 0.dp,
-                        end = if (clampedOffsetFraction < 0) (-clampedOffsetFraction * 90).dp else 0.dp
-                    )
+                    .graphicsLayer {
+                        translationX = clampedOffsetFraction * 90.dp.toPx()
+                    }
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
