@@ -953,7 +953,7 @@ fun PrayerTimesScreen(
                                             IconButton(
                                                 onClick = {
                                                     if (!isCached) {
-                                                        scope.launch {
+                                                        coroutineScope.launch {
                                                             val ok = AdhanAudioCache.ensureCached(context, muezzin.id)
                                                             Toast.makeText(
                                                                 context,

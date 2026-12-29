@@ -93,7 +93,7 @@ class RaqeemMediaService : Service() {
 
     private val artworkCache = LruCache<Int, Bitmap>(4)
 
-    private val controller: AudioPlayerController
+    private val audioController: AudioPlayerController
         get() = RaqeemAudioRuntime.getOrCreate(applicationContext)
 
     override fun onCreate() {
@@ -103,27 +103,27 @@ class RaqeemMediaService : Service() {
         mediaSession = MediaSession(this, "RaqeemAudioStudioSession").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() {
-                    controller.resume()
+                    audioController.resume()
                 }
 
                 override fun onPause() {
-                    controller.pause()
+                    audioController.pause()
                 }
 
                 override fun onSkipToNext() {
-                    controller.nextTrack()
+                    audioController.nextTrack()
                 }
 
                 override fun onSkipToPrevious() {
-                    controller.previousTrack()
+                    audioController.previousTrack()
                 }
 
                 override fun onSeekTo(pos: Long) {
-                    controller.seekTo(pos)
+                    audioController.seekTo(pos)
                 }
 
                 override fun onStop() {
-                    controller.stop()
+                    audioController.stop()
                 }
             })
             isActive = true
@@ -131,23 +131,23 @@ class RaqeemMediaService : Service() {
 
         // Observe AudioPlayerController state + queue to update MediaSession, WakeLock, and Notification
         serviceScope.launch {
-            combine(controller.state, controller.queue) { state, queue -> state to queue }
+            combine(audioController.state, audioController.queue) { state, queue -> state to queue }
                 .collect { (state, queue) ->
-                    handleStateUpdate(state, queue, controller.timeline.value)
+                    handleStateUpdate(state, queue, audioController.timeline.value)
                 }
         }
 
         // Observe timeline for duration discovery & user seeks without spamming notifications at 4Hz
         serviceScope.launch {
-            controller.timeline.collect { timeline ->
-                val state = controller.state.value
+            audioController.timeline.collect { timeline ->
+                val state = audioController.state.value
                 if (!state.isActive) return@collect
                 val durationChanged = timeline.durationMs != lastSyncedDurationMs && timeline.durationMs > 0L
                 val jumped = lastSyncedPositionMs >= 0L && abs(timeline.positionMs - lastSyncedPositionMs) > 3_500L
                 if (durationChanged || jumped) {
-                    updateMediaSessionState(state, controller.queue.value, timeline)
+                    updateMediaSessionState(state, audioController.queue.value, timeline)
                     if (durationChanged) {
-                        val artRes = controller.queue.value.currentTrack?.artworkRes
+                        val artRes = audioController.queue.value.currentTrack?.artworkRes
                             ?: R.drawable.img_raqeem_icon_clean
                         updateMediaSessionMetadata(state, timeline, artworkCache.get(artRes))
                     }
@@ -161,8 +161,8 @@ class RaqeemMediaService : Service() {
 
         // Satisfy Android 12+/14+ startForegroundService 5-second contract immediately
         if (action == ACTION_START_OR_SYNC && !isInForeground) {
-            val state = controller.state.value
-            val queue = controller.queue.value
+            val state = audioController.state.value
+            val queue = audioController.queue.value
             val art = artworkCache.get(queue.currentTrack?.artworkRes ?: R.drawable.img_raqeem_icon_clean)
             enterForeground(buildMediaNotification(state, queue, art))
             if (!state.isActive) {
@@ -172,15 +172,21 @@ class RaqeemMediaService : Service() {
         }
 
         when (action) {
-            ACTION_TOGGLE_PLAY_PAUSE -> controller.togglePauseResume()
-            ACTION_NEXT -> controller.nextTrack()
-            ACTION_PREVIOUS -> controller.previousTrack()
+            ACTION_TOGGLE_PLAY_PAUSE -> audioController.togglePauseResume()
+            ACTION_NEXT -> audioController.nextTrack()
+            ACTION_PREVIOUS -> audioController.previousTrack()
             ACTION_STOP -> {
-                controller.stop()
+                audioController.stop()
                 teardownAndStopSelf()
             }
             ACTION_START_OR_SYNC -> {
-                handleStateUpdate(controller.state.value, controller.queue.value, controller.timeline.value)
+                serviceScope.launch {
+                    handleStateUpdate(
+                        audioController.state.value,
+                        audioController.queue.value,
+                        audioController.timeline.value
+                    )
+                }
             }
         }
         return START_NOT_STICKY
@@ -190,10 +196,10 @@ class RaqeemMediaService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        val state = controller.state.value
+        val state = audioController.state.value
         // Keep playing if active; cleanly exit if paused/idle when swiped from recents
         if (!state.isPlaying && !state.isBuffering) {
-            controller.stop()
+            audioController.stop()
             teardownAndStopSelf()
         }
     }
