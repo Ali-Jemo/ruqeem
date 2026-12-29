@@ -124,21 +124,28 @@ fun RaqeemApp(viewModel: RaqeemViewModel) {
     var currentTab by remember { mutableStateOf(RaqeemTab.HOME) }
     val subStack = remember { mutableStateListOf<SubRoute>() }
 
-    val pushSub = remember(subStack) { { route: SubRoute -> subStack.add(route); Unit } }
-    val replaceTopSub = remember(subStack) {
+    val pushSub: (SubRoute) -> Unit = remember(subStack) {
+        { route: SubRoute ->
+            subStack.add(route)
+            Unit
+        }
+    }
+    val replaceTopSub: (SubRoute) -> Unit = remember(subStack) {
         { route: SubRoute ->
             if (subStack.isNotEmpty()) {
                 subStack[subStack.lastIndex] = route
             } else {
                 subStack.add(route)
             }
+            Unit
         }
     }
-    val popSub = remember(subStack) {
+    val popSub: () -> Unit = remember(subStack) {
         {
             if (subStack.isNotEmpty()) {
                 subStack.removeAt(subStack.lastIndex)
             }
+            Unit
         }
     }
 
