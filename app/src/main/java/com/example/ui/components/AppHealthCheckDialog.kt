@@ -179,12 +179,12 @@ fun AppHealthCheckDialog(
                     statusText = if (report.exactAlarmReady) {
                         "جدولة دقيقة تخترق وضع السكون العميق"
                     } else {
-                        "جدولة موفّرة للطاقة (يمكن تحسينها)"
+                        "موقوفة — اضغط لتفعيل المنبهات الدقيقة للأذان"
                     },
                     isHealthy = report.exactAlarmReady,
                     icon = Icons.Filled.Schedule,
-                    actionLabel = if (report.exactAlarmReady) null else "ضبط",
-                    onAction = { openAppDetailsSettings(context) }
+                    actionLabel = if (report.exactAlarmReady) null else "تفعيل",
+                    onAction = { openExactAlarmSettings(context) }
                 )
 
                 // 4. Battery optimization check (Play-Policy compliant settings list intent)
@@ -255,7 +255,11 @@ fun AppHealthCheckDialog(
                 // Real 5-Second AlarmManager Self-Test button
                 Button(
                     onClick = {
-                        val armed = AdhanScheduler.scheduleFiveSecondTestAlarm(context, settings.cityNameAr)
+                        val armed = AdhanScheduler.scheduleFiveSecondTestAlarm(
+                            context = context,
+                            cityNameAr = settings.cityNameAr,
+                            muezzinId = settings.selectedMuezzinId
+                        )
                         Toast.makeText(
                             context,
                             if (armed) "تم ضبط منبه حقيقي سيظهر خلال ٥ ثوانٍ — يمكنك قفل الشاشة للتجربة"
@@ -430,6 +434,19 @@ private fun openBatterySettingsList(context: Context) {
     runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        } else {
+            openAppDetailsSettings(context)
+        }
+    }.onFailure { openAppDetailsSettings(context) }
+}
+
+private fun openExactAlarmSettings(context: Context) {
+    runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+            context.startActivity(intent)
         } else {
             openAppDetailsSettings(context)
         }

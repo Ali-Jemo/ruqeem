@@ -193,27 +193,39 @@ object RaqeemStaticData {
     val muezzins: List<MuezzinItem> = listOf(
         MuezzinItem(
             id = "alkafeel",
-            nameAr = "أذان العتبة المقدسة (الحجازي)",
-            originAr = "كربلاء المقدسة",
-            previewStreamUrl = "https://cdn.islamic.network/quran/audio/128/ar.abdulbasitmurattal/1.mp3"
+            nameAr = "أذان حسيني (كربلاء المقدسة)",
+            originAr = "كربلاء المقدسة — مقام حجازي",
+            previewStreamUrl = "https://archive.org/download/azan_shia/Azan/azan_Hussaini.mp3"
+        ),
+        MuezzinItem(
+            id = "halawaji",
+            nameAr = "أذان أباذر الحلواجي",
+            originAr = "البحرين / العراق",
+            previewStreamUrl = "https://archive.org/download/azan_shia/Azan/azan_halawaji.mp3"
+        ),
+        MuezzinItem(
+            id = "moazenzadeh",
+            nameAr = "أذان مؤذن زاده أردبيلي",
+            originAr = "المقام البياتي الخالد",
+            previewStreamUrl = "https://archive.org/download/azan_shia/Azan/azan_moazenzadeh.mp3"
         ),
         MuezzinItem(
             id = "makkah",
             nameAr = "أذان الحرم المكي الشريف",
             originAr = "مكة المكرمة",
-            previewStreamUrl = "https://cdn.islamic.network/quran/audio/128/ar.alafasy/1.mp3"
+            previewStreamUrl = "https://archive.org/download/full-madinah.mp3/full-makkah.mp3.mp3"
         ),
         MuezzinItem(
             id = "madinah",
             nameAr = "أذان المسجد النبوي الشريف",
             originAr = "المدينة المنورة",
-            previewStreamUrl = "https://cdn.islamic.network/quran/audio/128/ar.husary/1.mp3"
+            previewStreamUrl = "https://archive.org/download/full-madinah.mp3/full-madinah.mp3.mp3"
         ),
         MuezzinItem(
             id = "al_aqsa",
             nameAr = "أذان المسجد الأقصى المبارك",
             originAr = "القدس الشريف",
-            previewStreamUrl = "https://cdn.islamic.network/quran/audio/128/ar.minshawi/1.mp3"
+            previewStreamUrl = "https://archive.org/download/AzanMagribDomeOfRockFri11.4.14/Azan%20Magrib%20Dome%20of%20Rock%20Fri%2011.4.14.mp3"
         )
     )
 }

@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.EditLocationAlt
@@ -63,6 +65,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -92,6 +95,7 @@ import com.example.domain.PrayerTimeCalculator
 import com.example.domain.UiSurfaceStyle
 import com.example.domain.formatMinutes12hAr
 import com.example.domain.toArabicDigits
+import com.example.service.AdhanAudioCache
 import com.example.service.AudioPlaybackState
 import com.example.service.ExportUtils
 import com.example.ui.AladhanCheckState
@@ -862,6 +866,11 @@ fun PrayerTimesScreen(
                 }
 
                 2 -> {
+                    val cachedMuezzins by AdhanAudioCache.cachedIds.collectAsStateWithLifecycle()
+                    val downloadingMuezzins by AdhanAudioCache.downloadingIds.collectAsStateWithLifecycle()
+                    LaunchedEffect(Unit) {
+                        withContext(Dispatchers.IO) { AdhanAudioCache.refreshCachedState(context) }
+                    }
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
@@ -870,10 +879,12 @@ fun PrayerTimesScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
-                            IslamicSectionHeader(title = "اختيار صوت المؤذن والتنبيه")
+                            IslamicSectionHeader(title = "اختيار صوت المؤذن والتنبيه (يدعم التشغيل بدون إنترنت)")
                         }
-                        items(RaqeemStaticData.muezzins, key = { it.id }) { muezzin ->
+                        items(RaqeemStaticData.muezzins, key = { it.id }, contentType = { "muezzin_row" }) { muezzin ->
                             val isSelected = prayerState.settings.selectedMuezzinId == muezzin.id
+                            val isCached = muezzin.id in cachedMuezzins
+                            val isDownloading = muezzin.id in downloadingMuezzins
                             val isPlayingThis = audioState.activeKey == "muezzin_${muezzin.id}" &&
                                 (audioState.isPlaying || audioState.isBuffering)
                             SoftNeumorphCard(
@@ -910,24 +921,62 @@ fun PrayerTimesScreen(
                                                 fontWeight = FontWeight.Bold
                                             )
                                             Text(
-                                                text = muezzin.originAr,
+                                                text = if (isCached) {
+                                                    "${muezzin.originAr} • محفوظ بدون إنترنت ✓"
+                                                } else {
+                                                    muezzin.originAr
+                                                },
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = if (isCached) {
+                                                    EmeraldPrimary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                }
                                             )
                                         }
                                     }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         if (isPlayingThis) {
                                             FluidWaveformBars(isPlaying = audioState.isPlaying, barColor = MaterialTheme.colorScheme.primary)
                                         }
+                                        if (isDownloading) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier
+                                                    .padding(horizontal = 8.dp)
+                                                    .size(18.dp),
+                                                strokeWidth = 2.dp
+                                            )
+                                        } else {
+                                            IconButton(
+                                                onClick = {
+                                                    if (!isCached) {
+                                                        scope.launch {
+                                                            val ok = AdhanAudioCache.ensureCached(context, muezzin.id)
+                                                            Toast.makeText(
+                                                                context,
+                                                                if (ok) "تم حفظ صوت الأذان للتشغيل بدون إنترنت" else "تعذر تحميل صوت الأذان حالياً",
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                    }
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isCached) Icons.Filled.CloudDone else Icons.Filled.CloudDownload,
+                                                    contentDescription = if (isCached) "محفوظ محلياً" else "تحميل للتشغيل بدون إنترنت",
+                                                    tint = if (isCached) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
                                         IconButton(
                                             onClick = {
+                                                val sourceUrl = AdhanAudioCache.resolvePlaybackUrl(context, muezzin)
                                                 onPreviewMuezzin(
                                                     "muezzin_${muezzin.id}",
-                                                    muezzin.previewStreamUrl,
+                                                    sourceUrl,
                                                     muezzin.nameAr
                                                 )
                                             },

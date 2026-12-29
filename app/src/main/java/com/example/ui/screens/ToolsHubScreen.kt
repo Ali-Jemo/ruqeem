@@ -78,6 +78,7 @@ import com.example.domain.UiSurfaceStyle
 import com.example.domain.UserSettings
 import com.example.domain.WallpaperItem
 import com.example.domain.toArabicDigits
+import com.example.service.AdhanAudioCache
 import com.example.service.AudioPlaybackState
 import com.example.service.ExportUtils
 import com.example.ui.components.AppHealthCheckDialog
@@ -261,7 +262,8 @@ fun MediaGalleryScreen(
                                 }
                                 IconButton(
                                     onClick = {
-                                        onPlayAudio("tone_${tone.id}", tone.previewStreamUrl, tone.nameAr)
+                                        val sourceUrl = AdhanAudioCache.resolvePlaybackUrl(context, tone)
+                                        onPlayAudio("tone_${tone.id}", sourceUrl, tone.nameAr)
                                     }
                                 ) {
                                     Icon(

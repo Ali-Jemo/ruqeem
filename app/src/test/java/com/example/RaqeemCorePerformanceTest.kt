@@ -1,8 +1,11 @@
 package com.example
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.RaqeemRepository
+import com.example.data.seed.RaqeemStaticData
 import com.example.data.local.CachedAyahEntity
 import com.example.data.local.CustomTasbeehEntity
 import com.example.data.local.DailyFardLogEntity
@@ -31,8 +34,14 @@ import com.example.domain.PrayerTimeCalculator
 import com.example.domain.QuranReciter
 import com.example.domain.RaqeemBlockCatalog
 import com.example.domain.RaqeemBlockIds
+import com.example.domain.UserSettings
 import com.example.domain.formatMinutes12hAr
 import com.example.domain.toArabicDigits
+import com.example.service.AdhanAudioCache
+import com.example.service.AdhanPlaybackService
+import com.example.service.AdhanScheduler
+import com.example.service.RaqeemAudioRuntime
+import com.example.service.RaqeemMediaService
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -176,6 +185,82 @@ class RaqeemCorePerformanceTest {
         val refreshed = repo.loadSurahAyahs(1, QuranReciter.MINSHAWI, forceReload = true)
         assertTrue(refreshed.isSuccess)
         assertEquals(2, remoteCalls)
+    }
+
+    @Test
+    fun `manifest declares exact alarm, wake lock, and foreground media playback services`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val pm = context.packageManager
+        val pkgInfo = pm.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES
+        )
+        val permissions = pkgInfo.requestedPermissions?.toSet().orEmpty()
+        assertTrue("Missing SCHEDULE_EXACT_ALARM", Manifest.permission.SCHEDULE_EXACT_ALARM in permissions)
+        assertTrue("Missing WAKE_LOCK", Manifest.permission.WAKE_LOCK in permissions)
+        assertTrue("Missing FOREGROUND_SERVICE", Manifest.permission.FOREGROUND_SERVICE in permissions)
+        assertTrue(
+            "Missing FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+            Manifest.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK in permissions
+        )
+
+        val serviceNames = pkgInfo.services?.map { it.name }?.toSet().orEmpty()
+        assertTrue("Missing AdhanPlaybackService", AdhanPlaybackService::class.java.name in serviceNames)
+        assertTrue("Missing RaqeemMediaService", RaqeemMediaService::class.java.name in serviceNames)
+    }
+
+    @Test
+    fun `offline adhan cache, bundled chime, real muezzin urls, and process audio runtime work cleanly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // Verify bundled offline Hijaz sanctuary chime is readable
+        context.resources.openRawResource(R.raw.raqeem_adhan_chime).use { stream ->
+            assertTrue("Expected bundled offline chime > 4KB", stream.readBytes().size > 4096)
+        }
+
+        // Verify all Muezzins point to real Adhan MP3 recordings (not Al-Fatiha placeholders)
+        assertTrue(RaqeemStaticData.muezzins.size >= 6)
+        for (m in RaqeemStaticData.muezzins) {
+            assertTrue("Invalid HTTPS url for ${m.id}", m.previewStreamUrl.startsWith("https://"))
+            assertTrue("Placeholder quran url found for ${m.id}", !m.previewStreamUrl.contains("cdn.islamic.network/quran"))
+        }
+
+        // Verify offline cache lookup and fallback resolution
+        val firstMuezzin = RaqeemStaticData.muezzins.first()
+        val cacheFile = AdhanAudioCache.cacheFileFor(context, firstMuezzin.id)
+        if (cacheFile.exists()) cacheFile.delete()
+
+        assertEquals(firstMuezzin.previewStreamUrl, AdhanAudioCache.resolvePlaybackUrl(context, firstMuezzin))
+
+        cacheFile.writeBytes(ByteArray(12 * 1024) { 1 })
+        try {
+            assertTrue(AdhanAudioCache.isCached(context, firstMuezzin.id))
+            assertTrue(AdhanAudioCache.resolvePlaybackUrl(context, firstMuezzin).startsWith("file:"))
+            assertEquals(cacheFile, AdhanAudioCache.resolveOfflineAlarmFile(context, firstMuezzin.id))
+            // Fallback resolves to cached file if another uncached muezzin is requested
+            assertEquals(cacheFile, AdhanAudioCache.resolveOfflineAlarmFile(context, "uncached_id"))
+        } finally {
+            cacheFile.delete()
+        }
+
+        // Verify 3-day rolling Adhan scheduler returns non-zero armed alarms
+        val settings = UserSettings()
+        val timings = PrayerTimeCalculator.calculateForDate(
+            Calendar.getInstance(),
+            settings.latitude,
+            settings.longitude,
+            settings.timeZoneOffsetHours,
+            settings.calculationMethod
+        )
+        val armed = AdhanScheduler.scheduleDailyPrayers(context, settings, timings)
+        assertTrue("Expected >= 10 armed alarms across 3-day window, got $armed", armed >= 10)
+
+        // Process-scoped audio runtime returns stable singleton across ViewModel lifecycles
+        val c1 = RaqeemAudioRuntime.getOrCreate(context)
+        val c2 = RaqeemAudioRuntime.getOrCreate(context)
+        assertTrue("Expected same process-scoped AudioPlayerController instance", c1 === c2)
+        c1.pause()
+        c1.resume()
     }
 
     private class InMemoryRaqeemDao : RaqeemDao {

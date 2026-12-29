@@ -35,12 +35,13 @@ import java.util.Locale
 private val adhanIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 const val ADHAN_CHANNEL_ID = "raqeem_adhan_channel"
-private const val EXTRA_PRAYER_TITLE = "extra_prayer_title"
-private const val EXTRA_CITY_NAME = "extra_city_name"
-private const val EXTRA_ALARM_TYPE = "extra_alarm_type"
-private const val ALARM_TYPE_ADHAN = "adhan"
-private const val ALARM_TYPE_IMSAK = "imsak"
-private const val ALARM_TYPE_SELF_TEST = "self_test"
+private const val EXTRA_PRAYER_TITLE = AdhanPlaybackService.EXTRA_PRAYER_TITLE
+private const val EXTRA_CITY_NAME = AdhanPlaybackService.EXTRA_CITY_NAME
+private const val EXTRA_MUEZZIN_ID = AdhanPlaybackService.EXTRA_MUEZZIN_ID
+private const val EXTRA_ALARM_TYPE = AdhanPlaybackService.EXTRA_ALARM_TYPE
+private const val ALARM_TYPE_ADHAN = AdhanPlaybackService.ALARM_TYPE_ADHAN
+private const val ALARM_TYPE_IMSAK = AdhanPlaybackService.ALARM_TYPE_IMSAK
+private const val ALARM_TYPE_SELF_TEST = AdhanPlaybackService.ALARM_TYPE_SELF_TEST
 
 private const val ACTION_QUICKBOOT_POWERON = "android.intent.action.QUICKBOOT_POWERON"
 private const val WINDOW_DAYS = 3
@@ -75,8 +76,21 @@ class AdhanReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val prayerTitle = intent.getStringExtra(EXTRA_PRAYER_TITLE) ?: "الصلاة"
         val cityName = intent.getStringExtra(EXTRA_CITY_NAME) ?: ""
+        val muezzinId = intent.getStringExtra(EXTRA_MUEZZIN_ID) ?: "alkafeel"
         val alarmType = intent.getStringExtra(EXTRA_ALARM_TYPE) ?: ALARM_TYPE_ADHAN
 
+        // Prefer launching the Foreground Adhan Playback Service (plays cached Muezzin MP3 or
+        // bundled Hijaz sanctuary chime while strictly respecting Silent/Vibrate mosque safety).
+        val serviceStarted = AdhanPlaybackService.start(
+            context = context,
+            prayerTitle = prayerTitle,
+            cityName = cityName,
+            muezzinId = muezzinId,
+            alarmType = alarmType
+        )
+        if (serviceStarted) return
+
+        // Graceful fallback if an OEM blocks background FGS start: still post high-priority alert
         AdhanScheduler.ensureChannel(context)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -127,19 +141,26 @@ class AdhanReceiver : BroadcastReceiver() {
 }
 
 /**
- * Clean-room Boot, Timezone & Locale Receiver: restores the 3-day rolling Adhan window and
- * refreshes home widgets after reboot, quickboot, app update, clock change, or locale change.
+ * Clean-room Boot, Timezone, Locale & Exact-Alarm Receiver: restores the 3-day rolling Adhan
+ * window and refreshes home widgets after reboot, quickboot, app update, clock change, locale
+ * change, or when the user grants Android 12+ SCHEDULE_EXACT_ALARM permission.
  */
 class AdhanBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
+        val exactPermAction = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
+        } else {
+            ""
+        }
         val supported = action == Intent.ACTION_BOOT_COMPLETED ||
             action == Intent.ACTION_LOCKED_BOOT_COMPLETED ||
             action == ACTION_QUICKBOOT_POWERON ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
             action == Intent.ACTION_TIME_CHANGED ||
             action == Intent.ACTION_TIMEZONE_CHANGED ||
-            action == Intent.ACTION_LOCALE_CHANGED
+            action == Intent.ACTION_LOCALE_CHANGED ||
+            (exactPermAction.isNotEmpty() && action == exactPermAction)
         if (!supported) return
 
         val pendingResult = goAsync()
@@ -224,13 +245,19 @@ object AdhanScheduler {
      * Arms a real OS AlarmManager wake-up 5 seconds from now so users can verify end-to-end
      * alarm delivery even with the screen locked.
      */
-    fun scheduleFiveSecondTestAlarm(context: Context, cityNameAr: String): Boolean {
+    fun scheduleFiveSecondTestAlarm(
+        context: Context,
+        cityNameAr: String,
+        muezzinId: String = "alkafeel"
+    ): Boolean {
         ensureChannel(context)
+        AdhanPlaybackService.ensureLiveChannel(context)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
         val triggerAt = System.currentTimeMillis() + 5_000L
         val intent = Intent(context, AdhanReceiver::class.java).apply {
             putExtra(EXTRA_PRAYER_TITLE, "اختبار المنبه")
             putExtra(EXTRA_CITY_NAME, cityNameAr)
+            putExtra(EXTRA_MUEZZIN_ID, muezzinId)
             putExtra(EXTRA_ALARM_TYPE, ALARM_TYPE_SELF_TEST)
         }
         val broadcastPending = PendingIntent.getBroadcast(
@@ -412,6 +439,7 @@ object AdhanScheduler {
                 val intent = Intent(context, AdhanReceiver::class.java).apply {
                     putExtra(EXTRA_PRAYER_TITLE, prayer.titleAr)
                     putExtra(EXTRA_CITY_NAME, settings.cityNameAr)
+                    putExtra(EXTRA_MUEZZIN_ID, settings.selectedMuezzinId)
                     putExtra(EXTRA_ALARM_TYPE, ALARM_TYPE_ADHAN)
                 }
                 val broadcastPending = PendingIntent.getBroadcast(
@@ -449,6 +477,7 @@ object AdhanScheduler {
             val imsakIntent = Intent(context, AdhanReceiver::class.java).apply {
                 putExtra(EXTRA_PRAYER_TITLE, "الإمساك")
                 putExtra(EXTRA_CITY_NAME, settings.cityNameAr)
+                putExtra(EXTRA_MUEZZIN_ID, settings.selectedMuezzinId)
                 putExtra(EXTRA_ALARM_TYPE, ALARM_TYPE_IMSAK)
             }
             val imsakPending = PendingIntent.getBroadcast(

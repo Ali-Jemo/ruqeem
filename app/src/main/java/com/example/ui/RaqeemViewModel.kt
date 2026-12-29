@@ -41,9 +41,11 @@ import com.example.domain.RaqeemBlockCatalog
 import com.example.domain.RaqeemBlockIds
 import com.example.domain.UiSurfaceStyle
 import com.example.domain.UserSettings
+import com.example.service.AdhanAudioCache
 import com.example.service.AdhanScheduler
 import com.example.service.AudioPlaybackState
 import com.example.service.AudioPlayerController
+import com.example.service.RaqeemAudioRuntime
 import androidx.compose.runtime.Immutable
 import com.example.ui.theme.PaletteStyle
 import com.example.ui.theme.ThemeMode
@@ -118,14 +120,7 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
 
     private val audioStudioStore by lazy { AudioStudioStore(application) }
 
-    val audioController = AudioPlayerController(
-        context = application,
-        onListeningSecondsCommit = { deltaSec ->
-            viewModelScope.launch(Dispatchers.IO) {
-                audioStudioStore.addListeningSeconds(deltaSec)
-            }
-        }
-    )
+    val audioController: AudioPlayerController = RaqeemAudioRuntime.getOrCreate(application)
     val audioState: StateFlow<AudioPlaybackState> = audioController.state
     val sleepTimerRemainingSec: StateFlow<Int> = audioController.sleepTimerRemainingSec
     val audioStudioPrefs: StateFlow<AudioStudioPreferences> = audioStudioStore.preferencesFlow.stateIn(
@@ -305,10 +300,12 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
         }
-        // Silently warm the user's last-read Surah from Room into RAM on IO thread
+        // Silently warm the user's last-read Surah from Room into RAM and cache selected Muezzin MP3 offline
         viewModelScope.launch(Dispatchers.IO) {
             val initialSettings = runCatching { repository.settingsFlow.first() }.getOrNull() ?: return@launch
             repository.prewarmSurah(initialSettings.lastReadSurah)
+            AdhanAudioCache.refreshCachedState(getApplication())
+            AdhanAudioCache.ensureCached(getApplication(), initialSettings.selectedMuezzinId)
         }
         // Only reschedule Adhan alarms off the Main thread when prayer-timing or alarm settings actually change
         viewModelScope.launch(Dispatchers.IO) {
@@ -537,7 +534,12 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectMuezzin(muezzinId: String) {
-        viewModelScope.launch { repository.updateMuezzin(muezzinId) }
+        viewModelScope.launch {
+            repository.updateMuezzin(muezzinId)
+            launch(Dispatchers.IO) {
+                AdhanAudioCache.ensureCached(getApplication(), muezzinId)
+            }
+        }
     }
 
     fun setQuranFontSize(sp: Float) {
@@ -796,6 +798,8 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         super.onCleared()
-        audioController.destroy()
+        eqPersistJob?.cancel()
+        // Audio playback is owned by process-scoped RaqeemAudioRuntime + RaqeemMediaService
+        // so Quran & Audio Studio continue smoothly in the background when leaving the Activity.
     }
 }

@@ -13,6 +13,8 @@ import android.os.Build
 import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.data.local.AudioStudioStore
+import com.example.data.seed.RaqeemStaticData
 import com.example.domain.AudioTrackCategory
 import com.example.domain.AudioTrackItem
 import kotlinx.coroutines.CoroutineScope
@@ -79,16 +81,44 @@ data class AudioQueueState(
 }
 
 /**
+ * Process-scoped holder so Audio Studio & Quran playback survives Activity lifecycle changes
+ * and stays seamlessly synchronized with RaqeemMediaService lockscreen/Bluetooth controls.
+ */
+object RaqeemAudioRuntime {
+    @Volatile
+    private var instance: AudioPlayerController? = null
+
+    fun getOrCreate(context: Context): AudioPlayerController {
+        return instance ?: synchronized(this) {
+            instance ?: run {
+                val appCtx = context.applicationContext
+                val store = AudioStudioStore(appCtx)
+                val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                AudioPlayerController(
+                    context = appCtx,
+                    onListeningSecondsCommit = { deltaSec ->
+                        ioScope.launch { store.addListeningSeconds(deltaSec) }
+                    },
+                    enableBackgroundService = true
+                ).also { instance = it }
+            }
+        }
+    }
+}
+
+/**
  * Mochy-Class Off-main-thread MediaPlayer Controller for Raqeem:
  * - Atomic generation guards for instant glitch-free track switching
  * - Queue management (Next/Previous/Shuffle/Up-Next) & live timeline scrubbing
  * - Supports both HTTPS Islamic streams and local device SAF content:// audio URIs
  * - Attached hardware AudioFxEngine (5-band Equalizer, BassBoost, Sanctuary Reverb)
  * - Modern API 26+ AudioFocus + mosque-safe ACTION_AUDIO_BECOMING_NOISY auto-pause
+ * - Automatic Foreground MediaSession synchronization for uninterrupted background playback
  */
 class AudioPlayerController(
     context: Context? = null,
-    private val onListeningSecondsCommit: ((Long) -> Unit)? = null
+    private val onListeningSecondsCommit: ((Long) -> Unit)? = null,
+    private val enableBackgroundService: Boolean = false
 ) {
     private val appContext: Context? = context?.applicationContext
     private val audioManager: AudioManager? =
@@ -342,18 +372,23 @@ class AudioPlayerController(
             sleepTimerMinutes = preservedSleep,
             playbackSpeed = preservedSpeed
         )
+        notifyBackgroundService()
 
         scope.launch {
             val preparedPlayer = withContext(ioAudioDispatcher) {
                 releasePlayerSync()
                 if (playbackGeneration.get() != myGen) return@withContext null
+                val resolvedUrl = appContext?.let { ctx ->
+                    RaqeemStaticData.muezzins.firstOrNull { it.previewStreamUrl == url }
+                        ?.let { AdhanAudioCache.resolvePlaybackUrl(ctx, it) }
+                } ?: url
                 runCatching {
                     MediaPlayer().apply {
                         setAudioAttributes(audioAttributes)
-                        if ((url.startsWith("content://") || url.startsWith("file://")) && appContext != null) {
-                            setDataSource(appContext, Uri.parse(url))
+                        if ((resolvedUrl.startsWith("content://") || resolvedUrl.startsWith("file://")) && appContext != null) {
+                            setDataSource(appContext, Uri.parse(resolvedUrl))
                         } else {
-                            setDataSource(url)
+                            setDataSource(resolvedUrl)
                         }
                     }
                 }.getOrNull()
@@ -484,6 +519,18 @@ class AudioPlayerController(
         }
     }
 
+    fun pause() {
+        if (_state.value.isPlaying) {
+            togglePauseResume()
+        }
+    }
+
+    fun resume() {
+        if (_state.value.isPaused) {
+            togglePauseResume()
+        }
+    }
+
     fun togglePauseResume() {
         val mp = mediaPlayer ?: return
         val current = _state.value
@@ -503,9 +550,16 @@ class AudioPlayerController(
                 mp.setVolume(1.0f, 1.0f)
                 mp.start()
                 _state.value = current.copy(isPlaying = true, isPaused = false)
+                notifyBackgroundService()
                 startTimelinePolling()
             }
         }
+    }
+
+    private fun notifyBackgroundService() {
+        if (!enableBackgroundService) return
+        val ctx = appContext ?: return
+        RaqeemMediaService.startOrSync(ctx)
     }
 
     private fun pauseFromSystemInterruption(transientLoss: Boolean) {
