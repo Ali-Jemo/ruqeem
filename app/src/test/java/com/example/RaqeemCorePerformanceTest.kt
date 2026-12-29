@@ -271,8 +271,14 @@ class RaqeemCorePerformanceTest {
     @Test
     fun `offline 114-surah quran store loads all 6236 ayahs, 604 pages, tafsir, and diacritic-free search`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertTrue("Offline Quran failed to load", OfflineQuranStore.ensureQuranLoaded(context))
-        assertTrue("Offline Tafsir failed to load", OfflineQuranStore.ensureTafsirLoaded(context))
+        assertTrue(
+            "Offline Quran failed to load: ${OfflineQuranStore.lastLoadError}",
+            OfflineQuranStore.ensureQuranLoaded(context)
+        )
+        assertTrue(
+            "Offline Tafsir failed to load: ${OfflineQuranStore.lastLoadError}",
+            OfflineQuranStore.ensureTafsirLoaded(context)
+        )
 
         // Verify key Surahs & exact counts
         val fatiha = OfflineQuranStore.getSurahAyahs(context, 1, QuranReciter.ABDUL_BASIT)

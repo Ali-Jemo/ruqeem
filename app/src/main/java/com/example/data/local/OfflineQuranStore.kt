@@ -2,6 +2,7 @@ package com.example.data.local
 
 import android.content.Context
 import androidx.compose.runtime.Immutable
+import com.example.R
 import com.example.data.seed.QuranCatalog
 import com.example.domain.AyahItem
 import com.example.domain.QuranReciter
@@ -44,8 +45,6 @@ data class QuranSearchHit(
  */
 object OfflineQuranStore {
 
-    private const val QURAN_ASSET = "quran_uthmani_v1.tsv.gz"
-    private const val TAFSIR_ASSET = "quran_tafsir_muyassar_v1.tsv.gz"
     const val TOTAL_MUSHAF_PAGES = 604
 
     private val quranMutex = Mutex()
@@ -56,6 +55,10 @@ object OfflineQuranStore {
 
     @Volatile
     private var tafsirLoaded = false
+
+    @Volatile
+    var lastLoadError: String? = null
+        private set
 
     private var ayahsBySurah: Array<List<OfflineQuranAyah>> = Array(115) { emptyList() }
     private var ayahsByPage: Array<List<OfflineQuranAyah>> = Array(TOTAL_MUSHAF_PAGES + 1) { emptyList() }
@@ -117,7 +120,7 @@ object OfflineQuranStore {
                     val flat = ArrayList<OfflineQuranAyah>(6236)
                     val juzStart = IntArray(31) { Int.MAX_VALUE }
 
-                    context.applicationContext.assets.open(QURAN_ASSET).use { rawIn ->
+                    context.applicationContext.resources.openRawResource(R.raw.quran_uthmani_v1).use { rawIn ->
                         GZIPInputStream(rawIn).use { gzIn ->
                             BufferedReader(InputStreamReader(gzIn, Charsets.UTF_8), 32 * 1024).use { reader ->
                                 while (true) {
@@ -169,6 +172,8 @@ object OfflineQuranStore {
                     firstPageByJuz = juzStart
                     quranLoaded = flat.isNotEmpty()
                     quranLoaded
+                }.onFailure { err ->
+                    lastLoadError = "${err::class.java.simpleName}: ${err.message}"
                 }.getOrDefault(false)
                 loaded
             }
@@ -182,7 +187,7 @@ object OfflineQuranStore {
                 if (tafsirLoaded) return@withLock true
                 val loaded = runCatching {
                     val buckets = Array(115) { ArrayList<String>() }
-                    context.applicationContext.assets.open(TAFSIR_ASSET).use { rawIn ->
+                    context.applicationContext.resources.openRawResource(R.raw.quran_tafsir_muyassar_v1).use { rawIn ->
                         GZIPInputStream(rawIn).use { gzIn ->
                             BufferedReader(InputStreamReader(gzIn, Charsets.UTF_8), 32 * 1024).use { reader ->
                                 while (true) {
@@ -203,6 +208,8 @@ object OfflineQuranStore {
                     tafsirBySurah = Array(115) { buckets[it] }
                     tafsirLoaded = buckets[1].isNotEmpty()
                     tafsirLoaded
+                }.onFailure { err ->
+                    lastLoadError = "${err::class.java.simpleName}: ${err.message}"
                 }.getOrDefault(false)
                 loaded
             }
