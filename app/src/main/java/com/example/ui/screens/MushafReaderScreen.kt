@@ -546,7 +546,7 @@ fun MushafReaderScreen(
 
                     OutlinedButton(
                         onClick = {
-                            ExportUtils.shareAyahCard(
+                            ExportUtils.shareAyahAsImageCard(
                                 context = context,
                                 surahNameAr = surahMeta.nameAr,
                                 ayahNumber = ayah.numberInSurah,
