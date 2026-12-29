@@ -12,6 +12,7 @@ import com.example.data.local.DailyFardLogEntity
 import com.example.data.local.FavoriteDhikrEntity
 import com.example.data.local.FavoriteDuaEntity
 import com.example.data.local.KhatmahJuzEntity
+import com.example.data.local.OfflineQuranStore
 import com.example.data.local.PersonalDhikrEntity
 import com.example.data.local.QadaDebtEntity
 import com.example.data.local.QuranBookmarkEntity
@@ -265,6 +266,57 @@ class RaqeemCorePerformanceTest {
         assertTrue("Expected same process-scoped AudioPlayerController instance", c1 === c2)
         c1.pause()
         c1.resume()
+    }
+
+    @Test
+    fun `offline 114-surah quran store loads all 6236 ayahs, 604 pages, tafsir, and diacritic-free search`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue("Offline Quran failed to load", OfflineQuranStore.ensureQuranLoaded(context))
+        assertTrue("Offline Tafsir failed to load", OfflineQuranStore.ensureTafsirLoaded(context))
+
+        // Verify key Surahs & exact counts
+        val fatiha = OfflineQuranStore.getSurahAyahs(context, 1, QuranReciter.ABDUL_BASIT)
+        val baqarah = OfflineQuranStore.getSurahAyahs(context, 2, QuranReciter.ABDUL_BASIT)
+        val nas = OfflineQuranStore.getSurahAyahs(context, 114, QuranReciter.ABDUL_BASIT)
+        assertEquals(7, fatiha.size)
+        assertEquals(286, baqarah.size)
+        assertEquals(6, nas.size)
+        assertTrue(baqarah.first().tafsirAr.isNotBlank())
+
+        // Verify 604 Madinah Mushaf pages & Juz mapping
+        val page1 = OfflineQuranStore.getPageAyahs(context, 1)
+        val page604 = OfflineQuranStore.getPageAyahs(context, 604)
+        assertEquals(7, page1.size)
+        assertTrue("Page 604 should contain Al-Ikhlas, Al-Falaq, and An-Nas", page604.map { it.surahNumber }.toSet().containsAll(setOf(112, 113, 114)))
+        assertEquals(1, OfflineQuranStore.firstPageForJuz(context, 1))
+        assertEquals(582, OfflineQuranStore.firstPageForJuz(context, 30))
+        assertEquals(42, OfflineQuranStore.pageForSurahAyah(context, 2, 255)) // Ayat al-Kursi is on Madinah page 42
+
+        // Verify diacritic-insensitive Arabic search finds Ayat al-Kursi & Al-Ikhlas offline
+        val kursiHits = OfflineQuranStore.searchAyahs(context, "الله لا اله الا هو الحي القيوم")
+        assertTrue("Expected Ayat al-Kursi hit", kursiHits.any { it.surahNumber == 2 && it.numberInSurah == 255 && it.page == 42 })
+
+        val ikhlasHits = OfflineQuranStore.searchAyahs(context, "قل هو الله احد")
+        assertTrue("Expected Al-Ikhlas hit", ikhlasHits.any { it.surahNumber == 112 && it.numberInSurah == 1 && it.page == 604 })
+
+        // Verify RaqeemRepository serves Surah 18 (Al-Kahf) 100% offline with ZERO network calls
+        var networkCalls = 0
+        val failingApi = object : QuranApiService {
+            override suspend fun getSurahWithTafsirAndAudio(surahNumber: Int, reciterEdition: String): QuranEditionsResponse {
+                networkCalls += 1
+                error("Should not hit network when offline Quran store is available")
+            }
+        }
+        val offlineRepo = RaqeemRepository(
+            dao = InMemoryRaqeemDao(),
+            settingsStore = SettingsDataStore(context),
+            quranApiProvider = { failingApi },
+            offlineContext = context
+        )
+        val kahf = offlineRepo.loadSurahAyahs(18, QuranReciter.MINSHAWI)
+        assertTrue(kahf.isSuccess)
+        assertEquals(110, kahf.getOrThrow().size)
+        assertEquals(0, networkCalls)
     }
 
     private class InMemoryRaqeemDao : RaqeemDao {

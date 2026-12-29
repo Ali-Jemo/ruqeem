@@ -67,7 +67,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.example.data.local.OfflineQuranStore
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -120,6 +123,7 @@ fun SurahReaderScreen(
     sleepTimerRemainingFlow: StateFlow<Int>,
     onLoadSurah: (Int, Boolean) -> Unit,
     onNavigateSurah: (Int) -> Unit,
+    onOpenMushafPage: ((Int) -> Unit)? = null,
     onBack: () -> Unit,
     onFontSizeChange: (Float) -> Unit,
     onSelectReciter: (QuranReciter) -> Unit,
@@ -146,6 +150,7 @@ fun SurahReaderScreen(
         showBackButton = true,
         onLoadSurah = onLoadSurah,
         onNavigateSurah = onNavigateSurah,
+        onOpenMushafPage = onOpenMushafPage,
         onBack = onBack,
         onFontSizeChange = onFontSizeChange,
         onSelectReciter = onSelectReciter,
@@ -172,6 +177,7 @@ fun SurahReaderPane(
     showBackButton: Boolean,
     onLoadSurah: (Int, Boolean) -> Unit,
     onNavigateSurah: (Int) -> Unit,
+    onOpenMushafPage: ((Int) -> Unit)? = null,
     onBack: () -> Unit,
     onFontSizeChange: (Float) -> Unit,
     onSelectReciter: (QuranReciter) -> Unit,
@@ -189,6 +195,7 @@ fun SurahReaderPane(
     }
 
     val context = LocalContext.current
+    val readerScope = rememberCoroutineScope()
     val surahMeta = remember(surahNumber) { QuranCatalog.surahByNumber(surahNumber) }
     val listState = rememberLazyListState()
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
@@ -368,6 +375,23 @@ fun SurahReaderPane(
                         onClick = { isMushafContinuous = true },
                         modifier = Modifier.weight(1f)
                     )
+                    if (onOpenMushafPage != null) {
+                        ModeSwitchPill(
+                            label = "٦٠٤ ص",
+                            icon = Icons.Filled.MenuBook,
+                            selected = false,
+                            isDark = isDark || paperMode == QuranPaperMode.NIGHT,
+                            isFlat = isFlat,
+                            testTagName = "mode_mushaf_604_pages",
+                            onClick = {
+                                readerScope.launch {
+                                    val targetPage = OfflineQuranStore.pageForSurahAyah(context, surahNumber, 1)
+                                    onOpenMushafPage(targetPage)
+                                }
+                            },
+                            modifier = Modifier.weight(0.85f)
+                        )
+                    }
                 }
             }
 

@@ -114,7 +114,8 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
             dao = database.raqeemDao(),
             settingsStore = SettingsDataStore(application),
             quranApiProvider = { QuranApiService.create() },
-            aladhanApiProvider = { AladhanApiService.create() }
+            aladhanApiProvider = { AladhanApiService.create() },
+            offlineContext = application
         )
     }
 

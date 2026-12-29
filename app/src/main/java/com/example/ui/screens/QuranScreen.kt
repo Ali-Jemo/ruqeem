@@ -41,10 +41,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,14 +54,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.OfflineQuranStore
 import com.example.data.local.QuranBookmarkEntity
+import com.example.data.local.QuranSearchHit
 import com.example.data.seed.QuranCatalog
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.example.domain.OpenQuranRadioCatalog
 import com.example.domain.QuranReciter
 import com.example.domain.SurahMeta
@@ -95,6 +102,7 @@ fun QuranScreen(
     sleepTimerRemainingFlow: StateFlow<Int>,
     onBack: (() -> Unit)? = null,
     onOpenSurah: (Int) -> Unit,
+    onOpenMushaf: (Int) -> Unit = {},
     onLoadSurah: (Int, Boolean) -> Unit,
     onDeleteBookmark: (Int) -> Unit,
     onFontSizeChange: (Float) -> Unit,
@@ -134,6 +142,7 @@ fun QuranScreen(
                     audioState = audioState,
                     onBack = onBack,
                     onSelectSurah = { num -> selectedTabletSurah = num },
+                    onOpenMushaf = onOpenMushaf,
                     onDeleteBookmark = onDeleteBookmark,
                     onPlayRadio = { key, url, title -> onPlayAudio(key, url, title, null) }
                 )
@@ -154,6 +163,7 @@ fun QuranScreen(
                     showBackButton = false,
                     onLoadSurah = onLoadSurah,
                     onNavigateSurah = { selectedTabletSurah = it },
+                    onOpenMushafPage = onOpenMushaf,
                     onBack = {},
                     onFontSizeChange = onFontSizeChange,
                     onSelectReciter = { onSelectReciter(it, selectedTabletSurah) },
@@ -178,6 +188,7 @@ fun QuranScreen(
             audioState = audioState,
             onBack = onBack,
             onSelectSurah = onOpenSurah,
+            onOpenMushaf = onOpenMushaf,
             onDeleteBookmark = onDeleteBookmark,
             onPlayRadio = { key, url, title -> onPlayAudio(key, url, title, null) }
         )
@@ -194,23 +205,43 @@ private fun QuranIndexPane(
     audioState: AudioPlaybackState,
     onBack: (() -> Unit)?,
     onSelectSurah: (Int) -> Unit,
+    onOpenMushaf: (Int) -> Unit,
     onDeleteBookmark: (Int) -> Unit,
     onPlayRadio: (String, String, String) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
+    var ayahSearchHits by remember { mutableStateOf<List<QuranSearchHit>>(emptyList()) }
+    var isSearchingAyahs by remember { mutableStateOf(false) }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
     val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
     val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
+
+    LaunchedEffect(searchQuery) {
+        val q = searchQuery.trim()
+        if (q.length < 2) {
+            ayahSearchHits = emptyList()
+            isSearchingAyahs = false
+            return@LaunchedEffect
+        }
+        isSearchingAyahs = true
+        delay(120L)
+        ayahSearchHits = OfflineQuranStore.searchAyahs(context, q, limit = 50)
+        isSearchingAyahs = false
+    }
 
     val filteredSurahs = remember(searchQuery) {
         val q = searchQuery.trim()
         if (q.isEmpty()) {
             QuranCatalog.allSurahs
         } else {
+            val normalizedQ = OfflineQuranStore.normalizeArabicForSearch(q)
             QuranCatalog.allSurahs.filter {
                 it.nameAr.contains(q, ignoreCase = true) ||
+                    OfflineQuranStore.normalizeArabicForSearch(it.nameAr).contains(normalizedQ) ||
                     it.nameEn.contains(q, ignoreCase = true) ||
                     it.number.toString() == q ||
                     toArabicDigits(it.number) == q
@@ -278,16 +309,34 @@ private fun QuranIndexPane(
                     }
                 }
                 Surface(
+                    onClick = {
+                        scope.launch {
+                            val page = OfflineQuranStore.pageForSurahAyah(context, lastReadSurah, lastReadAyah)
+                            onOpenMushaf(page)
+                        }
+                    },
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("quran_open_mushaf_chip")
                 ) {
-                    Text(
-                        text = "١١٤ سورة • ٣٠ جزءاً",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MenuBook,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "المصحف ٦٠٤ ص",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 
@@ -468,7 +517,7 @@ private fun QuranIndexPane(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("ابحث باسم السورة أو رقمها...") },
+                    placeholder = { Text("ابحث بسورة أو أي آية في القرآن كاملاً (بدون إنترنت)...") },
                     leadingIcon = {
                         Icon(
                             Icons.Filled.Search,
@@ -514,6 +563,99 @@ private fun QuranIndexPane(
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (searchQuery.trim().length >= 2) {
+                        item(key = "ayah_search_header", contentType = "search_header") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isSearchingAyahs) {
+                                        "جاري البحث في ٦٢٣٦ آية بدون إنترنت..."
+                                    } else {
+                                        "نتائج البحث في الآيات (${toArabicDigits(ayahSearchHits.size)})"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (ayahSearchHits.isNotEmpty()) {
+                                    Text(
+                                        text = "اضغط لفتح صفحة المصحف",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        items(
+                            items = ayahSearchHits,
+                            key = { "hit_${it.surahNumber}_${it.numberInSurah}" },
+                            contentType = { "ayah_search_hit" }
+                        ) { hit ->
+                            SoftNeumorphCard(
+                                onClick = { onOpenMushaf(hit.page) },
+                                cornerRadius = 18.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "سورة ${hit.surahNameAr} • الآية ${toArabicDigits(hit.numberInSurah)}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                        ) {
+                                            Text(
+                                                text = "ص ${toArabicDigits(hit.page)} • ج ${toArabicDigits(hit.juz)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = hit.textAr,
+                                        style = MaterialTheme.typography.bodyLarge.copy(
+                                            fontFamily = AmiriFontFamily,
+                                            fontSize = 19.sp,
+                                            lineHeight = 32.sp
+                                        ),
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        if (filteredSurahs.isNotEmpty()) {
+                            item(key = "surah_search_header", contentType = "search_header") {
+                                Text(
+                                    text = "السور المطابقة (${toArabicDigits(filteredSurahs.size)})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
                     items(filteredSurahs, key = { it.number }, contentType = { "surah_row" }) { surah ->
                         SurahRowCard(
                             surah = surah,
@@ -573,17 +715,40 @@ private fun QuranIndexPane(
                                         )
                                     }
                                 }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = "قراءة",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                    )
+                                    Surface(
+                                        onClick = {
+                                            scope.launch {
+                                                val p = OfflineQuranStore.firstPageForJuz(context, juz)
+                                                onOpenMushaf(p)
+                                            }
+                                        },
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primary
+                                    ) {
+                                        Text(
+                                            text = "المصحف",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                    ) {
+                                        Text(
+                                            text = "السور",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

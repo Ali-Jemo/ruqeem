@@ -67,6 +67,7 @@ import com.example.ui.screens.HajjPortalScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.KhatmahScreen
 import com.example.ui.screens.MediaGalleryScreen
+import com.example.ui.screens.MushafReaderScreen
 import com.example.ui.screens.PrayerTimesScreen
 import com.example.ui.screens.QiblaScreen
 import com.example.ui.screens.QuranScreen
@@ -95,6 +96,7 @@ enum class RaqeemTab(
 sealed interface SubRoute {
     data object Quran : SubRoute
     data class SurahReader(val surahNumber: Int) : SubRoute
+    data class MushafReader(val initialPage: Int = 1) : SubRoute
     data class Duas(val initialFilter: String = "all") : SubRoute
     data class DuaReader(val duaId: String) : SubRoute
     data class Adhkar(val initialTab: Int = 0) : SubRoute
@@ -223,6 +225,7 @@ private fun SubRouteHost(
                     sleepTimerRemainingFlow = viewModel.sleepTimerRemainingSec,
                     onBack = popSub,
                     onOpenSurah = { pushSub(SubRoute.SurahReader(it)) },
+                    onOpenMushaf = { page -> pushSub(SubRoute.MushafReader(page)) },
                     onLoadSurah = { num, force -> viewModel.loadSurah(num, force) },
                     onDeleteBookmark = viewModel::deleteBookmark,
                     onFontSizeChange = viewModel::setQuranFontSize,
@@ -256,6 +259,7 @@ private fun SubRouteHost(
                 sleepTimerRemainingFlow = viewModel.sleepTimerRemainingSec,
                 onLoadSurah = { num, force -> viewModel.loadSurah(num, force) },
                 onNavigateSurah = { nextSurah -> replaceTopSub(SubRoute.SurahReader(nextSurah)) },
+                onOpenMushafPage = { page -> pushSub(SubRoute.MushafReader(page)) },
                 onBack = popSub,
                 onFontSizeChange = viewModel::setQuranFontSize,
                 onSelectReciter = { reciter ->
@@ -271,6 +275,28 @@ private fun SubRouteHost(
                 onCycleRepeat = { viewModel.audioController.cycleRepeatMode() },
                 onSetSleepTimer = { viewModel.audioController.setSleepTimer(it) },
                 onCycleSpeed = { viewModel.audioController.cyclePlaybackSpeed() }
+            )
+        }
+
+        is SubRoute.MushafReader -> {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+            MushafReaderScreen(
+                initialPage = sub.initialPage,
+                fontSizeSp = settings.quranFontSizeSp,
+                selectedReciter = settings.selectedReciter,
+                audioState = audioState,
+                onBack = popSub,
+                onOpenSurahListMode = { surahNum ->
+                    replaceTopSub(SubRoute.SurahReader(surahNum))
+                },
+                onFontSizeChange = viewModel::setQuranFontSize,
+                onBookmarkAyah = viewModel::addBookmark,
+                onSaveLastRead = viewModel::saveLastRead,
+                onPlayAudio = { key, url, title, onDone ->
+                    viewModel.audioController.playUrl(key, url, title, onDone)
+                },
+                onTogglePauseResume = { viewModel.audioController.togglePauseResume() }
             )
         }
 

@@ -1,5 +1,6 @@
 package com.example.data
 
+import android.content.Context
 import android.util.LruCache
 import com.example.data.local.CachedAyahEntity
 import com.example.data.local.CustomTasbeehEntity
@@ -7,6 +8,7 @@ import com.example.data.local.DailyFardLogEntity
 import com.example.data.local.FavoriteDhikrEntity
 import com.example.data.local.FavoriteDuaEntity
 import com.example.data.local.KhatmahJuzEntity
+import com.example.data.local.OfflineQuranStore
 import com.example.data.local.PersonalDhikrEntity
 import com.example.data.local.QadaDebtEntity
 import com.example.data.local.QuranBookmarkEntity
@@ -41,7 +43,8 @@ class RaqeemRepository(
     private val dao: RaqeemDao,
     private val settingsStore: SettingsDataStore,
     quranApiProvider: () -> QuranApiService = { QuranApiService.create() },
-    aladhanApiProvider: () -> AladhanApiService = { AladhanApiService.create() }
+    aladhanApiProvider: () -> AladhanApiService = { AladhanApiService.create() },
+    private val offlineContext: Context? = null
 ) {
     private val quranApi: QuranApiService by lazy(quranApiProvider)
     private val aladhanApi: AladhanApiService by lazy(aladhanApiProvider)
@@ -86,12 +89,12 @@ class RaqeemRepository(
     }
 
     /**
-     * Cache-first Surah loader:
+     * Cache-first + 100% Offline-Complete Surah loader:
      * 1. Hot in-memory LRU cache (<1ms)
-     * 2. Local Room SQLite cache (~5ms, zero network latency)
-     * 3. Remote AlQuran.cloud API (writes through to Room + LRU)
-     * 4. Offline bundled Surahs fallback
-     * Pass [forceReload] = true to bypass local cache and refresh from network.
+     * 2. Local Room SQLite cache (~5ms)
+     * 3. Complete 114-Surah Offline Quran + Al-Muyassar Tafsir store (zero network, instant offline)
+     * 4. Remote AlQuran.cloud API (used on explicit forceReload or when offlineContext is absent)
+     * 5. Offline bundled Surahs fallback
      */
     suspend fun loadSurahAyahs(
         surahNumber: Int,
@@ -107,6 +110,21 @@ class RaqeemRepository(
                 if (localCached.isNotEmpty()) {
                     surahMemoryCache.put(surahNumber, localCached)
                     return@withContext Result.success(mapCachedToAyahItems(localCached, reciter))
+                }
+                val offlineAyahs = offlineContext?.let {
+                    OfflineQuranStore.getSurahAyahs(it, surahNumber, reciter)
+                }.orEmpty()
+                if (offlineAyahs.isNotEmpty()) {
+                    val entities = offlineAyahs.map { a ->
+                        CachedAyahEntity(
+                            surahNumber = a.surahNumber,
+                            numberInSurah = a.numberInSurah,
+                            textAr = a.textAr,
+                            tafsirAr = a.tafsirAr
+                        )
+                    }
+                    surahMemoryCache.put(surahNumber, entities)
+                    return@withContext Result.success(offlineAyahs)
                 }
             }
 
@@ -155,6 +173,13 @@ class RaqeemRepository(
             if (cached.isNotEmpty()) {
                 surahMemoryCache.put(surahNumber, cached)
                 return@withContext Result.success(mapCachedToAyahItems(cached, reciter))
+            }
+
+            val offlineFallback = offlineContext?.let {
+                OfflineQuranStore.getSurahAyahs(it, surahNumber, reciter)
+            }.orEmpty()
+            if (offlineFallback.isNotEmpty()) {
+                return@withContext Result.success(offlineFallback)
             }
 
             val bundled = QuranCatalog.bundledSurahs[surahNumber]
