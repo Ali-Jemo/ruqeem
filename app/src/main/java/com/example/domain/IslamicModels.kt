@@ -21,14 +21,32 @@ enum class CalculationMethod(
     val fajrAngle: Double,
     val maghribAngle: Double,
     val ishaAngle: Double,
-    val ishaFixedMinutes: Int? = null
+    val ishaFixedMinutes: Int? = null,
+    val usesMaghribAngle: Boolean = false
 ) {
     JAFARI(
         id = "jafari",
-        nameAr = "المذهب الجعفري (النجف / طهران)",
+        nameAr = "الجعفري — العتبة / الكفيل (١٨° فجر، ٤° مغرب)",
+        fajrAngle = 18.0,
+        maghribAngle = 4.0,
+        ishaAngle = 14.0,
+        usesMaghribAngle = true
+    ),
+    JAFARI_LEVA(
+        id = "jafari_leva",
+        nameAr = "الجعفري — لواء قم (١٦° فجر، ٤° مغرب)",
         fajrAngle = 16.0,
         maghribAngle = 4.0,
-        ishaAngle = 14.0
+        ishaAngle = 14.0,
+        usesMaghribAngle = true
+    ),
+    TEHRAN(
+        id = "tehran",
+        nameAr = "معهد الجيوفيزياء — طهران (١٧.٧° / ٤.٥°)",
+        fajrAngle = 17.7,
+        maghribAngle = 4.5,
+        ishaAngle = 14.0,
+        usesMaghribAngle = true
     ),
     UMM_AL_QURA(
         id = "umm_al_qura",
@@ -58,6 +76,13 @@ enum class CalculationMethod(
         fajrAngle = 18.0,
         maghribAngle = 0.833,
         ishaAngle = 18.0
+    ),
+    ISNA(
+        id = "isna",
+        nameAr = "أمريكا الشمالية — ISNA (١٥° / ١٥°)",
+        fajrAngle = 15.0,
+        maghribAngle = 0.833,
+        ishaAngle = 15.0
     );
 
     companion object {

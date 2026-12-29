@@ -105,7 +105,7 @@ object PrayerTimeCalculator {
         val asr = asrTime(jd + 0.65, latitude, dhuhr, shadowFactor = 1.0)
         val sunset = sunAngleTime(0.833, jd + 0.75, latitude, dhuhr, isMorning = false)
 
-        val maghrib = if (method == CalculationMethod.JAFARI) {
+        val maghrib = if (method.usesMaghribAngle) {
             sunAngleTime(method.maghribAngle, jd + 0.77, latitude, dhuhr, isMorning = false)
         } else {
             sunset
@@ -117,9 +117,9 @@ object PrayerTimeCalculator {
             sunAngleTime(method.ishaAngle, jd + 0.82, latitude, dhuhr, isMorning = false)
         }
 
-        // Islamic Midnight: midpoint between sunset and Fajr (Jafari) or sunset and sunrise
+        // Islamic Midnight: midpoint between sunset and Fajr (Jafari/Tehran) or sunset and sunrise
         val nextFajr = fajr + 24.0
-        val nightDuration = if (method == CalculationMethod.JAFARI) {
+        val nightDuration = if (method.usesMaghribAngle) {
             nextFajr - sunset
         } else {
             (sunrise + 24.0) - sunset
@@ -139,6 +139,19 @@ object PrayerTimeCalculator {
         )
     }
 
+    /**
+     * Validates that computed prayer timings are astronomically sane before arming OS alarms:
+     * Fajr must occur before solar noon (12:00) and all 6 daily markers must be strictly monotonic.
+     */
+    fun isSane(timings: PrayerTimings): Boolean {
+        if (timings.fajrMinutes !in 0 until 720) return false
+        return timings.fajrMinutes < timings.sunriseMinutes &&
+            timings.sunriseMinutes < timings.dhuhrMinutes &&
+            timings.dhuhrMinutes < timings.asrMinutes &&
+            timings.asrMinutes < timings.maghribMinutes &&
+            timings.maghribMinutes < timings.ishaMinutes
+    }
+
     fun calculateMonthlySchedule(
         year: Int,
         monthZeroBased: Int,
@@ -148,13 +161,15 @@ object PrayerTimeCalculator {
         method: CalculationMethod,
         hijriOffsetDays: Int
     ): List<MonthlyPrayerRow> {
+        // Pin time to 12:00 local noon so DST spring-forward/fall-back days never drift a date.
         val cal = Calendar.getInstance().apply {
-            set(year, monthZeroBased, 1)
+            set(year, monthZeroBased, 1, 12, 0, 0)
+            set(Calendar.MILLISECOND, 0)
         }
         val maxDays = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
         val rows = mutableListOf<MonthlyPrayerRow>()
         for (d in 1..maxDays) {
-            cal.set(year, monthZeroBased, d)
+            cal.set(year, monthZeroBased, d, 12, 0, 0)
             val timings = calculateForDate(cal, latitude, longitude, timeZoneOffsetHours, method)
             val hijri = HijriCalendarEngine.fromGregorian(cal, hijriOffsetDays)
             rows.add(

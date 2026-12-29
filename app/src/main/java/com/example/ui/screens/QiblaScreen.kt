@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Typeface
+import android.hardware.GeomagneticField
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -56,6 +57,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CompassCalibration
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,9 +71,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -112,6 +118,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 @Composable
 fun QiblaScreen(
@@ -142,11 +149,30 @@ fun QiblaScreen(
         }
     }
 
-    // Continuous unwrapped azimuth for glitch-free spring rotation + sensor accuracy tracking
+    // Location-aware GeomagneticField for True-North declination + expected µT baseline
+    val geomagneticInfo = remember(settings.latitude, settings.longitude) {
+        val field = GeomagneticField(
+            settings.latitude.toFloat(),
+            settings.longitude.toFloat(),
+            0f,
+            System.currentTimeMillis()
+        )
+        val expectedUt = (field.fieldStrength / 1000f).coerceIn(25f, 65f)
+        field.declination to expectedUt
+    }
+    val declinationDeg = geomagneticInfo.first
+    val expectedFieldUt = geomagneticInfo.second
+    val latestArMode by rememberUpdatedState(arModeEnabled)
+    val latestDeclination by rememberUpdatedState(declinationDeg)
+
+    // Continuous unwrapped True-North azimuth, live µT field telemetry, tilt & accuracy tracking
     var azimuthDeg by remember { mutableFloatStateOf(0f) }
     var unwrappedAzimuth by remember { mutableFloatStateOf(0f) }
     var sensorAccuracy by remember { mutableIntStateOf(SensorManager.SENSOR_STATUS_ACCURACY_HIGH) }
     var sensorAvailable by remember { mutableStateOf(true) }
+    var magneticFieldUt by remember { mutableFloatStateOf(expectedFieldUt) }
+    var hasMagTelemetry by remember { mutableStateOf(false) }
+    var isTiltWarning by remember { mutableStateOf(false) }
 
     DisposableEffect(context) {
         val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -160,6 +186,7 @@ fun QiblaScreen(
             onDispose { }
         } else {
             val rotationMatrix = FloatArray(9)
+            val arBaseMatrix = FloatArray(9)
             val remappedMatrix = FloatArray(9)
             val orientationAngles = FloatArray(3)
             val gravity = FloatArray(3)
@@ -167,26 +194,64 @@ fun QiblaScreen(
             var hasGravity = false
             var hasMag = false
             var currentContinuous = 0f
+            var emaFieldUt = expectedFieldUt
+            var rotAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_HIGH
+            var magAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_HIGH
+            var lastUiEmitMs = 0L
 
             fun updateFromMatrix() {
                 val rotation = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation
                     ?: AndroidSurface.ROTATION_0
+
+                // In AR camera mode, project onto the rear-camera optical axis (AXIS_X, AXIS_Z)
+                val sourceMatrix = if (latestArMode) {
+                    SensorManager.remapCoordinateSystem(
+                        rotationMatrix,
+                        SensorManager.AXIS_X,
+                        SensorManager.AXIS_Z,
+                        arBaseMatrix
+                    )
+                    arBaseMatrix
+                } else {
+                    rotationMatrix
+                }
+
                 val (axisX, axisY) = when (rotation) {
                     AndroidSurface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
                     AndroidSurface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
                     AndroidSurface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
                     else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
                 }
-                SensorManager.remapCoordinateSystem(rotationMatrix, axisX, axisY, remappedMatrix)
+                SensorManager.remapCoordinateSystem(sourceMatrix, axisX, axisY, remappedMatrix)
                 SensorManager.getOrientation(remappedMatrix, orientationAngles)
-                val rawDeg = ((Math.toDegrees(orientationAngles[0].toDouble()) + 360.0) % 360.0).toFloat()
+
+                val magneticDeg = ((Math.toDegrees(orientationAngles[0].toDouble()) + 360.0) % 360.0).toFloat()
+                // Apply WMM geomagnetic declination for True North
+                val trueNorthDeg = ((magneticDeg + latestDeclination) % 360f + 360f) % 360f
+
                 val modPrev = ((currentContinuous % 360f) + 360f) % 360f
-                var delta = rawDeg - modPrev
+                var delta = trueNorthDeg - modPrev
                 if (delta > 180f) delta -= 360f
                 if (delta < -180f) delta += 360f
-                currentContinuous += 0.2f * delta
-                unwrappedAzimuth = currentContinuous
-                azimuthDeg = ((currentContinuous % 360f) + 360f) % 360f
+                currentContinuous += 0.22f * delta
+
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastUiEmitMs >= 33L) {
+                    lastUiEmitMs = nowMs
+                    val pitchDeg = abs(Math.toDegrees(orientationAngles[1].toDouble()).toFloat())
+                    val rollDeg = abs(Math.toDegrees(orientationAngles[2].toDouble()).toFloat())
+                    isTiltWarning = if (latestArMode) {
+                        rollDeg > 25f
+                    } else {
+                        pitchDeg > 10f || rollDeg > 10f
+                    }
+                    unwrappedAzimuth = currentContinuous
+                    azimuthDeg = ((currentContinuous % 360f) + 360f) % 360f
+                    if (hasMag) {
+                        magneticFieldUt = emaFieldUt
+                        hasMagTelemetry = true
+                    }
+                }
             }
 
             val listener = object : SensorEventListener {
@@ -199,14 +264,24 @@ fun QiblaScreen(
                         Sensor.TYPE_ACCELEROMETER -> {
                             System.arraycopy(event.values, 0, gravity, 0, 3)
                             hasGravity = true
-                            if (hasMag && SensorManager.getRotationMatrix(rotationMatrix, null, gravity, geomagnetic)) {
+                            if (rotSensor == null && hasMag &&
+                                SensorManager.getRotationMatrix(rotationMatrix, null, gravity, geomagnetic)
+                            ) {
                                 updateFromMatrix()
                             }
                         }
                         Sensor.TYPE_MAGNETIC_FIELD -> {
                             System.arraycopy(event.values, 0, geomagnetic, 0, 3)
+                            val rawUt = sqrt(
+                                event.values[0] * event.values[0] +
+                                    event.values[1] * event.values[1] +
+                                    event.values[2] * event.values[2]
+                            )
+                            emaFieldUt = if (!hasMag) rawUt else emaFieldUt + 0.25f * (rawUt - emaFieldUt)
                             hasMag = true
-                            if (hasGravity && SensorManager.getRotationMatrix(rotationMatrix, null, gravity, geomagnetic)) {
+                            if (rotSensor == null && hasGravity &&
+                                SensorManager.getRotationMatrix(rotationMatrix, null, gravity, geomagnetic)
+                            ) {
                                 updateFromMatrix()
                             }
                         }
@@ -214,14 +289,20 @@ fun QiblaScreen(
                 }
 
                 override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
-                    if (sensor?.type == Sensor.TYPE_MAGNETIC_FIELD || sensor?.type == Sensor.TYPE_ROTATION_VECTOR) {
-                        sensorAccuracy = accuracy
+                    when (sensor?.type) {
+                        Sensor.TYPE_ROTATION_VECTOR -> rotAccuracy = accuracy
+                        Sensor.TYPE_MAGNETIC_FIELD -> magAccuracy = accuracy
                     }
+                    sensorAccuracy = minOf(rotAccuracy, magAccuracy)
                 }
             }
 
             if (rotSensor != null) {
                 sensorManager.registerListener(listener, rotSensor, SensorManager.SENSOR_DELAY_UI)
+                // Always monitor magnetometer alongside rotation vector for live µT interference detection
+                if (magSensor != null) {
+                    sensorManager.registerListener(listener, magSensor, SensorManager.SENSOR_DELAY_UI)
+                }
             } else {
                 sensorManager.registerListener(listener, accelSensor, SensorManager.SENSOR_DELAY_UI)
                 sensorManager.registerListener(listener, magSensor, SensorManager.SENSOR_DELAY_UI)
@@ -260,21 +341,49 @@ fun QiblaScreen(
         while (diff < -180f) diff += 360f
         diff
     }
-    val isAligned = abs(relativeAngle) <= 4f
 
-    var lastAlignedState by remember { mutableStateOf(false) }
-    LaunchedEffect(isAligned) {
-        if (isAligned && !lastAlignedState) {
-            triggerHaptic(context, 45L)
+    // Alignment hysteresis: enter ±5° (2D) / ±6° (AR), exit ±8° (2D) / ±10° (AR)
+    var isAligned by remember { mutableStateOf(false) }
+    val absRel = abs(relativeAngle)
+    val enterDeg = if (arModeEnabled) 6f else 5f
+    val exitDeg = if (arModeEnabled) 10f else 8f
+    LaunchedEffect(absRel, arModeEnabled) {
+        if (!isAligned && absRel <= enterDeg) {
+            isAligned = true
+        } else if (isAligned && absRel > exitDeg) {
+            isAligned = false
         }
-        lastAlignedState = isAligned
     }
 
+    // 400ms alignment dwell + 2000ms cooldown before triggering decisive 200ms haptic confirmation
+    var lastHapticAtMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(isAligned) {
+        if (isAligned) {
+            delay(400L)
+            val now = System.currentTimeMillis()
+            if (isAligned && (now - lastHapticAtMs) >= 2_000L) {
+                lastHapticAtMs = now
+                triggerHaptic(context, 200L)
+            }
+        }
+    }
+
+    val isMagneticInterference = hasMagTelemetry && (
+        magneticFieldUt < expectedFieldUt * 0.55f ||
+            magneticFieldUt > expectedFieldUt * 1.80f ||
+            magneticFieldUt < 20f ||
+            magneticFieldUt > 100f ||
+            sensorAccuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW
+        )
+
     val calibrationLabel = when {
-        !sensorAvailable -> "وضع الحساب الجغرافي"
-        sensorAccuracy >= SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "دقة البوصلة: عالية"
-        sensorAccuracy == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "دقة البوصلة: متوسطة"
-        else -> "حرّك الهاتف بشكل رقم 8 للمعايرة"
+        !sensorAvailable -> "وضع الحساب الجغرافي (الشمال الحقيقي)"
+        isMagneticInterference -> "تشويش مغناطيسي (${toArabicDigits(magneticFieldUt.roundToInt())} µT) — حرّك الهاتف بشكل رقم ٨"
+        sensorAccuracy >= SensorManager.SENSOR_STATUS_ACCURACY_HIGH ->
+            "شمال حقيقي • دقة عالية (${toArabicDigits(magneticFieldUt.roundToInt())} µT)"
+        sensorAccuracy == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM ->
+            "شمال حقيقي • دقة متوسطة (${toArabicDigits(magneticFieldUt.roundToInt())} µT)"
+        else -> "حرّك الهاتف بشكل رقم ٨ للمعايرة"
     }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
@@ -520,35 +629,71 @@ fun QiblaScreen(
                     )
                 }
 
-                SoftNeumorphCard(
-                    cornerRadius = 18.dp,
-                    surfaceColor = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                if (isMagneticInterference || isTiltWarning) {
+                    val alertColor = if (isMagneticInterference) Color(0xFFD97706) else MaterialTheme.colorScheme.primary
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = alertColor.copy(alpha = 0.13f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, alertColor.copy(alpha = 0.42f), RoundedCornerShape(18.dp))
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.11f)),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.CompassCalibration,
+                                imageVector = if (isMagneticInterference) Icons.Filled.WarningAmber else Icons.Filled.ScreenRotation,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
+                                tint = alertColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = if (isMagneticInterference) {
+                                    "تنبيه تشويش مغناطيسي (${toArabicDigits(magneticFieldUt.roundToInt())} µT مقابل الطبيعي ${toArabicDigits(expectedFieldUt.roundToInt())} µT). أبعد الهاتف عن المعادن وحرّكه بشكل رقم ٨."
+                                } else if (arModeEnabled) {
+                                    "أمسك الهاتف بشكل عمودي مستقيم نحو الأفق لدقة أعلى في وضع الواقع المعزز."
+                                } else {
+                                    "ضع الهاتف بشكل أفقي مستوٍ قدر الإمكان للحصول على أدق قراءة للقبلة."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "لأعلى دقة، أبعد الهاتف عن الأجسام المعدنية والمغناطيسية وأمسكه بشكل مستوٍ.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    }
+                } else {
+                    SoftNeumorphCard(
+                        cornerRadius = 18.dp,
+                        surfaceColor = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.11f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CompassCalibration,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "مُعاير على الشمال الحقيقي بتصحيح الانحراف المغناطيسي (${toArabicDigits(declinationDeg.roundToInt())}°). أبعد الهاتف عن المعادن لأعلى دقة.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }

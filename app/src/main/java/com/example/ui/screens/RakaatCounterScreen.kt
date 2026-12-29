@@ -42,8 +42,10 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -59,13 +61,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -106,6 +113,46 @@ private val prayerPresets = listOf(
     PrayerRakaatPreset("nafila", "نافلة / زيارة", 2)
 )
 
+private const val PLACEMENT_GRACE_SECONDS = 10
+private const val MIN_NEAR_DWELL_MS = 400L
+private const val FAR_SETTLE_MS = 700L
+private const val FAST_PRAYER_THRESHOLD_MS = 3_000L
+
+/**
+ * Adaptive Schmitt-trigger proximity classifier that handles both binary (0/5cm) and
+ * analog continuous proximity sensors across Android OEMs without chattering.
+ */
+private class ProximityDistanceClassifier(private val maxRange: Float) {
+    private var minSeen = Float.POSITIVE_INFINITY
+    private var maxSeen = Float.NEGATIVE_INFINITY
+    private var currentlyNear = false
+
+    fun classify(distanceCm: Float): Boolean {
+        if (!distanceCm.isFinite()) return currentlyNear
+        if (distanceCm < minSeen) minSeen = distanceCm
+        if (distanceCm > maxSeen) maxSeen = distanceCm
+        val span = maxSeen - minSeen
+        currentlyNear = if (span < 0.99f) {
+            distanceCm < minOf(maxRange * 0.5f, 3.0f)
+        } else {
+            val enterThreshold = minSeen + 0.30f * span
+            val exitThreshold = minSeen + 0.70f * span
+            when {
+                distanceCm <= enterThreshold -> true
+                distanceCm >= exitThreshold -> false
+                else -> currentlyNear // Deadband hysteresis
+            }
+        }
+        return currentlyNear
+    }
+
+    fun reset() {
+        minSeen = Float.POSITIVE_INFINITY
+        maxSeen = Float.NEGATIVE_INFINITY
+        currentlyNear = false
+    }
+}
+
 @Composable
 fun RakaatCounterScreen(
     onBack: () -> Unit
@@ -113,6 +160,7 @@ fun RakaatCounterScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
     val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
     val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
@@ -130,9 +178,17 @@ fun RakaatCounterScreen(
     var lastTriggerTimeMs by remember { mutableLongStateOf(0L) }
     var sensorAvailable by remember { mutableStateOf(true) }
     var sajdahPulseKey by remember { mutableIntStateOf(0) }
+    var graceRemainingSec by remember { mutableIntStateOf(0) }
+    var isFastPrayerWarning by remember { mutableStateOf(false) }
+    var sensorCurrentlyNear by remember { mutableStateOf(false) }
 
     fun recordSajdah() {
         if (isPrayerComplete) return
+        val now = System.currentTimeMillis()
+        if (lastTriggerTimeMs > 0L && (now - lastTriggerTimeMs) < FAST_PRAYER_THRESHOLD_MS) {
+            isFastPrayerWarning = true
+        }
+        lastTriggerTimeMs = now
         sajdahPulseKey += 1
         triggerHaptic(context, 65L)
         if (sujoodInRakaat == 0) {
@@ -142,6 +198,7 @@ fun RakaatCounterScreen(
             if (currentRakaat >= selectedPreset.totalRakaat) {
                 isPrayerComplete = true
                 isSessionActive = false
+                graceRemainingSec = 0
                 triggerHaptic(context, 180L)
             }
         } else {
@@ -155,6 +212,30 @@ fun RakaatCounterScreen(
         sujoodInRakaat = 0
         isPrayerComplete = false
         lastTriggerTimeMs = 0L
+        graceRemainingSec = 0
+        isFastPrayerWarning = false
+        sensorCurrentlyNear = false
+    }
+
+    // Auto-clear fast-prayer tranquility reminder after 4.5s
+    LaunchedEffect(isFastPrayerWarning, sajdahPulseKey) {
+        if (isFastPrayerWarning) {
+            delay(4500L)
+            isFastPrayerWarning = false
+        }
+    }
+
+    // Guard 1: 10-second first-sujood grace timer so placing the phone beside the Turbah never false-triggers
+    LaunchedEffect(isSessionActive) {
+        if (isSessionActive && sujoodInRakaat == 0 && currentRakaat == 1) {
+            graceRemainingSec = PLACEMENT_GRACE_SECONDS
+            while (graceRemainingSec > 0 && isSessionActive) {
+                delay(1000L)
+                if (graceRemainingSec > 0) graceRemainingSec -= 1
+            }
+        } else if (!isSessionActive) {
+            graceRemainingSec = 0
+        }
     }
 
     DisposableEffect(isSessionActive) {
@@ -175,31 +256,67 @@ fun RakaatCounterScreen(
             onDispose { }
         } else {
             sensorAvailable = true
-            var wasNear = false
+            val classifier = ProximityDistanceClassifier(proxSensor.maximumRange.coerceAtLeast(1f))
+            var nearEnteredAtMs = 0L
+            var isNearState = false
+            var settleJob: Job? = null
+
             val listener = object : SensorEventListener {
                 override fun onSensorChanged(event: SensorEvent) {
                     if (!isSessionActive || isPrayerComplete) return
-                    val distance = event.values[0]
-                    val maxRange = proxSensor.maximumRange.coerceAtMost(5f)
-                    val isNear = distance < maxRange
                     val now = System.currentTimeMillis()
-                    if (isNear && !wasNear && (now - lastTriggerTimeMs) > debounceWindowMs) {
-                        lastTriggerTimeMs = now
-                        recordSajdah()
+                    val isNear = classifier.classify(event.values[0])
+                    sensorCurrentlyNear = isNear
+
+                    // Ignore transitions during placement grace window
+                    if (graceRemainingSec > 0) {
+                        isNearState = isNear
+                        nearEnteredAtMs = if (isNear) now else 0L
+                        settleJob?.cancel()
+                        return
                     }
-                    wasNear = isNear
+
+                    if (isNear && !isNearState) {
+                        // Forehead approached: cancel any pending lift-settle and record dwell start
+                        settleJob?.cancel()
+                        isNearState = true
+                        nearEnteredAtMs = now
+                    } else if (!isNear && isNearState) {
+                        // Forehead lifted: verify Guard 2 (min near dwell >= 400ms), then wait Guard 3 (700ms settle)
+                        isNearState = false
+                        val dwellDuration = now - nearEnteredAtMs
+                        if (dwellDuration >= MIN_NEAR_DWELL_MS) {
+                            settleJob?.cancel()
+                            settleJob = coroutineScope.launch {
+                                delay(FAR_SETTLE_MS)
+                                val commitNow = System.currentTimeMillis()
+                                if (isSessionActive && !isPrayerComplete && !isNearState &&
+                                    (commitNow - lastTriggerTimeMs) >= debounceWindowMs
+                                ) {
+                                    recordSajdah()
+                                }
+                            }
+                        }
+                    }
                 }
                 override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
             }
             if (isSessionActive) {
-                sensorManager.registerListener(listener, proxSensor, SensorManager.SENSOR_DELAY_NORMAL)
+                sensorManager.registerListener(listener, proxSensor, SensorManager.SENSOR_DELAY_UI)
             }
-            onDispose { sensorManager.unregisterListener(listener) }
+            onDispose {
+                settleJob?.cancel()
+                classifier.reset()
+                sensorCurrentlyNear = false
+                sensorManager.unregisterListener(listener)
+            }
         }
     }
 
     val guidanceBanner = when {
         isPrayerComplete -> "أتممت الصلاة بحمد الله — التشهد الأخير والتسليم"
+        isSessionActive && graceRemainingSec > 0 ->
+            "ضع الهاتف بجانب التربة — يبدأ الرصد التلقائي خلال ${toArabicDigits(graceRemainingSec)} ثوانٍ"
         sujoodInRakaat == 2 && currentRakaat == 2 && selectedPreset.totalRakaat > 2 ->
             "السجدة الثانية من الركعة الثانية — حان وقت التشهد الوسطي"
         sujoodInRakaat == 2 -> "أكملت سجدتي الركعة ${toArabicDigits(currentRakaat)} — قُم للركعة ${toArabicDigits(currentRakaat + 1)}"
@@ -209,6 +326,7 @@ fun RakaatCounterScreen(
 
     val milestoneBadge = when {
         isPrayerComplete -> "التشهد والتسليم"
+        isSessionActive && graceRemainingSec > 0 -> "مهلة التهيئة (${toArabicDigits(graceRemainingSec)} ث)"
         sujoodInRakaat == 2 && currentRakaat == 2 && selectedPreset.totalRakaat > 2 -> "التشهد الوسطي"
         sujoodInRakaat == 2 -> "القيام للركعة التالية"
         sujoodInRakaat == 1 -> "الجلوس بين السجدتين"
@@ -604,28 +722,77 @@ fun RakaatCounterScreen(
                             }
                         }
 
-                        // Contextual Guidance Pill
+                        // Contextual Guidance Pill + Placement Grace Skip + Fast-Prayer Tranquility Guard
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = Color.White.copy(alpha = 0.12f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                if (isPrayerComplete) {
-                                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = GoldLight)
-                                    Spacer(Modifier.width(8.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    if (isPrayerComplete) {
+                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = GoldLight)
+                                        Spacer(Modifier.width(8.dp))
+                                    } else if (isSessionActive && graceRemainingSec > 0) {
+                                        Icon(Icons.Filled.Timer, contentDescription = null, tint = GoldLight)
+                                        Spacer(Modifier.width(8.dp))
+                                    }
+                                    Text(
+                                        text = guidanceBanner,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White,
+                                        textAlign = TextAlign.Center,
+                                        fontWeight = FontWeight.Medium
+                                    )
                                 }
-                                Text(
-                                    text = guidanceBanner,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White,
-                                    textAlign = TextAlign.Center,
-                                    fontWeight = FontWeight.Medium
-                                )
+                                if (isSessionActive && graceRemainingSec > 0) {
+                                    TextButton(
+                                        onClick = { graceRemainingSec = 0 },
+                                        modifier = Modifier.testTag("skip_grace_btn")
+                                    ) {
+                                        Text(
+                                            text = "تخطي المهلة والبدء فوراً",
+                                            color = GoldLight,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (isFastPrayerWarning) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xFFF59E0B).copy(alpha = 0.22f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(0.9.dp, Color(0xFFFBBF24).copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.SelfImprovement,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFDE68A),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "الطمأنينة في السجود مطلوبة — خذ وقتك بخشوع وهدوء.",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color(0xFFFEF3C7),
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
                     }
@@ -739,7 +906,7 @@ fun RakaatCounterScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(2000L to "٢.٠ ث", 2500L to "٢.٥ ث", 3500L to "٣.٥ ث").forEach { (ms, label) ->
+                                listOf(1000L to "١.٠ ث", 2500L to "٢.٥ ث", 3500L to "٣.٥ ث").forEach { (ms, label) ->
                                     val selected = debounceWindowMs == ms
                                     Surface(
                                         onClick = { debounceWindowMs = ms },

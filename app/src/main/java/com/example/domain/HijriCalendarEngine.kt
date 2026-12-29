@@ -94,13 +94,32 @@ object HijriCalendarEngine {
     }
 
     fun convertGregorianToHijri(year: Int, month: Int, day: Int, offsetDays: Int = 0): HijriDate {
-        val cal = Calendar.getInstance().apply { set(year, month - 1, day) }
+        // Pin to 12:00 local noon to guarantee DST-safe calendar arithmetic across 23h/25h days
+        val cal = Calendar.getInstance().apply {
+            set(year, month - 1, day, 12, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
         return fromGregorian(cal, offsetDays)
     }
 
     fun convertHijriToGregorian(hYear: Int, hMonth: Int, hDay: Int, offsetDays: Int = 0): Triple<Int, Int, Int> {
         val jd = hijriToJd(hYear, hMonth, hDay) - offsetDays
         return jdToGregorian(jd)
+    }
+
+    /** DST-safe whole-day difference between two calendar dates via Julian Day numbers. */
+    fun daysBetween(from: Calendar, to: Calendar): Int {
+        val jdFrom = gregorianToJd(
+            from.get(Calendar.YEAR),
+            from.get(Calendar.MONTH) + 1,
+            from.get(Calendar.DAY_OF_MONTH)
+        )
+        val jdTo = gregorianToJd(
+            to.get(Calendar.YEAR),
+            to.get(Calendar.MONTH) + 1,
+            to.get(Calendar.DAY_OF_MONTH)
+        )
+        return jdTo - jdFrom
     }
 
     fun hijriMonthLength(hYear: Int, hMonth: Int): Int {
@@ -113,7 +132,10 @@ object HijriCalendarEngine {
 
     fun firstDayOfWeekForHijriMonth(hYear: Int, hMonth: Int, offsetDays: Int = 0): Int {
         val (gy, gm, gd) = convertHijriToGregorian(hYear, hMonth, 1, offsetDays)
-        val cal = Calendar.getInstance().apply { set(gy, gm - 1, gd) }
+        val cal = Calendar.getInstance().apply {
+            set(gy, gm - 1, gd, 12, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
         return cal.get(Calendar.DAY_OF_WEEK) // 1=Sun..7=Sat
     }
 

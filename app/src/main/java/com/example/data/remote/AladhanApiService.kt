@@ -80,7 +80,10 @@ interface AladhanApiService {
 
         fun aladhanMethodId(method: CalculationMethod): Int = when (method) {
             CalculationMethod.JAFARI -> 0
+            CalculationMethod.JAFARI_LEVA -> 0
+            CalculationMethod.TEHRAN -> 7
             CalculationMethod.KARACHI -> 1
+            CalculationMethod.ISNA -> 2
             CalculationMethod.MWL -> 3
             CalculationMethod.UMM_AL_QURA -> 4
             CalculationMethod.EGYPT -> 5

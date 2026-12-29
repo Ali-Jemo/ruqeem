@@ -5,15 +5,19 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.SettingsDataStore
+import com.example.domain.HijriCalendarEngine
 import com.example.domain.PrayerName
 import com.example.domain.PrayerTimeCalculator
 import com.example.domain.PrayerTimings
@@ -29,18 +33,33 @@ import java.util.Locale
 const val ADHAN_CHANNEL_ID = "raqeem_adhan_channel"
 private const val EXTRA_PRAYER_TITLE = "extra_prayer_title"
 private const val EXTRA_CITY_NAME = "extra_city_name"
+private const val EXTRA_ALARM_TYPE = "extra_alarm_type"
+private const val ALARM_TYPE_ADHAN = "adhan"
+private const val ALARM_TYPE_IMSAK = "imsak"
+private const val ALARM_TYPE_SELF_TEST = "self_test"
+
+private const val ACTION_QUICKBOOT_POWERON = "android.intent.action.QUICKBOOT_POWERON"
+private const val WINDOW_DAYS = 3
+private const val MIN_LEAD_TIME_MS = 5_000L
+private const val IMSAK_BEFORE_FAJR_MINUTES = 10
+private const val IMSAK_BASE_CODE = 1900
+private const val SELF_TEST_REQUEST_CODE = 1990
 
 data class AdhanHealthReport(
     val notificationsEnabled: Boolean,
+    val channelEnabled: Boolean,
     val exactAlarmReady: Boolean,
     val batteryOptimizationIgnored: Boolean,
     val deviceBrandLabel: String,
     val oemGuidanceAr: String
 ) {
+    val totalChecks: Int get() = 4
+
     val readinessScore: Int
         get() {
             var score = 0
             if (notificationsEnabled) score += 1
+            if (channelEnabled) score += 1
             if (exactAlarmReady) score += 1
             if (batteryOptimizationIgnored) score += 1
             return score
@@ -51,6 +70,7 @@ class AdhanReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val prayerTitle = intent.getStringExtra(EXTRA_PRAYER_TITLE) ?: "الصلاة"
         val cityName = intent.getStringExtra(EXTRA_CITY_NAME) ?: ""
+        val alarmType = intent.getStringExtra(EXTRA_ALARM_TYPE) ?: ALARM_TYPE_ADHAN
 
         AdhanScheduler.ensureChannel(context)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -60,48 +80,68 @@ class AdhanReceiver : BroadcastReceiver() {
         }
         val contentPending = PendingIntent.getActivity(
             context,
-            0,
+            alarmType.hashCode(),
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, ADHAN_CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("حان الآن موعد أذان $prayerTitle")
-            .setContentText(
+        val (title, body, notifId) = when (alarmType) {
+            ALARM_TYPE_SELF_TEST -> Triple(
+                "نجح اختبار منبه الأذان — رقيم",
+                "استيقظ النظام بدقة بعد ٥ ثوانٍ. منبهات الصلاة في $cityName تعمل بكفاءة تامة.",
+                SELF_TEST_REQUEST_CODE
+            )
+            ALARM_TYPE_IMSAK -> Triple(
+                "تنبيه الإمساك — شهر رمضان المبارك",
+                "تبقّت ١٠ دقائق على أذان الفجر في $cityName — تقبّل الله صيامكم وطاعاتكم.",
+                IMSAK_BASE_CODE
+            )
+            else -> Triple(
+                "حان الآن موعد أذان $prayerTitle",
                 if (cityName.isNotBlank()) {
                     "حسب التوقيت المحلي لمدينة $cityName — حيّ على الصلاة"
                 } else {
                     "حيّ على الصلاة — حيّ على الفلاح"
-                }
+                },
+                prayerTitle.hashCode()
             )
+        }
+
+        val notification = NotificationCompat.Builder(context, ADHAN_CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(contentPending)
             .build()
 
-        nm.notify(prayerTitle.hashCode(), notification)
+        nm.notify(notifId, notification)
     }
 }
 
 /**
- * Clean-room Boot & Timezone Receiver: restores scheduled Adhan alarms and refreshes home widgets
- * automatically after device restart, app update, manual clock change, or timezone shift.
+ * Clean-room Boot, Timezone & Locale Receiver: restores the 3-day rolling Adhan window and
+ * refreshes home widgets after reboot, quickboot, app update, clock change, or locale change.
  */
 class AdhanBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         val supported = action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_LOCKED_BOOT_COMPLETED ||
+            action == ACTION_QUICKBOOT_POWERON ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
             action == Intent.ACTION_TIME_CHANGED ||
-            action == Intent.ACTION_TIMEZONE_CHANGED
+            action == Intent.ACTION_TIMEZONE_CHANGED ||
+            action == Intent.ACTION_LOCALE_CHANGED
         if (!supported) return
 
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val settings = SettingsDataStore(context.applicationContext).settingsFlow.first()
+                val appCtx = context.applicationContext
+                val settings = SettingsDataStore(appCtx).settingsFlow.first()
                 val timings = PrayerTimeCalculator.calculateForDate(
                     calendar = Calendar.getInstance(),
                     latitude = settings.latitude,
@@ -109,10 +149,10 @@ class AdhanBootReceiver : BroadcastReceiver() {
                     timeZoneOffsetHours = settings.timeZoneOffsetHours,
                     method = settings.calculationMethod
                 )
-                AdhanScheduler.scheduleDailyPrayers(context.applicationContext, settings, timings)
-                RaqeemWidgetUpdater.refreshAll(context.applicationContext)
+                AdhanScheduler.scheduleDailyPrayers(appCtx, settings, timings)
+                RaqeemWidgetUpdater.refreshAll(appCtx)
             } catch (_: Exception) {
-                // Keep receiver resilient on constrained boot states
+                // Keep receiver resilient on direct-boot or constrained device states
             } finally {
                 pendingResult.finish()
             }
@@ -130,11 +170,22 @@ object AdhanScheduler {
                 "تنبيهات الأذان ومواقيت الصلاة",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "إشعارات دخول وقت الصلاة في تطبيق رقيم"
+                description = "إشعارات دخول وقت الصلاة والإمساك في تطبيق رقيم"
                 enableVibration(true)
             }
             nm.createNotificationChannel(channel)
         }
+    }
+
+    fun isAdhanChannelEnabled(context: Context): Boolean {
+        ensureChannel(context)
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            val channel = nm?.getNotificationChannel(ADHAN_CHANNEL_ID) ?: return true
+            return channel.importance != NotificationManager.IMPORTANCE_NONE
+        }
+        return true
     }
 
     fun sendTestNotification(context: Context, cityNameAr: String): Boolean {
@@ -164,8 +215,31 @@ object AdhanScheduler {
         return true
     }
 
+    /**
+     * Arms a real OS AlarmManager wake-up 5 seconds from now so users can verify end-to-end
+     * alarm delivery even with the screen locked.
+     */
+    fun scheduleFiveSecondTestAlarm(context: Context, cityNameAr: String): Boolean {
+        ensureChannel(context)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
+        val triggerAt = System.currentTimeMillis() + 5_000L
+        val intent = Intent(context, AdhanReceiver::class.java).apply {
+            putExtra(EXTRA_PRAYER_TITLE, "اختبار المنبه")
+            putExtra(EXTRA_CITY_NAME, cityNameAr)
+            putExtra(EXTRA_ALARM_TYPE, ALARM_TYPE_SELF_TEST)
+        }
+        val broadcastPending = PendingIntent.getBroadcast(
+            context,
+            SELF_TEST_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return armAlarmResilient(context, alarmManager, triggerAt, SELF_TEST_REQUEST_CODE, broadcastPending)
+    }
+
     fun inspectHealth(context: Context): AdhanHealthReport {
         val notifEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        val channelEnabled = isAdhanChannelEnabled(context)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
         val exactReady = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             alarmManager?.canScheduleExactAlarms() == true
@@ -191,13 +265,16 @@ object AdhanScheduler {
             lower.contains("oppo") || lower.contains("realme") || lower.contains("oneplus") ->
                 "أوبو / ريلمي / ون بلس" to "فعّل «السماح بالنشاط في الخلفية» و«التشغيل التلقائي» من إعدادات البطارية الخاصة بالتطبيق."
             lower.contains("tecno") || lower.contains("infinix") || lower.contains("itel") ->
-                "تكنو / إنفينيكس (HiOS / XOS)" to "في أجهزة تكنو وإنفينيكس، أوقف «التجميد الذكي» لتطبيق رقيم واسمح له بالتشغيل التلقائي بعد إعادة التشغيل."
+                "تكنو / إنفينيكس (HiOS / XOS)" to "في أجهزة تكنو وإنفينيكس وآيتل، أوقف «التجميد الذكي» لتطبيق رقيم واسمح له بالتشغيل التلقائي بعد إعادة التشغيل."
+            lower.contains("vivo") || lower.contains("iqoo") ->
+                "فيفو / iQOO" to "في أجهزة فيفو، اسمح لتطبيق رقيم باستهلاك الطاقة العالي في الخلفية والتشغيل التلقائي."
             else ->
-                manufacturer.replaceFirstChar { it.uppercaseChar() } to "احرص على استثناء تطبيق «رقيم» من تحسين البطارية وتفعيل إشعارات الأذان بأولوية عالية."
+                manufacturer.replaceFirstChar { it.uppercaseChar() } to "احرص على استثناء تطبيق «رقيم» من تحسين البطارية وتفعيل قناة إشعارات الأذان بأولوية عالية."
         }
 
         return AdhanHealthReport(
             notificationsEnabled = notifEnabled,
+            channelEnabled = channelEnabled,
             exactAlarmReady = exactReady,
             batteryOptimizationIgnored = batteryIgnored,
             deviceBrandLabel = brandLabel,
@@ -205,7 +282,90 @@ object AdhanScheduler {
         )
     }
 
+    /**
+     * Play-Policy compliant OEM Auto-Start deep-link helper: attempts known vendor auto-start
+     * screens directly via ComponentName (without QUERY_ALL_PACKAGES) and falls back cleanly
+     * to Android Battery Optimization list or App Details.
+     */
+    fun openOemAutoStartSettings(context: Context): Boolean {
+        val lower = (Build.MANUFACTURER ?: "").lowercase(Locale.US)
+        val candidates: List<Pair<String, String>> = when {
+            lower.contains("xiaomi") || lower.contains("redmi") || lower.contains("poco") -> listOf(
+                "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity"
+            )
+            lower.contains("tecno") || lower.contains("infinix") || lower.contains("itel") -> listOf(
+                "com.transsion.phonemaster" to "com.cyin.himgr.autostart.AutoStartActivity",
+                "com.transsion.phonemaster" to "com.transsion.phonemaster.MainActivity",
+                "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"
+            )
+            lower.contains("huawei") || lower.contains("honor") -> listOf(
+                "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+                "com.huawei.systemmanager" to "com.huawei.systemmanager.optimize.process.ProtectActivity"
+            )
+            lower.contains("oppo") || lower.contains("realme") -> listOf(
+                "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
+                "com.oppo.safe" to "com.oppo.safe.permission.startup.StartupAppListActivity",
+                "com.coloros.safecenter" to "com.coloros.safecenter.startupapp.StartupAppListActivity"
+            )
+            lower.contains("oneplus") -> listOf(
+                "com.oneplus.security" to "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"
+            )
+            lower.contains("vivo") || lower.contains("iqoo") -> listOf(
+                "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+                "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"
+            )
+            lower.contains("samsung") -> listOf(
+                "com.samsung.android.lool" to "com.samsung.android.sm.battery.ui.BatteryActivity",
+                "com.samsung.android.sm_cn" to "com.samsung.android.sm.ui.ram.AutoRunActivity"
+            )
+            lower.contains("asus") -> listOf(
+                "com.asus.mobilemanager" to "com.asus.mobilemanager.autostart.AutoStartActivity"
+            )
+            lower.contains("nokia") || lower.contains("hmd") -> listOf(
+                "com.evenwell.powersaving.g3" to "com.evenwell.powersaving.g3.exception.PowerSaverExceptionActivity"
+            )
+            else -> emptyList()
+        }
+
+        for ((pkg, cls) in candidates) {
+            val launched = runCatching {
+                val intent = Intent().apply {
+                    component = ComponentName(pkg, cls)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (launched) return true
+        }
+
+        // Graceful Play-Policy compliant fallback
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                context.startActivity(
+                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+            } else {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", context.packageName, null)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Schedules a 3-day rolling window of prayer alarms (plus Ramadan Imsak 10 minutes before Fajr)
+     * with deterministic request codes, astronomical sanity checking, 5-second lead guard, and
+     * Deep-Doze-punching setAlarmClock() when exact alarm permission is granted.
+     */
     fun scheduleDailyPrayers(context: Context, settings: UserSettings, timings: PrayerTimings): Int {
+        ensureChannel(context)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return 0
         val enabledMap = mapOf(
             PrayerName.FAJR to settings.adhanFajr,
@@ -215,62 +375,149 @@ object AdhanScheduler {
             PrayerName.ISHA to settings.adhanIsha
         )
 
-        val now = Calendar.getInstance()
+        val nowMs = System.currentTimeMillis()
+        var scheduledCount = 0
+
+        for (dayOffset in 0 until WINDOW_DAYS) {
+            val dayCal = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 12)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                add(Calendar.DAY_OF_MONTH, dayOffset)
+            }
+            val dayTimings = if (dayOffset == 0) {
+                timings
+            } else {
+                PrayerTimeCalculator.calculateForDate(
+                    calendar = dayCal,
+                    latitude = settings.latitude,
+                    longitude = settings.longitude,
+                    timeZoneOffsetHours = settings.timeZoneOffsetHours,
+                    method = settings.calculationMethod
+                )
+            }
+
+            if (!PrayerTimeCalculator.isSane(dayTimings)) {
+                continue
+            }
+
+            enabledMap.forEach { (prayer, isEnabled) ->
+                val requestCode = 1000 + (prayer.ordinal * 100) + dayOffset
+                val intent = Intent(context, AdhanReceiver::class.java).apply {
+                    putExtra(EXTRA_PRAYER_TITLE, prayer.titleAr)
+                    putExtra(EXTRA_CITY_NAME, settings.cityNameAr)
+                    putExtra(EXTRA_ALARM_TYPE, ALARM_TYPE_ADHAN)
+                }
+                val broadcastPending = PendingIntent.getBroadcast(
+                    context,
+                    requestCode,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                if (!isEnabled) {
+                    alarmManager.cancel(broadcastPending)
+                    return@forEach
+                }
+
+                val mins = dayTimings.minutesFor(prayer)
+                val triggerAt = (dayCal.clone() as Calendar).apply {
+                    set(Calendar.HOUR_OF_DAY, mins / 60)
+                    set(Calendar.MINUTE, mins % 60)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+
+                if (triggerAt - nowMs < MIN_LEAD_TIME_MS) {
+                    alarmManager.cancel(broadcastPending)
+                    return@forEach
+                }
+
+                if (armAlarmResilient(context, alarmManager, triggerAt, requestCode, broadcastPending)) {
+                    scheduledCount += 1
+                }
+            }
+
+            // Ramadan Imsak alarm (10 minutes before Fajr on Hijri month 9, days 1..29)
+            val imsakCode = IMSAK_BASE_CODE + dayOffset
+            val imsakIntent = Intent(context, AdhanReceiver::class.java).apply {
+                putExtra(EXTRA_PRAYER_TITLE, "الإمساك")
+                putExtra(EXTRA_CITY_NAME, settings.cityNameAr)
+                putExtra(EXTRA_ALARM_TYPE, ALARM_TYPE_IMSAK)
+            }
+            val imsakPending = PendingIntent.getBroadcast(
+                context,
+                imsakCode,
+                imsakIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val hijri = HijriCalendarEngine.fromGregorian(dayCal, settings.hijriOffsetDays)
+            val imsakEnabled = settings.adhanFajr && hijri.month == 9 && hijri.day in 1..29
+            if (!imsakEnabled) {
+                alarmManager.cancel(imsakPending)
+            } else {
+                val imsakMins = (dayTimings.fajrMinutes - IMSAK_BEFORE_FAJR_MINUTES).coerceAtLeast(0)
+                val imsakTriggerAt = (dayCal.clone() as Calendar).apply {
+                    set(Calendar.HOUR_OF_DAY, imsakMins / 60)
+                    set(Calendar.MINUTE, imsakMins % 60)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                if (imsakTriggerAt - nowMs >= MIN_LEAD_TIME_MS) {
+                    if (armAlarmResilient(context, alarmManager, imsakTriggerAt, imsakCode, imsakPending)) {
+                        scheduledCount += 1
+                    }
+                } else {
+                    alarmManager.cancel(imsakPending)
+                }
+            }
+        }
+
+        return scheduledCount
+    }
+
+    private fun armAlarmResilient(
+        context: Context,
+        alarmManager: AlarmManager,
+        triggerAtMillis: Long,
+        requestCode: Int,
+        broadcastPending: PendingIntent
+    ): Boolean {
         val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             alarmManager.canScheduleExactAlarms()
         } else {
             true
         }
-        var scheduledCount = 0
 
-        enabledMap.forEach { (prayer, isEnabled) ->
-            val requestCode = 700 + prayer.ordinal
-            val intent = Intent(context, AdhanReceiver::class.java).apply {
-                putExtra(EXTRA_PRAYER_TITLE, prayer.titleAr)
-                putExtra(EXTRA_CITY_NAME, settings.cityNameAr)
+        if (canExact) {
+            val showIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
-            val pendingIntent = PendingIntent.getBroadcast(
+            val showPending = PendingIntent.getActivity(
                 context,
-                requestCode,
-                intent,
+                requestCode + 5000,
+                showIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-
-            if (!isEnabled) {
-                alarmManager.cancel(pendingIntent)
-                return@forEach
-            }
-
-            val mins = timings.minutesFor(prayer)
-            val triggerCal = Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, mins / 60)
-                set(Calendar.MINUTE, mins % 60)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-                if (before(now)) {
-                    add(Calendar.DAY_OF_MONTH, 1)
-                }
-            }
-
-            val scheduled = runCatching {
-                if (canExact) {
-                    alarmManager.setExactAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        triggerCal.timeInMillis,
-                        pendingIntent
-                    )
-                } else {
-                    alarmManager.setAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        triggerCal.timeInMillis,
-                        pendingIntent
-                    )
-                }
+            val exactOk = runCatching {
+                alarmManager.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(triggerAtMillis, showPending),
+                    broadcastPending
+                )
                 true
             }.getOrDefault(false)
-
-            if (scheduled) scheduledCount += 1
+            if (exactOk) return true
         }
-        return scheduledCount
+
+        return runCatching {
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMillis,
+                broadcastPending
+            )
+            true
+        }.getOrDefault(false)
     }
 }

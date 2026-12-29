@@ -99,7 +99,8 @@ import com.example.ui.theme.ThemeMode
 fun MediaGalleryScreen(
     audioState: AudioPlaybackState,
     onBack: () -> Unit,
-    onPlayAudio: (String, String, String) -> Unit
+    onPlayAudio: (String, String, String) -> Unit,
+    onOpenAudioStudio: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
 
@@ -131,6 +132,45 @@ fun MediaGalleryScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                if (onOpenAudioStudio != null) {
+                    item {
+                        SoftNeumorphCard(
+                            cornerRadius = 22.dp,
+                            surfaceColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f),
+                            onClick = onOpenAudioStudio,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("media_open_audio_studio_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = "استوديو صوتيات رقيم الاحترافي",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "مشغّل فينيل وبوستر، معادل EQ، صدى الحرم، وتشغيل ملفاتك المحلية.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Button(onClick = onOpenAudioStudio) {
+                                    Text("فتح")
+                                }
+                            }
+                        }
+                    }
+                }
+
                 item {
                     IslamicSectionHeader(title = "خلفيات الجوال الإسلامية")
                 }

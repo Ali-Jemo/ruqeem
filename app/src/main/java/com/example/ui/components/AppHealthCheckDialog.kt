@@ -23,13 +23,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AlarmOn
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SettingsApplications
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -60,6 +63,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.domain.PrayerTimeCalculator
 import com.example.domain.UserSettings
 import com.example.domain.toArabicDigits
+import com.example.service.ADHAN_CHANNEL_ID
 import com.example.service.AdhanScheduler
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.EmeraldPrimary
@@ -109,7 +113,7 @@ fun AppHealthCheckDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Overall readiness summary badge
-                val allGood = report.readinessScore == 3
+                val allGood = report.readinessScore == report.totalChecks
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = if (allGood) {
@@ -131,14 +135,14 @@ fun AppHealthCheckDialog(
                         )
                         Column {
                             Text(
-                                text = "الجاهزية: ${toArabicDigits(report.readinessScore)} / ٣ معايير",
+                                text = "الجاهزية: ${toArabicDigits(report.readinessScore)} / ${toArabicDigits(report.totalChecks)} معايير",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (allGood) EmeraldPrimary else Color(0xFFB45309)
                             )
                             Text(
                                 text = if (allGood) {
-                                    "تطبيق رقيم مهيّأ بالكامل لإطلاق الأذان بدقة عالية حتى بعد إعادة التشغيل."
+                                    "تطبيق رقيم مهيّأ بجدولة ذكية لـ ٣ أيام متواصلة حتى بعد إعادة التشغيل."
                                 } else {
                                     "تحقق من العناصر باللون الكهرماني لضمان وصول الأذان في وقته."
                                 },
@@ -151,7 +155,7 @@ fun AppHealthCheckDialog(
 
                 // 1. Notifications check
                 HealthCheckItemCard(
-                    title = "إشعارات الأذان",
+                    title = "إشعارات التطبيق",
                     statusText = if (report.notificationsEnabled) "مفعّلة وجاهزة" else "موقوفة — اضغط للتفعيل",
                     isHealthy = report.notificationsEnabled,
                     icon = Icons.Filled.NotificationsActive,
@@ -159,11 +163,21 @@ fun AppHealthCheckDialog(
                     onAction = { openNotificationSettings(context) }
                 )
 
-                // 2. Alarm precision check
+                // 2. Adhan Notification Channel mute check (API 26+)
+                HealthCheckItemCard(
+                    title = "قناة صوت الأذان",
+                    statusText = if (report.channelEnabled) "نشطة وغير مكتومة" else "مكتومة — افتح القناة لتفعيل الصوت",
+                    isHealthy = report.channelEnabled,
+                    icon = Icons.Filled.VolumeUp,
+                    actionLabel = if (report.channelEnabled) null else "القناة",
+                    onAction = { openAdhanChannelSettings(context) }
+                )
+
+                // 3. Alarm precision check
                 HealthCheckItemCard(
                     title = "دقة جدولة المنبهات",
                     statusText = if (report.exactAlarmReady) {
-                        "جدولة دقيقة مع إعادة تشغيل تلقائي"
+                        "جدولة دقيقة تخترق وضع السكون العميق"
                     } else {
                         "جدولة موفّرة للطاقة (يمكن تحسينها)"
                     },
@@ -173,7 +187,7 @@ fun AppHealthCheckDialog(
                     onAction = { openAppDetailsSettings(context) }
                 )
 
-                // 3. Battery optimization check (Play-Policy compliant settings list intent)
+                // 4. Battery optimization check (Play-Policy compliant settings list intent)
                 HealthCheckItemCard(
                     title = "تحسين البطارية في الخلفية",
                     statusText = if (report.batteryOptimizationIgnored) {
@@ -187,7 +201,7 @@ fun AppHealthCheckDialog(
                     onAction = { openBatterySettingsList(context) }
                 )
 
-                // 4. Device OEM guidance card
+                // 5. Device OEM Auto-Start guidance & deep-link card (includes Transsion Tecno/Infinix/Realme/Xiaomi/Samsung)
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -195,7 +209,7 @@ fun AppHealthCheckDialog(
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -219,17 +233,51 @@ fun AppHealthCheckDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        OutlinedButton(
+                            onClick = { AdhanScheduler.openOemAutoStartSettings(context) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("health_oem_autostart_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SettingsApplications,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("فتح إعداد التشغيل التلقائي للجهاز", maxLines = 1)
+                        }
                     }
                 }
 
                 Spacer(Modifier.height(2.dp))
 
-                // Quick diagnostic action buttons
+                // Real 5-Second AlarmManager Self-Test button
+                Button(
+                    onClick = {
+                        val armed = AdhanScheduler.scheduleFiveSecondTestAlarm(context, settings.cityNameAr)
+                        Toast.makeText(
+                            context,
+                            if (armed) "تم ضبط منبه حقيقي سيظهر خلال ٥ ثوانٍ — يمكنك قفل الشاشة للتجربة"
+                            else "تعذر ضبط المنبه التجريبي، تحقق من الإعدادات",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("health_5s_alarm_test_btn")
+                ) {
+                    Icon(Icons.Filled.AlarmOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("اختبار منبه حقيقي بعد ٥ ثوانٍ")
+                }
+
+                // Secondary quick actions: instant notification + 3-day rolling reschedule
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
+                    OutlinedButton(
                         onClick = {
                             val sent = AdhanScheduler.sendTestNotification(context, settings.cityNameAr)
                             Toast.makeText(
@@ -242,7 +290,7 @@ fun AppHealthCheckDialog(
                             .weight(1f)
                             .testTag("health_test_adhan_btn")
                     ) {
-                        Text("اختبار إشعار", maxLines = 1)
+                        Text("إشعار فوري", maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = {
@@ -257,7 +305,7 @@ fun AppHealthCheckDialog(
                             report = AdhanScheduler.inspectHealth(context)
                             Toast.makeText(
                                 context,
-                                "تمت إعادة جدولة ${toArabicDigits(count)} منبهات أذان لليوم",
+                                "تمت جدولة ${toArabicDigits(count)} منبهات للـ ٣ أيام القادمة",
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
@@ -267,7 +315,7 @@ fun AppHealthCheckDialog(
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("جدولة اليوم", maxLines = 1)
+                        Text("جدولة ٣ أيام", maxLines = 1)
                     }
                 }
             }
@@ -359,6 +407,21 @@ private fun openNotificationSettings(context: Context) {
         }
         context.startActivity(intent)
     }.onFailure { openAppDetailsSettings(context) }
+}
+
+private fun openAdhanChannelSettings(context: Context) {
+    runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            AdhanScheduler.ensureChannel(context)
+            val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                putExtra(Settings.EXTRA_CHANNEL_ID, ADHAN_CHANNEL_ID)
+            }
+            context.startActivity(intent)
+        } else {
+            openNotificationSettings(context)
+        }
+    }.onFailure { openNotificationSettings(context) }
 }
 
 private fun openBatterySettingsList(context: Context) {

@@ -24,12 +24,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.view.SoundEffectConstants
+import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -60,6 +64,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -85,6 +90,18 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+private enum class TasbeehFeedbackMode(val labelAr: String) {
+    HAPTIC_ONLY("اهتزاز فقط"),
+    SOUND_AND_HAPTIC("صوت واهتزاز"),
+    MUTE("صامت");
+
+    fun next(): TasbeehFeedbackMode = when (this) {
+        HAPTIC_ONLY -> SOUND_AND_HAPTIC
+        SOUND_AND_HAPTIC -> MUTE
+        MUTE -> HAPTIC_ONLY
+    }
+}
+
 @Composable
 fun TasbeehScreen(
     dailyTotal: Int,
@@ -99,11 +116,12 @@ fun TasbeehScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
+    val view = LocalView.current
     var selectedPreset by remember { mutableStateOf<TasbeehPreset>(RaqeemStaticData.tasbeehPresets.first()) }
     var activeCustom by remember { mutableStateOf<CustomTasbeehEntity?>(null) }
     var count by remember { mutableIntStateOf(0) }
     var showAddDialog by remember { mutableStateOf(false) }
-    var hapticEnabled by remember { mutableStateOf(true) }
+    var feedbackMode by remember { mutableStateOf(TasbeehFeedbackMode.HAPTIC_ONLY) }
     var tapPulse by remember { mutableStateOf(false) }
     var haloTrigger by remember { mutableIntStateOf(0) }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
@@ -149,17 +167,28 @@ fun TasbeehScreen(
         topBar = {
             RaqeemSubScreenTopBar(
                 title = "المسبحة الإلكترونية",
-                subtitle = "إجمالي اليوم: ${toArabicDigits(dailyTotal)}",
+                subtitle = "إجمالي اليوم: ${toArabicDigits(dailyTotal)} • ${feedbackMode.labelAr}",
                 onBack = onBack,
                 actions = {
                     IconButton(
-                        onClick = { hapticEnabled = !hapticEnabled },
+                        onClick = {
+                            feedbackMode = feedbackMode.next()
+                            Toast.makeText(context, "وضع التنبيه: ${feedbackMode.labelAr}", Toast.LENGTH_SHORT).show()
+                        },
                         modifier = Modifier.testTag("toggle_haptic_btn")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Vibration,
-                            contentDescription = "تبديل الاهتزاز",
-                            tint = if (hapticEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            imageVector = when (feedbackMode) {
+                                TasbeehFeedbackMode.SOUND_AND_HAPTIC -> Icons.Filled.VolumeUp
+                                TasbeehFeedbackMode.HAPTIC_ONLY -> Icons.Filled.Vibration
+                                TasbeehFeedbackMode.MUTE -> Icons.Filled.VolumeOff
+                            },
+                            contentDescription = "نمط تنبيه التسبيح: ${feedbackMode.labelAr}",
+                            tint = if (feedbackMode != TasbeehFeedbackMode.MUTE) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                            }
                         )
                     }
                     IconButton(
@@ -294,11 +323,18 @@ fun TasbeehScreen(
                                 count = next
                                 onIncrementDaily()
                                 activeCustom?.let { onUpdateCustomCount(it, next) }
-                                if (hapticEnabled) {
-                                    val isMilestone = next == target || (isZahra && (next == 34 || next == 67 || next == 100))
-                                    triggerHaptic(context, if (isMilestone) 120L else 28L)
+                                val isMilestone = next == target || (isZahra && (next == 34 || next == 67 || next == 100))
+                                when (feedbackMode) {
+                                    TasbeehFeedbackMode.SOUND_AND_HAPTIC -> {
+                                        view.playSoundEffect(SoundEffectConstants.CLICK)
+                                        triggerHaptic(context, if (isMilestone) 120L else 28L)
+                                    }
+                                    TasbeehFeedbackMode.HAPTIC_ONLY -> {
+                                        triggerHaptic(context, if (isMilestone) 120L else 28L)
+                                    }
+                                    TasbeehFeedbackMode.MUTE -> Unit
                                 }
-                            } else if (hapticEnabled) {
+                            } else if (feedbackMode != TasbeehFeedbackMode.MUTE) {
                                 triggerHaptic(context, 40L)
                             }
                         }

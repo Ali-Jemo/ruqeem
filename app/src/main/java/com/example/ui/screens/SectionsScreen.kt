@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FormatListNumbered
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HistoryEdu
 import androidx.compose.material.icons.filled.MenuBook
@@ -123,7 +124,8 @@ fun SectionsScreen(
     onOpenBlockStore: () -> Unit,
     onOpenHajj: () -> Unit,
     onOpenRamadan: () -> Unit,
-    onOpenVisitorGuide: () -> Unit
+    onOpenVisitorGuide: () -> Unit,
+    onOpenAudioStudio: () -> Unit
 ) {
     val isDark = when (themeMode) {
         ThemeMode.DARK -> true
@@ -136,6 +138,14 @@ fun SectionsScreen(
 
     val spotlights = remember {
         listOf(
+            SectionSpotlightItem(
+                id = "spot_audio_studio",
+                titleAr = "استوديو صوتيات رقيم",
+                subtitleAr = "مشغّل فينيل وبوستر، معادل EQ وملفاتك المحلية",
+                badgeAr = "استوديو EQ",
+                imageRes = R.drawable.img_hero_sanctuary_1798542810713,
+                onClick = onOpenAudioStudio
+            ),
             SectionSpotlightItem(
                 id = "spot_ziyarat",
                 titleAr = "الزيارات الشريفة",
@@ -165,6 +175,16 @@ fun SectionsScreen(
 
     val worshipItems = remember {
         listOf(
+            SectionTileItem(
+                title = "استوديو الصوتيات",
+                icon = Icons.Filled.GraphicEq,
+                lightBg = Color(0xFFD2F3EC),
+                darkBg = Color(0xFF163B34),
+                lightIcon = Color(0xFF0A6E58),
+                darkIcon = Color(0xFF6EF0CC),
+                tag = "sec_audio_studio",
+                onClick = onOpenAudioStudio
+            ),
             SectionTileItem(
                 title = "القرآن الكريم",
                 icon = Icons.Filled.MenuBook,

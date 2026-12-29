@@ -472,6 +472,7 @@ fun FloatingSanctuaryAudioPill(
     sleepTimerRemainingFlow: StateFlow<Int>? = null,
     onTogglePauseResume: () -> Unit,
     onStop: () -> Unit,
+    onOpenStudio: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val visible = audioState.isActive
@@ -482,6 +483,8 @@ fun FloatingSanctuaryAudioPill(
         modifier = modifier
     ) {
         Surface(
+            onClick = { onOpenStudio?.invoke() },
+            enabled = onOpenStudio != null,
             shape = RoundedCornerShape(22.dp),
             color = Color.Transparent,
             modifier = Modifier

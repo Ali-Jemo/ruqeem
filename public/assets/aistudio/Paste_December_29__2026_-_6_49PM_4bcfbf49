@@ -1,0 +1,208 @@
+استفد من هذه البيانات التي استخرجناها من تطبيق حقيبة المؤمن الذي نسعى ان نكون احسن منه : # Haqibat Elmomen v9-390 — Deep Engineering Specifications (JADX v0.8.0 Decompilation)
+Provenance & Clean-Room Boundary: Package/component metadata is backed by REA JADX Evidence ev_9798b2a48e5f69b8dc13e5dba2ffe1d9990e78bfe632856844e925d301b10706 on base.apk (sha256: eb11fb83ef2dad09c581c2ca5b0577ad1d46f820148da45c6204d46dc5918621). Method-level behavioral specs below were extracted from a direct read-only warm session of the SHA-256-verified jadx-headless-mcp v0.8.0 JAR (37/37 first-party classes decompiled). This document distills algorithms, thresholds, Android OS workarounds, and state machines as clean-room engineering specs — not verbatim code to copy.
+1. Adhan & Prayer-Time Reliability Engine
+Most Islamic apps fail because Android kills alarms in Doze mode or users can't silence the Adhan with hardware buttons. Here is the exact reliability architecture observed in com.hmomen.haqibatelmomenathan:
+A. Calculation Method Angles (PrayTime + PrayerTimesSanity)
+Method ID	Name	Fajr Angle	Maghrib	Isha
+0	Jafari (App Default)	18.0°	4.0° (sun depression angle, not fixed mins)	14.0°
+6	Tehran	17.7°	4.5° (angle)	14.0°
+7	Custom / Standard Leva	16.0°	0 min after sunset	14.0°
+1	Karachi	18.0°	0 min	18.0°
+2	ISNA	15.0°	0 min	15.0°
+3	MWL	18.0°	0 min	17.0°
+4	Makkah (Umm al-Qura)	18.5°	0 min	90 min after Maghrib
+5	Egypt	19.5°	0 min	17.5°
+Critical Iraq/Shia Detail: Standard Aladhan method=0 (Leva Qom) uses Fajr 16°, whereas Haqibat Elmomen's default Jafari (method 0) uses Fajr 18°, Maghrib 4°, Isha 14°! Offer both presets (e.g., "Jafari — Al-Kafeel / 18°" and "Jafari — Leva Qom / 16°") so Iraqi users see exact times they expect!
+High-Latitude Default: ANGLE_BASED (angle / 60 night portion), with MID_NIGHT (0.5) and ONE_SEVENTH (1/7) options.
+Sanity Validator (PrayerTimesSanity):
+Hard-disables DST option when isoCode == "IQ" (NO_DST_ISO_CODE).
+Validates after every calculation: (1) Fajr.hour < 12, and (2) strict monotonic order Fajr < Sunrise < Dhuhr < Asr < Sunset < Maghrib. Flags FAJR_NOT_IN_MORNING / TIMES_OUT_OF_ORDER before arming alarms!
+B. 3-Day Rolling Alarm Window + 6-Hour Watchdog (AdhanAlarmPlanner, AdhanTimesScheduler, AdhanAlarmWatchdogWorker)
+Don't schedule only the "next single prayer"! Plan a 3-day rolling window (WINDOW_DAYS = 3) across all 5 prayers (Fajr, Dhuhr, Asr, Maghrib, Isha) plus Ramadan Imsak (Hijri.month == 9 && day < 30, set to Fajr - 10 min = 600,000 ms).
+Deterministic Request Codes:
+Prayers: 1000 + (prayer.ordinal * 100) + dayOffset
+Imsak: 1900 + dayOffset
+Test Alarm (5-second self-test button in Settings!): 1990
+Skip any alarm with triggerAt - now < 5000 ms (MIN_LEAD_TIME_MS).
+Punch Through Doze Mode: Use AlarmManager.setAlarmClock(AlarmClockInfo(triggerAt, showPendingIntent), broadcastPendingIntent) when canScheduleExactAlarms() is true — setAlarmClock wakes out of Deep Doze and grants FGS exemption. Catch SecurityException and degrade gracefully to setAndAllowWhileIdle.
+Self-Healing Watchdog: Run a WorkManager CoroutineWorker every 6 hours (ExistingPeriodicWorkPolicy.KEEP) that re-runs the 3-day planner. Also re-arm on BOOT_COMPLETED, LOCKED_BOOT_COMPLETED, QUICKBOOT_POWERON, MY_PACKAGE_REPLACED, TIME_SET, TIMEZONE_CHANGED, LOCALE_CHANGED.
+C. Hardware Volume & Power Button Adhan Stop (AdhanStopTriggers + AdhanScreenStopPolicy)
+How to silence a background Adhan service even when the phone is locked in a pocket:
+Volume Keys (screen off!): Create an active MediaSession with PlaybackState.STATE_PLAYING and attach mediaSession.setPlaybackToRemote(VolumeProvider(VOLUME_CONTROL_RELATIVE, 10, 10)). Any physical Volume Up/Down press triggers onAdjustVolume() → stops Adhan immediately! Also stop on MediaSession.Callback onPlay/onPause/onStop (headset buttons).
+Power Button (SCREEN_ON / SCREEN_OFF) with 4-Second Grace Guard (AdhanScreenStopPolicy, DEFAULT_GRACE_MS = 4000 ms):
+If full-screen alarm keeps screen on (keepsScreenOn = true): ignore SCREEN_ON; stop immediately on SCREEN_OFF.
+If notification-only (keepsScreenOn = false): ignore SCREEN_ON during the first 4,000 ms (avoids self-canceling if notification wakes screen); stop on SCREEN_ON after ≥ 4,000 ms, or on SCREEN_OFF unless preceded by an early < 4,000 ms wake.
+2. Alarm Reliability & OEM Auto-Start Diagnostic Sheet (AdhanReliability, AutoStartPermissionHelper, AppHealthChecker)
+Check all 6 OS health flags and link users directly to the exact Android Settings page:
+Check	Detection API	Settings Intent
+Notifications enabled	NotificationManagerCompat.areNotificationsEnabled()	ACTION_APP_NOTIFICATION_SETTINGS
+Alarm channel not muted	channel.importance != IMPORTANCE_NONE (API 26+)	ACTION_CHANNEL_NOTIFICATION_SETTINGS
+Exact alarms allowed	AlarmManager.canScheduleExactAlarms() (API 31+)	ACTION_REQUEST_SCHEDULE_EXACT_ALARM
+Full-screen alarm allowed	NotificationManager.canUseFullScreenIntent() (API 34+)	ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT
+Battery optimization off	PowerManager.isIgnoringBatteryOptimizations(pkg)	ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+Aggressive OEM background killer	Match Build.MANUFACTURER against 23 brands + probe queryIntentActivities	OEM AutoStart Activity (table below) or https://dontkillmyapp.com/<brand>
+Observed OEM Auto-Start Component Intents (AutoStartPermissionHelper)
+Xiaomi / Redmi / Poco: com.miui.securitycenter → com.miui.permcenter.autostart.AutoStartManagementActivity
+Huawei / Honor: com.huawei.systemmanager → ...startupmgr.ui.StartupNormalAppListActivity / ...optimize.process.ProtectActivity
+Oppo / ColorOS: com.coloros.safecenter / com.oppo.safe → ...permission.startup.StartupAppListActivity / ...startupapp.StartupAppListActivity (fallback: App Details)
+Vivo / iQOO: com.iqoo.secure / com.vivo.permissionmanager → ...AddWhiteListActivity / ...BgStartUpManagerActivity / ...BgStartUpManager
+Samsung: com.samsung.android.lool → com.samsung.android.sm.ui.battery.BatteryActivity / com.samsung.android.sm.battery.ui.usage.CheckableAppListActivity
+OnePlus: com.oneplus.security → ...ChainLaunchAppListActivity or action com.android.settings.action.BACKGROUND_OPTIMIZE
+Asus: com.asus.mobilemanager → ...PowerSaverSettings / ...AutoStartActivity
+Nokia: com.evenwell.powersaving.g3 → ...PowerSaverExceptionActivity
+Bugs in v9-390 you can beat: (1) AppHealthChecker creates the POST_NOTIFICATIONS AppHealthOperation on API 33+ and forgets to add it to this.list. (2) AutoStartPermissionHelper omits Tecno / Infinix / Itel (Transsion HiOS/XOS — huge in Iraq!) and Realme (com.transsion.phonemaster / com.coloros.safecenter). Adding Transsion/Realme puts your app ahead immediately.
+3. Proximity-Sensor Rakaat & Sujood Counter (net.alkafeel.feature.prayercounter)
+Diagram
+Mermaid diagram
+Adaptive Schmitt-Trigger Classifier (ProximityDistanceClassifier)
+Fixes binary vs. analog vs. ultrasonic proximity sensors across Android OEMs:
+Dynamically tracks [minSeen, maxSeen] (span = maxSeen - minSeen).
+While span < 0.99 cm: isNear = distance < min(sensor.maximumRange * 0.5, 3.0 cm).
+Once span >= 0.99 cm (hysteresis band):
+Enter NEAR: distance <= minSeen + 0.30 * span
+Exit to FAR: distance >= minSeen + 0.70 * span
+4 Calibrated Timing Guards (SujoodDetector + AnalyzePrayerSpeedUseCase)
+First-sujood grace (10,000 ms): Ignores triggers during the first 10s after pressing Start while the user sets the phone beside the prayer mat/turbah.
+Minimum near dwell (400 ms): Rejects quick hand passes over the sensor.
+Far confirmation settle (700 ms): Waits 700 ms via a cancellable coroutine (settleJob) before counting a sujood — prevents head micro-lifts from double-counting.
+Cooldown between sujoods (1,000 ms): Hard minimum gap between consecutive counted sujoods.
+Fast-prayer warning (AnalyzePrayerSpeedUseCase): Flags isFastPrayer = true if consecutive increments occur < 3,000 ms apart.
+Also registers sensor at SENSOR_DELAY_UI (2) and calls detector.rebase() on resume so re-entering foreground never misfires.
+4. AR Qibla Compass & Magnetic Interference Guard (com.hmomen.hqfeatures.qiblah)
+Sensor Fusion & Camera Axis Remapping (HeadingSensorController)
+Prefers TYPE_ROTATION_VECTOR (11) while simultaneously registering TYPE_MAGNETIC_FIELD (2) to monitor field magnitude (sqrt(x²+y²+z²)) and worst-case accuracy across both sensors. Falls back to ACCELEROMETER + MAGNETIC_FIELD only if Rotation Vector is absent.
+AR Camera Mode (useCameraDirection = true): Remaps device-to-world rotation matrix (AXIS_X, AXIS_Z) so azimuth tracks the rear camera optical axis when held upright, then applies displayRotationDegrees.
+True North Correction (ARCompassViewModel): Uses Android's built-in GeomagneticField(lat, lon, alt, now) to add magnetic declination (declinationDegrees) to magnetic heading (fixes 4°–15° error vs. naive compass apps!).
+Location-Aware Magnetic Interference Detector (CalibrationMonitor)
+Feeds expectedField = geomagneticField.fieldStrength / 1000f (in µT, ~40–50 µT in Iraq) into CalibrationMonitor.
+Applies EMA smoothing (alpha = 0.25) to raw magnetometer µT.
+Triggers MAGNETIC_INTERFERENCE calibration prompt whenever measured field is outside 0.55× .. 1.80× of expectedField (or outside 20..100 µT before GPS fix), OR when sensor accuracy is UNRELIABLE/LOW.
+Hysteresis, Dwell & Throttling (QiblaStateResolver + ARCompassViewModel)
+Parameter	2D Flat Compass	AR Upright Camera	Purpose
+tiltLimitDegrees	10°	25°	Shows bubble-level warning when tilted
+facingEnter / Exit	±5° / ±8°	±6° / ±10°	Hysteresis prevents green/grey flickering
+nearEnter / Exit	±15° / ±20°	±15° / ±20°	"Almost aligned" visual cue band
+facingDwellMs	400 ms	400 ms	Must hold aligned for 400 ms before confirming + 200 ms haptic (2000 ms cooldown)
+bubbleLevelHoldMs	2000 ms	2000 ms	Keeps level indicator visible 2s after leveling
+UI throttle	33 ms (30 FPS)	33 ms (30 FPS)	Prevents 100 Hz sensor events from choking UI
+Stale GPS rule	> 5 min (300s)	> 5 min (300s)	Requests fresh fix; falls back to cached location after 6s if indoors
+5. Hijri Calendar & Remote Crescent Override (com.hmomen.hqcore.calendars.hijridate)
+Base Engine: Time4J (islamic-umalqura + PersianCalendar) with localized era suffix (ar → "هـ", fa → "ه.ق", else "H").
+DST-Safe Gregorian→Hijri Delta (HijriDate.fromGregorian): Pins both Calendar instances to 12:00 noon before computing roundToInt((target - today) / 86_400_000.0) — prevents 23h/25h DST days from causing off-by-one Hijri bugs.
+Two-Mode Remote Adjustment JSON (HijriAdjustmentInfo):
+Natural (-2, -1, 0, +1, +2 day shift — user manual or "Auto" from server).
+ForceDate with forcing_valid_until ({Year, Month, Day} valid through 23:59:59, automatically expiring back to Natural after the crescent-sighting transition day!). This cleanly handles 29th/30th Sha'ban & Ramadan Marja' sighting announcements without permanently stranding offline users.
+6. High-Retention Modules & Subtle UX Polish Worth Adopting
+Faradi — Qada (Missed Prayers & Fasts) Debt Engine (FaradiRepository, QadaDebtEntity):
+3-table Room model: QadaDebtEntity(kind, bucket, remaining, totalOriginally, updatedAt, syncState) + DailyLogEntity + MakeUpLogEntity.
+Marking a daily prayer as Missed automatically increments its Qada debt (adjustDebt(+1)); logging a Make-up decrements it (-1) with full undoMakeUp support.
+Group Khatma Domain Model (KhatmaRepository):
+Operations: createKhatma, copyKhatma (1-tap clone a completed Khatma!), subscribeKhatma, bookValue (claim Juz/Hizb), withdrawValue (release portion), markValueDone, opened via https://yourdomain.com/khatma/{id}.
+Multi-Segment Masbaha (MasbahaViewModel):
+Persists progress separately per mode & custom tasbih ID; supports Tasbih al-Zahra segmented sequences (34 → 33 → 33), custom (title, phrase, target), and 3-way feedback cycling (SOUND_AND_HAPTIC → HAPTIC_ONLY → MUTE).
+Prayer-Time Quiet Window (RemoteConfigEvaluator.quietUntil):
+Computes [prayerTime - quietMinutes, prayerTime + quietMinutes] and suppresses non-essential popups/prompts/surveys during active prayer times!
+Also supports geo-fenced feature flags (LocationTargeting) + deterministic salt-hashed rollout buckets (RemoteConfigBucket).
+Interactive Quran Home-Screen Widget (QuranKeepReadingWidget):
+NEXT_AYAH, PREV_AYAH, and RESET buttons right on the Android launcher widget, auto-wrapping across Surah boundaries.
+Android API < 29 Uthmanic Ayah Number Fallback (AyahArabicTextBuilder):
+Uses native Uthmanic unicode_text on API 29+, and on API < 29 strips Eastern Arabic digits and appends \r﴿%d﴾ with a Scheherazade CustomTypefaceSpan so end-of-ayah symbols never render as broken boxes.
+Mosque-Safe Audio Etiquette (AudioNoiseManager):
+Listens for AudioFocus (duck/pause/resume), ACTION_AUDIO_BECOMING_NOISY (pauses instantly when headphones disconnect), and TelephonyManager call states. (Note: v9 has a bug calling deprecated requestAudioFocus after the API 26 AudioFocusRequest call — avoid repeating that!)
+Haqibat Elmomen v9-390 (net.alkafeel.mcb) — REA Architectural Analysis & Clean-Room Blueprint
+Scope & Clean-Room Boundary: This report documents observed architecture, schemas, module design, and engineering patterns from the shipped Google Play release of net.alkafeel.mcb (v9-390, versionCode=390, updated Dec 22, 2026) pulled directly from your USB-connected Android device (TECNO_LI9, serial 119022544Q000609) via adb. Proprietary database contents, audio files, artwork, and private backend data are not extracted for reuse; Section 6 lists open/clean-room datasets and libraries so you can legally build a faster, cleaner competitor.
+1. Artifact Identity & REA Evidence Ledger
+Pulled into haqibat-elmomen-v9-390/:
+Split APK	Size	SHA-256
+base.apk	118,044,134 B (113 MB)	eb11fb83ef2dad09c581c2ca5b0577ad1d46f820148da45c6204d46dc5918621
+split_config.arm64_v8a.apk	725,768 B (709 KB)	8997af3ec63f7225a9dedb3fef20ffd0c540fcd7ab66a49660997dab51df5a81
+split_config.xxhdpi.apk	567,710 B (555 KB)	ba2aa078400583e2b61a051db324ca1d35ccef9108d023164905be6557199e27
+split_config.ar.apk	225,689 B (221 KB)	4a8671388d4de857001189387095840cd1cb1b392185752386e53bf741a7b5ef
+REA Evidence IDs (static-only; no code executed, signature cryptographically unverified):
+base.apk archive inventory (inspect_artifact): ev_a3e1d76b0d2faca5b1e09410849f3c5e6e2d234e37ed36610ae6d3cc5f30d279 (summary ev_1b703ec3db9a49fa5f3bedd0c337c1984540e4b78de3e5f860ac49efab61439c) — 3,354 entries, 0 integrity contradictions.
+split_config.arm64_v8a.apk inventory: ev_45438af12f3cc0feb8bef0249d8196fd384d991a8d40d1c6e7ec3b7edff51d01 (summary ev_c0508b2626802f01836932c892d708528b0e2a63069fafee61c2c37c80ed10b5).
+APK signature (inspect_apk_signature): ev_b206451d64319a049aeff18303d11e13b639b4c0023b117e9c68a1cc2bb4b20a (summary ev_71ce1b0570d7705bf798fc2bbd57a62a8b5d3036a467cf3768f0d782739401ee) — v2 + v3 + Play Source Stamp (3257d599...), signed by the same C=IRAQ cert (d86313a55ce7de4e523569bdd5ff46d16807126c9ffaf9d5bf89a901dc6be2d2), self_consistent: true.
+Flutter check (identify_flutter_build): ev_fd90f2d36c0f8517c1e5599e7f3b12c61bb1b9554d0b13295e55d943bed68854 — flutter_detected: false.
+SQLite schema inspections (extract_artifact ev_49ab4a84f1817808b9bb9c8bcd785254bd6e00d69f67694ebc0a67a7a4bc160e → inspect_sqlite_database):
+assets/database/quran_db.db (18.23 MB): ev_a6c37c5236c2a52afc5c67e03edfb38c4c62bbeaf2ee77899b247f8e3098979e
+assets/database.db (13.09 MB): ev_ecbd806192923c8c483588988c7a74f4b5ffc432adfd59b16f250046f43e8c31
+assets/zyarah_app.db (721 KB): ev_f1b90745458df54ade79d3ec5804b40ac2d35e1898a304ed394f82acd65f102f
+2. Tech Stack & Multi-Module Architecture
+Built with AGP 8.8.2, Kotlin + Coroutines/Flow 1.8.0, Jetpack Compose + Material 3, Hilt/Dagger 2.51.1, Room 2.6.1, Navigation Compose 2.7.7, DataStore, WorkManager 2.9.0, CameraX, Lottie, Glide, Time4J/Time4A (astronomical & Hijri calendars), iTextPDF (PDF generation for Ramadan Imsakiyah & monthly prayer tables), Firebase (Firestore, Messaging, Remote Config, Crashlytics, Analytics), and Google Play Integrity / Pairip (libpairipcore.so). Supports 3 locales: ar, en, fa (res/xml/locales_config.xml), minSdk=24, targetSdk=36.
+Diagram
+Mermaid diagram
+Complete Feature Module Inventory (Observed Classes)
+Module / Package	Key Capabilities Observed
+com.hmomen.haqibatelmomenquran	Dual-mode Mushaf reader (DisplayStyleBottomSheet, FontFormattingBottomSheet), 604-page Mushaf with per-ayah & per-glyph touch bounding boxes (ayahs_coords, glyphs), audio reciter library & download manager, verse image sharing (VerseShareProvider), QuranKeepReadingWidget (next/prev ayah directly on home screen!), Surah/Juz/Hizb/Bookmark tabs.
+com.hmomen.hqscripts	Structured devotional CMS: hierarchical categories, scripts, reusable components, inline repeat counters (components_attachments_counters), public/private attachments, artist-linked audio tracks, daily/weekly deeds (week_days, deeds).
+com.hmomen.haqibatelmomenathan & net.alkafeel.feature.prayertimes	Production-grade Adhan stack: AdhanAlarmPlanner, AdhanAlarmWatchdogWorker, AdhanReliability checker, AdhanScreenStopPolicy / AdhanStopTriggers, AzanAlarmActivity (full-screen wake alarm), PrayerTimesService (sticky FGS notification), PrayersAlarmService (FGS media playback), AdhanBootReceiver (boot, locked-boot, package-replace, time/tz/locale changes), 2 home widgets, and PDF export (PrayerTimesPdfGenerator, RamadanImsakiahPdfGenerator with ArabicTextReshaper).
+net.alkafeel.feature.calender & hqcore.calendars	Powered by Time4J (islamic_umalqura.data, islamic_diyanet.data, islamic_icu4j.data + Persian calendar), remote/manual Hijri day adjustment (HijriDateWorker), event reminders (HijriEventReminderStore), HijriDateWidgetProvider.
+net.alkafeel.feature.prayercounter	Smart Rakaat/Sujood counter using ProximitySensorCounter, ProximityDistanceClassifier, SujoodDetector, AnalyzePrayerSpeedUseCase, PrayerRakaatGuide, and DefineCustomPrayerUseCase (custom prayers!).
+com.hmomen.hqfaradi	Qada (missed prayers & fasting) debt tracker: DailyLogEntity, MakeUpLogEntity, QadaDebtEntity, reminder schedules, and cloud sync (FaradiSyncRequest / FaradiHttpApi).
+com.hmomen.hqfeatures.khatma	Solo & Group Quran Khatma with shareable web deep links (https://hmomen.com/khatma/{khatmaId}), portion assignment (PortionFilter, PortionStats), owner controls, completion tracking.
+com.hmomen.hqfeatures.qiblah	Standard compass + AR Camera Compass (ARCompassFragment via CameraX), CalibrationMonitor (detects magnetic interference and explains why calibration is needed with compass_calibration.gif), haptic alignment feedback.
+com.hmomen.hqfeatures.masbha & azkari	Custom multi-segment Tasbih sequences (TasbihSegment, CustomTasbih, sound/vibration FeedbackMode) + user-created personal Azkar editor (AzkariEditorScreen).
+com.hmomen.hqfeatures.apphealth	Dedicated "App Health Check" screen (AppHealthCheckController, AutoStartPermissionHelper, PowerSaverHelper, dontkillmyapp.com OEM guidance) to diagnose why Adhan alarms might be killed on Xiaomi/OPPO/Huawei/Samsung phones.
+com.hmomen.hqfeatures.hajj & wallpapers	Hajj/Umrah interactive reader + HajjTawafCounterScreen; curated Islamic wallpaper gallery with SET_WALLPAPER & sharing.
+com.hmomen.hqalarbaeen	Arbaeen Pilgrimage Suite: StepCounterService (walking pilgrimage step counter + share card), Dalil offline POI guide (places_data + nearby/search/bookmarks), and Arshad AI Lost-Pilgrim Finder (AddFaceController, AlarbaeenGuidingHomeController using CameraX + arshad.hmomen.com).
+net.alkafeel.mcb.traffic	Background trip/traffic telemetry (DriveDetector, StepRhythm, MotionGate, TrafficUploadWorker → api.darbuna.app).
+3. Data Model & Database Schemas (Architectural Reference)
+Studying their SQLite/Room schemas shows how they structure high-performance offline data:
+A. Quran Mushaf Schema (quran_db.db — 18.2 MB)
+surah (114 rows): id, name, name_en, juz, total_ayahs, surah_index, surah_page_number
+pages (604 rows): page_id, page_first_verse, page_first_surah, page_last_verse, page_last_surah, juz_number, hizib_number
+juz (30 rows) & ahzab (60 rows): start/end surah & ayah boundaries
+ayah (6,236 rows): id, sid, anum, text (plain searchable), ar_text (diacritized), unicode_text (glyph-encoded Mushaf text), ayah_page_number, ayah_juz_number, ayah_hizib_number, plus foreign keys idTafsir_001..006 for multiple Tafsir editions!
+ayahs_coords (13,766 rows): bounding polygons (x, y, width, height, 4 corners, surah, ayah, line, page_number) — enables tapping/highlighting any verse directly on Mushaf page images!
+glyphs (88,246 rows): word/glyph-level bounding boxes (page_number, line_number, sura_number, ayah_number, position, min_x, max_x, min_y, max_y) — enables word-by-word audio sync & highlighting!
+quran_translation (18,695 rows): surah, verse, translation, lang, spelling, verse_id
+Runtime Room tables: bookmarks, search_history
+B. Devotional & Calendar Schema (database.db — 13.1 MB + Room CMS)
+Bundled static tables: scripts (215), scripts_translation (121), weekly_content (60), deeds_content_list (119), istekhara (276), hajj (40), calendar_events (143, trilingual event/event_en/event_fa + event_type), geolocation_countries (9).
+Modern Room CMS tables (synced via https://storage.hmomen.com/databases/database_metadata.json):
+Graph model: categories ↔ categories_parent_links ↔ scripts_category_links ↔ scripts ↔ scripts_parent_links
+Rich script body: scripts_components, components_attachments_counters, components_attachments_public, components_attachments_private
+Audio catalog: artists, audio_tracks, scripts_audio_tracks_links
+Daily/Weekly schedule: week_days, week_days_day_contents_links, deeds, deeds_deeds_content_links
+C. Pilgrimage Guide Schema (zyarah_app.db — 721 KB)
+places_categories (6 rows): category_id, category_name
+places_data (4,056 rows): place_id, place_name, place_city, place_address, place_lat, place_lng, place_popular, place_thumbnail, place_cover, place_category
+places_bookmarks: bookmark_id, place_id
+D. Qada Tracker Schema (FaradiDatabase)
+qada_debts, daily_logs, makeup_logs
+4. Backend Architecture (Observed Endpoints)
+Domain	Role
+https://hmomen.com/api/	Core app API + Khatma deep links (/khatma/{khatmaId})
+https://hmomen.com/app_config/	Remote JSON configs (adhana_audio_data.json, ramadan_config.json)
+https://hmomen.com/static/app-res/quran/	Downloadable Mushaf page packs (quran_pages_images.zip) & static resources
+https://storage.hmomen.com/	Object storage CDN (/audio/, /images/, /databases/database_metadata.json) for delta DB updates!
+https://api.hmomen.com/user-api/ & https://auth.hmomen.com/realms/CUSTOMER/	User accounts, 2FA/TOTP, cloud sync (Faradi/bookmarks/Khatma)
+https://arshad.hmomen.com/api/arshad	Lost-pilgrim face recognition backend
+https://api.darbuna.app	Crowdsourced road traffic telemetry
+5. How to Build a Better App Than Haqibat Elmomen v9-390
+Looking at your app screenshot (clean dark emerald glassmorphism, crisp prayer bar, Nahj al-Balagha wisdom card, persistent Quran mini-player, quick-action pills for Quran / Rakaat counter / Duas / Tasbih / Today's Deeds) versus what REA found inside v9-390:
+Where v9-390 Is Weak (Your Advantages)
+Massive APK Bloat (118 MB base APK, 9 DEX files): Bundles 6 huge Adhan MP3s (~18 MB in res/raw), duplicate Uthmanic fonts (assets/fonts/ AND res/font/), legacy android.support.v7 alongside Material 3, RxJava, Jackson, BouncyCastle (2,700+ classes!), Xerces, iTextPDF, Facebook SDK, and Pairip. Your win: Ship a lean <15–20 MB pure Compose + Material 3 app with on-demand Adhan audio downloads and vector/WebP assets.
+Privacy & Battery Footprint: v9-390 requests 35+ permissions including AD_ID, ACCESS_ADSERVICES_*, Facebook SDK tracking, and runs a background TrafficRecorder / DriveDetector uploading trips to api.darbuna.app. Your win: Zero ad SDKs, zero Facebook tracking, zero background drive telemetry — market it as privacy-first and battery-friendly.
+Fragmented UX: Mixes legacy XML/DataBinding screens (hqscripts, haqibatelmomenathan, hqalarbaeen) with newer Jetpack Compose screens (haqibatelmomenquran, hqfaradi, prayercounter), causing inconsistent visual language. Your win: Your screenshot already has a far more cohesive, modern dark-emerald aesthetic — keep 100% unified Compose UI with dynamic time-of-day sky/shrine themes!
+High-Impact Features Worth Building (Inspired by v9-390's Best Ideas)
+Bulletproof Adhan Reliability + "App Health Check": Copy the engineering pattern of AdhanAlarmWatchdogWorker + AdhanBootReceiver (boot, locked-boot, timezone/time/locale changes) + an in-app Alarm Health Check sheet guiding users through exact alarms, battery-optimization exemptions, and OEM auto-start settings. This is the #1 reason users abandon prayer apps!
+Interactive 604-Page Mushaf + Word-by-Word Audio: Model your Quran DB like pages + ayah (plain + diacritized + Uthmanic) + ayahs_coords + glyphs so users can switch seamlessly between Mushaf Page View and Flowing Reading View, tap any ayah for Tafsir/audio, and track progress via a home-screen widget.
+Versioned Offline Database Sync (database_metadata.json): Keep core text offline in SQLite, and check a lightweight JSON manifest on CDN to pull incremental DB/Hijri-offset updates without needing Play Store releases.
+Faradi / Qada Debt Tracker: Very high retention feature — lets users log missed prayers/fasts and chip away at their Qada backlog daily.
+Group Khatma with Deep Links: Viral organic growth loop (https://yourapp.com/khatma/{id}) where families/groups claim Juz portions together.
+Smart Proximity-Sensor Rakaat Counter + AR Qibla + Calibration Guard: Your screenshot already has عداد الركع — adding proximity-sensor sujood detection with anti-double-count debounce (ProximityDistanceClassifier + speed analysis) and magnetic-interference warnings on Qibla makes it genuinely reliable.
+Ramadan Imsakiyah & Monthly Prayer PDF/Image Share Cards: Users love sharing monthly prayer schedules and Quran/Nahj al-Balagha quote cards on WhatsApp/Telegram.
+6. Clean-Room Open Data Sources & Libraries (Legally Safe Alternatives)
+Instead of copying Haqibat Elmomen's proprietary databases or assets, use these authoritative open/public sources:
+Domain	Clean-Room Open Source / Library
+Quran Text (Uthmanic, Simple, Searchable), Mushaf Page Layouts, Word-by-Word Glyph Coords & Audio Timestamps	Quranic Universal Library (QUL / Tarteel) and Tanzil.net (CC-BY / open Quran datasets including King Fahd Complex V1/V2/V4 fonts, page/line/glyph SQLite layouts, word-by-word timestamps, translations, and Tafsir!).
+Quran & Arabic Fonts	KFGQPC Uthmanic Hafs, Amiri Quran (SIL OFL), Scheherazade New (SIL OFL), IBM Plex Sans Arabic / Noto Naskh Arabic (SIL OFL).
+Prayer Time Calculations (incl. Jafari / Leva Qom / Tehran / Karbala)	Batoulapps Adhan-Kotlin (MIT) or open-source PrayTimes.org astronomical formulas (LGPL).
+Hijri & Persian Calendars + Moon Sighting	Time4A / Time4J (LGPL) or ICU4J IslamicCalendar + your own tiny remote JSON offset (hijri_offset.json) for local crescent sightings.
+Classical Duas, Ziyarat & Nahj al-Balagha	Classical Arabic texts (Mafatih al-Jinan, Sahifa Sajjadiyya, Nahj al-Balagha) are public domain — source from open Arabic/Islamic digital libraries (e.g., open GitHub/Wikisource Arabic text corpora) and author your own structured JSON/SQLite CMS schema.
+Pilgrimage POIs (Karbala / Najaf / Samarra / Kadhimiya)	OpenStreetMap / Overpass API (ODbL) — free coordinates, mosques, gates, hotels, and walking routes.
+Adhan & Recitation Audio	EveryAyah.com / QUL / Quran.com CDN (openly licensed reciters) or record/license original Adhan audio.
+Limitations & Remaining Unknowns
+Method-level Java/Kotlin decompilation was not run because REA's JADX MCP JAR (jadx-headless-mcp v0.8.0) is not installed on this host. All findings above are established from REA artifact/signature/SQLite inspection plus read-only binary AXML/DEX metadata analysis.
+No runtime traffic or live requests were sent to hmomen.com, storage.hmomen.com, arshad.hmomen.com, or api.darbuna.app.
