@@ -1,0 +1,922 @@
+package com.example.ui.screens
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Typeface
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.hardware.display.DisplayManager
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.Display
+import android.view.Surface as AndroidSurface
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CompassCalibration
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.data.seed.RaqeemStaticData
+import com.example.domain.PrayerTimeCalculator
+import com.example.domain.UiSurfaceStyle
+import com.example.domain.UserSettings
+import com.example.domain.toArabicDigits
+import com.example.ui.components.AdaptiveMetrics
+import com.example.ui.components.SoftNeumorphCard
+import com.example.ui.components.softNeumorphCircle
+import com.example.ui.components.softNeumorphInset
+import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.EmeraldDeep
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.GoldAntique
+import com.example.ui.theme.GoldLight
+import com.example.ui.theme.LocalUiSurfaceStyle
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+@Composable
+fun QiblaScreen(
+    settings: UserSettings,
+    metrics: AdaptiveMetrics,
+    onBack: (() -> Unit)? = null
+) {
+    if (onBack != null) {
+        BackHandler(onBack = onBack)
+    }
+    val context = LocalContext.current
+    var selectedDest by remember { mutableStateOf(RaqeemStaticData.holyDestinations.first()) }
+    var arModeEnabled by remember { mutableStateOf(false) }
+    var hasCameraPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasCameraPermission = granted
+        if (granted) {
+            arModeEnabled = true
+        } else {
+            Toast.makeText(context, "يلزم إذن الكاميرا لتفعيل وضع الواقع المعزز AR", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Continuous unwrapped azimuth for glitch-free spring rotation + sensor accuracy tracking
+    var azimuthDeg by remember { mutableFloatStateOf(0f) }
+    var unwrappedAzimuth by remember { mutableFloatStateOf(0f) }
+    var sensorAccuracy by remember { mutableIntStateOf(SensorManager.SENSOR_STATUS_ACCURACY_HIGH) }
+    var sensorAvailable by remember { mutableStateOf(true) }
+
+    DisposableEffect(context) {
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val displayManager = context.getSystemService(DisplayManager::class.java)
+        val rotSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        val accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val magSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+
+        if (rotSensor == null && (accelSensor == null || magSensor == null)) {
+            sensorAvailable = false
+            onDispose { }
+        } else {
+            val rotationMatrix = FloatArray(9)
+            val remappedMatrix = FloatArray(9)
+            val orientationAngles = FloatArray(3)
+            val gravity = FloatArray(3)
+            val geomagnetic = FloatArray(3)
+            var hasGravity = false
+            var hasMag = false
+            var currentContinuous = 0f
+
+            fun updateFromMatrix() {
+                val rotation = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation
+                    ?: AndroidSurface.ROTATION_0
+                val (axisX, axisY) = when (rotation) {
+                    AndroidSurface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
+                    AndroidSurface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
+                    AndroidSurface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
+                    else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
+                }
+                SensorManager.remapCoordinateSystem(rotationMatrix, axisX, axisY, remappedMatrix)
+                SensorManager.getOrientation(remappedMatrix, orientationAngles)
+                val rawDeg = ((Math.toDegrees(orientationAngles[0].toDouble()) + 360.0) % 360.0).toFloat()
+                val modPrev = ((currentContinuous % 360f) + 360f) % 360f
+                var delta = rawDeg - modPrev
+                if (delta > 180f) delta -= 360f
+                if (delta < -180f) delta += 360f
+                currentContinuous += 0.2f * delta
+                unwrappedAzimuth = currentContinuous
+                azimuthDeg = ((currentContinuous % 360f) + 360f) % 360f
+            }
+
+            val listener = object : SensorEventListener {
+                override fun onSensorChanged(event: SensorEvent) {
+                    when (event.sensor.type) {
+                        Sensor.TYPE_ROTATION_VECTOR -> {
+                            SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+                            updateFromMatrix()
+                        }
+                        Sensor.TYPE_ACCELEROMETER -> {
+                            System.arraycopy(event.values, 0, gravity, 0, 3)
+                            hasGravity = true
+                            if (hasMag && SensorManager.getRotationMatrix(rotationMatrix, null, gravity, geomagnetic)) {
+                                updateFromMatrix()
+                            }
+                        }
+                        Sensor.TYPE_MAGNETIC_FIELD -> {
+                            System.arraycopy(event.values, 0, geomagnetic, 0, 3)
+                            hasMag = true
+                            if (hasGravity && SensorManager.getRotationMatrix(rotationMatrix, null, gravity, geomagnetic)) {
+                                updateFromMatrix()
+                            }
+                        }
+                    }
+                }
+
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+                    if (sensor?.type == Sensor.TYPE_MAGNETIC_FIELD || sensor?.type == Sensor.TYPE_ROTATION_VECTOR) {
+                        sensorAccuracy = accuracy
+                    }
+                }
+            }
+
+            if (rotSensor != null) {
+                sensorManager.registerListener(listener, rotSensor, SensorManager.SENSOR_DELAY_UI)
+            } else {
+                sensorManager.registerListener(listener, accelSensor, SensorManager.SENSOR_DELAY_UI)
+                sensorManager.registerListener(listener, magSensor, SensorManager.SENSOR_DELAY_UI)
+            }
+
+            onDispose { sensorManager.unregisterListener(listener) }
+        }
+    }
+
+    val animatedAzimuth by animateFloatAsState(
+        targetValue = unwrappedAzimuth,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 240f),
+        label = "smooth_compass"
+    )
+
+    val targetBearing = remember(settings.latitude, settings.longitude, selectedDest) {
+        PrayerTimeCalculator.calculateBearing(
+            settings.latitude,
+            settings.longitude,
+            selectedDest.latitude,
+            selectedDest.longitude
+        ).toFloat()
+    }
+    val distanceKm = remember(settings.latitude, settings.longitude, selectedDest) {
+        PrayerTimeCalculator.calculateDistanceKm(
+            settings.latitude,
+            settings.longitude,
+            selectedDest.latitude,
+            selectedDest.longitude
+        ).roundToInt()
+    }
+
+    val relativeAngle = remember(azimuthDeg, targetBearing) {
+        var diff = targetBearing - azimuthDeg
+        while (diff > 180f) diff -= 360f
+        while (diff < -180f) diff += 360f
+        diff
+    }
+    val isAligned = abs(relativeAngle) <= 4f
+
+    var lastAlignedState by remember { mutableStateOf(false) }
+    LaunchedEffect(isAligned) {
+        if (isAligned && !lastAlignedState) {
+            triggerHaptic(context, 45L)
+        }
+        lastAlignedState = isAligned
+    }
+
+    val calibrationLabel = when {
+        !sensorAvailable -> "وضع الحساب الجغرافي"
+        sensorAccuracy >= SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "دقة البوصلة: عالية"
+        sensorAccuracy == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "دقة البوصلة: متوسطة"
+        else -> "حرّك الهاتف بشكل رقم 8 للمعايرة"
+    }
+
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
+    val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
+    val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Header + Recessed Mode Switcher + Destinations Switcher
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 980.dp)
+                    .padding(horizontal = metrics.horizontalPadding, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        if (onBack != null) {
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier.testTag("qibla_back_button")
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = "اتجاه القبلة والمراقد",
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontFamily = AmiriFontFamily,
+                                    fontSize = 25.sp
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "من ${settings.cityNameAr} إلى ${selectedDest.cityAr}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .softNeumorphInset(
+                                cornerRadius = 22.dp,
+                                wellColor = wellColor,
+                                isDark = isDark,
+                                flat = isFlat
+                            )
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Surface(
+                            onClick = { arModeEnabled = false },
+                            shape = CircleShape,
+                            color = if (!arModeEnabled) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            modifier = Modifier.testTag("qibla_mode_compass")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Explore,
+                                    contentDescription = null,
+                                    tint = if (!arModeEnabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "البوصلة",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (!arModeEnabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = {
+                                if (hasCameraPermission) {
+                                    arModeEnabled = true
+                                } else {
+                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                }
+                            },
+                            shape = CircleShape,
+                            color = if (arModeEnabled) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            modifier = Modifier.testTag("qibla_mode_ar")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.CameraAlt,
+                                    contentDescription = null,
+                                    tint = if (arModeEnabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "AR",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (arModeEnabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(RaqeemStaticData.holyDestinations, key = { it.id }) { dest ->
+                        val selected = dest.id == selectedDest.id
+                        Surface(
+                            onClick = { selectedDest = dest },
+                            shape = CircleShape,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background,
+                            modifier = Modifier
+                                .border(
+                                    width = if (selected) 0.dp else 0.85.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                                    shape = CircleShape
+                                )
+                                .testTag("dest_chip_${dest.id}")
+                        ) {
+                            Text(
+                                text = dest.nameAr,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val dialSection: @Composable () -> Unit = {
+            if (arModeEnabled && hasCameraPermission) {
+                ArQiblaCameraViewport(
+                    destinationName = selectedDest.nameAr,
+                    relativeAngle = relativeAngle,
+                    isAligned = isAligned,
+                    distanceKm = distanceKm
+                )
+            } else {
+                AstrolabeQiblaDial(
+                    animatedAzimuth = animatedAzimuth,
+                    targetBearing = targetBearing,
+                    isAligned = isAligned,
+                    destinationLabel = selectedDest.nameAr
+                )
+            }
+        }
+
+        val telemetrySection: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SoftNeumorphCard(
+                    cornerRadius = 22.dp,
+                    surfaceColor = if (isAligned) EmeraldPrimary else MaterialTheme.colorScheme.surface,
+                    accentRim = if (isAligned) GoldLight else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isAligned) Color.White.copy(alpha = 0.16f)
+                                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isAligned) Icons.Filled.CheckCircle else Icons.Filled.Navigation,
+                                contentDescription = null,
+                                tint = if (isAligned) GoldLight else MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = when {
+                                    isAligned -> "أنت متجه بدقة نحو ${selectedDest.nameAr}"
+                                    relativeAngle > 0 -> "أدر الهاتف لليمين بمقدار ${toArabicDigits(abs(relativeAngle).roundToInt())}°"
+                                    else -> "أدر الهاتف لليسار بمقدار ${toArabicDigits(abs(relativeAngle).roundToInt())}°"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isAligned) Color.White else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = calibrationLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isAligned) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    MetricBox(
+                        label = "زاوية الاتجاه",
+                        value = "${toArabicDigits(targetBearing.roundToInt())}°",
+                        modifier = Modifier.weight(1f)
+                    )
+                    MetricBox(
+                        label = "المسافة الجغرافية",
+                        value = "${toArabicDigits(distanceKm)} كم",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                SoftNeumorphCard(
+                    cornerRadius = 18.dp,
+                    surfaceColor = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.11f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CompassCalibration,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "لأعلى دقة، أبعد الهاتف عن الأجسام المعدنية والمغناطيسية وأمسكه بشكل مستوٍ.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        if (metrics.useTwoPane) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 980.dp)
+                    .padding(metrics.horizontalPadding),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    dialSection()
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    telemetrySection()
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 680.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                dialSection()
+                telemetrySection()
+            }
+        }
+    }
+}
+
+@Composable
+private fun AstrolabeQiblaDial(
+    animatedAzimuth: Float,
+    targetBearing: Float,
+    isAligned: Boolean,
+    destinationLabel: String
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
+    val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
+    val ringColor = if (isAligned) GoldLight else MaterialTheme.colorScheme.outline
+    val needleColor = if (isAligned) GoldAntique else EmeraldPrimary
+    val labelTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth(0.88f)
+            .widthIn(max = 360.dp)
+            .aspectRatio(1f)
+            .softNeumorphCircle(
+                fillColor = MaterialTheme.colorScheme.surface,
+                isDark = isDark,
+                accentRim = if (isAligned) GoldLight else MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                flat = isFlat
+            )
+            .padding(10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val radius = size.minDimension * 0.45f
+
+            // Alignment luminous aura
+            if (isAligned) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(GoldLight.copy(alpha = 0.28f), EmeraldPrimary.copy(alpha = 0.08f), Color.Transparent),
+                        center = Offset(cx, cy),
+                        radius = radius * 1.15f
+                    ),
+                    radius = radius * 1.15f,
+                    center = Offset(cx, cy)
+                )
+            }
+
+            // Inner parchment/emerald astrolabe disc
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(EmeraldDeep.copy(alpha = 0.14f), EmeraldDeep.copy(alpha = 0.03f)),
+                    center = Offset(cx, cy),
+                    radius = radius
+                ),
+                radius = radius,
+                center = Offset(cx, cy)
+            )
+
+            // Double engraved brass rings
+            drawCircle(
+                color = ringColor,
+                radius = radius,
+                center = Offset(cx, cy),
+                style = Stroke(width = 6.dp.toPx())
+            )
+            drawCircle(
+                color = GoldAntique.copy(alpha = 0.55f),
+                radius = radius * 0.87f,
+                center = Offset(cx, cy),
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+            drawCircle(
+                color = GoldAntique.copy(alpha = 0.25f),
+                radius = radius * 0.58f,
+                center = Offset(cx, cy),
+                style = Stroke(width = 1.dp.toPx())
+            )
+
+            // Rotating compass rose
+            rotate(degrees = -animatedAzimuth, pivot = Offset(cx, cy)) {
+                for (deg in 0 until 360 step 5) {
+                    val rad = (deg * PI / 180.0).toFloat()
+                    val isCardinal = deg % 90 == 0
+                    val isMajor = deg % 30 == 0
+                    val inner = when {
+                        isCardinal -> radius * 0.77f
+                        isMajor -> radius * 0.82f
+                        else -> radius * 0.86f
+                    }
+                    val outer = radius * 0.94f
+                    drawLine(
+                        color = when {
+                            deg == 0 -> Color(0xFFD93829)
+                            isCardinal -> GoldAntique
+                            else -> ringColor.copy(alpha = 0.55f)
+                        },
+                        start = Offset(cx + inner * sin(rad), cy - inner * cos(rad)),
+                        end = Offset(cx + outer * sin(rad), cy - outer * cos(rad)),
+                        strokeWidth = when {
+                            isCardinal -> 3.dp.toPx()
+                            isMajor -> 2.dp.toPx()
+                            else -> 1.dp.toPx()
+                        }
+                    )
+                }
+
+                // Arabic Cardinal letters (ش، ق، ج، غ)
+                val cardinalPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                    color = labelTextColor
+                    textSize = 14.sp.toPx()
+                    textAlign = AndroidPaint.Align.CENTER
+                    typeface = Typeface.DEFAULT_BOLD
+                }
+                val cardinals = listOf(0 to "ش", 90 to "ق", 180 to "ج", 270 to "غ")
+                val textR = radius * 0.67f
+                cardinals.forEach { (deg, ch) ->
+                    val rad = (deg * PI / 180.0).toFloat()
+                    val tx = cx + textR * sin(rad)
+                    val ty = cy - textR * cos(rad) + 5.dp.toPx()
+                    cardinalPaint.color = if (deg == 0) Color(0xFFD93829).toArgb() else labelTextColor
+                    drawContext.canvas.nativeCanvas.drawText(ch, tx, ty, cardinalPaint)
+                }
+
+                // Qibla / Shrine Ornate Pointer
+                rotate(degrees = targetBearing, pivot = Offset(cx, cy)) {
+                    val arrowPath = Path().apply {
+                        moveTo(cx, cy - radius * 0.78f)
+                        lineTo(cx - 17.dp.toPx(), cy - radius * 0.16f)
+                        lineTo(cx, cy - radius * 0.28f)
+                        lineTo(cx + 17.dp.toPx(), cy - radius * 0.16f)
+                        close()
+                    }
+                    drawPath(arrowPath, color = needleColor)
+
+                    val tailPath = Path().apply {
+                        moveTo(cx, cy + radius * 0.34f)
+                        lineTo(cx - 8.dp.toPx(), cy)
+                        lineTo(cx + 8.dp.toPx(), cy)
+                        close()
+                    }
+                    drawPath(tailPath, color = GoldAntique.copy(alpha = 0.55f))
+
+                    // Golden beacon jewel on compass rim
+                    drawCircle(
+                        color = if (isAligned) GoldLight else GoldAntique,
+                        radius = 10.dp.toPx(),
+                        center = Offset(cx, cy - radius * 0.89f)
+                    )
+                }
+            }
+
+            // Center astrolabe jewel
+            drawCircle(color = GoldAntique, radius = 11.dp.toPx(), center = Offset(cx, cy))
+            drawCircle(color = Color.White, radius = 4.5.dp.toPx(), center = Offset(cx, cy))
+        }
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+            tonalElevation = 2.dp,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 14.dp)
+        ) {
+            Text(
+                text = destinationLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ArQiblaCameraViewport(
+    destinationName: String,
+    relativeAngle: Float,
+    isAligned: Boolean,
+    distanceKm: Int
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val clampedOffsetFraction = (relativeAngle / 45f).coerceIn(-1f, 1f)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(340.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .border(
+                width = 2.dp,
+                color = if (isAligned) GoldLight else EmeraldPrimary,
+                shape = RoundedCornerShape(24.dp)
+            )
+            .testTag("ar_qibla_viewport")
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                val previewView = PreviewView(ctx)
+                val future = ProcessCameraProvider.getInstance(ctx)
+                future.addListener({
+                    runCatching {
+                        val provider = future.get()
+                        val preview = Preview.Builder().build().also {
+                            it.surfaceProvider = previewView.surfaceProvider
+                        }
+                        provider.unbindAll()
+                        provider.bindToLifecycle(
+                            lifecycleOwner,
+                            CameraSelector.DEFAULT_BACK_CAMERA,
+                            preview
+                        )
+                    }
+                }, ContextCompat.getMainExecutor(ctx))
+                previewView
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.25f))
+                .padding(16.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xCC09594C),
+                modifier = Modifier.align(Alignment.TopCenter)
+            ) {
+                Text(
+                    text = "وضع الواقع المعزز AR • وجّه الكاميرا نحو الأفق",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = if (isAligned) Color(0xDD0E6B5B) else Color(0xCC172421),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(
+                        start = if (clampedOffsetFraction > 0) (clampedOffsetFraction * 90).dp else 0.dp,
+                        end = if (clampedOffsetFraction < 0) (-clampedOffsetFraction * 90).dp else 0.dp
+                    )
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(if (isAligned) GoldLight else GoldAntique.copy(alpha = 0.4f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isAligned) Icons.Filled.CheckCircle else Icons.Filled.Explore,
+                            contentDescription = null,
+                            tint = EmeraldDeep,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                    Text(
+                        text = destinationName,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "${toArabicDigits(distanceKm)} كم",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GoldLight
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricBox(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    SoftNeumorphCard(
+        cornerRadius = 20.dp,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge.copy(fontFamily = AmiriFontFamily),
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+internal fun triggerHaptic(context: Context, durationMs: Long = 30L) {
+    runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            vm?.defaultVibrator?.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE))
+        } else {
+            @Suppress("DEPRECATION")
+            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator?.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator?.vibrate(durationMs)
+            }
+        }
+    }
+}

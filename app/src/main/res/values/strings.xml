@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">رقيم</string>
+    <string name="app_tagline">رفيق المؤمن اليومي</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_quran">القرآن</string>
+    <string name="nav_duas">الأدعية</string>
+    <string name="nav_qibla">القبلة</string>
+    <string name="nav_tools">الأدوات</string>
+</resources>

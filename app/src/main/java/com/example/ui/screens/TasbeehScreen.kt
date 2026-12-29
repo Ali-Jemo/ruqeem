@@ -1,0 +1,491 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.local.CustomTasbeehEntity
+import com.example.data.seed.RaqeemStaticData
+import com.example.domain.TasbeehPreset
+import com.example.domain.toArabicDigits
+import com.example.ui.components.FluidTapHalo
+import com.example.ui.components.RaqeemSubScreenTopBar
+import com.example.domain.UiSurfaceStyle
+import com.example.ui.components.softNeumorphBevel
+import com.example.ui.components.softNeumorphCircle
+import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.LocalUiSurfaceStyle
+import com.example.ui.theme.EmeraldDeep
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.GoldAntique
+import com.example.ui.theme.GoldLight
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+@Composable
+fun TasbeehScreen(
+    dailyTotal: Int,
+    customTasbeehList: List<CustomTasbeehEntity>,
+    onBack: () -> Unit,
+    onIncrementDaily: () -> Unit,
+    onResetDaily: () -> Unit,
+    onAddCustomTasbeeh: (String, String, Int) -> Unit,
+    onUpdateCustomCount: (CustomTasbeehEntity, Int) -> Unit,
+    onDeleteCustomTasbeeh: (Int) -> Unit
+) {
+    BackHandler(onBack = onBack)
+
+    val context = LocalContext.current
+    var selectedPreset by remember { mutableStateOf<TasbeehPreset>(RaqeemStaticData.tasbeehPresets.first()) }
+    var activeCustom by remember { mutableStateOf<CustomTasbeehEntity?>(null) }
+    var count by remember { mutableIntStateOf(0) }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var hapticEnabled by remember { mutableStateOf(true) }
+    var tapPulse by remember { mutableStateOf(false) }
+    var haloTrigger by remember { mutableIntStateOf(0) }
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
+
+    LaunchedEffect(tapPulse) {
+        if (tapPulse) {
+            delay(110L)
+            tapPulse = false
+        }
+    }
+
+    val buttonScale by animateFloatAsState(
+        targetValue = if (tapPulse) 0.95f else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 520f),
+        label = "tasbeeh_bounce"
+    )
+
+    val target = activeCustom?.targetCount ?: selectedPreset.targetCount
+    val isZahra = activeCustom == null && selectedPreset.isZahraSequence
+
+    val (activePhrase, phaseCount, phaseTarget) = remember(isZahra, count, selectedPreset, activeCustom) {
+        if (isZahra) {
+            when {
+                count < 34 -> Triple("اللهُ أَكْبَرُ", count, 34)
+                count < 67 -> Triple("الْحَمْدُ لِلَّهِ", count - 34, 33)
+                count < 100 -> Triple("سُبْحَانَ اللَّهِ", count - 67, 33)
+                else -> Triple("تقبّل اللهُ تسبيحك", 100, 100)
+            }
+        } else {
+            val phrase = activeCustom?.phraseAr ?: selectedPreset.phraseAr
+            Triple(phrase, count, target)
+        }
+    }
+
+    val isDone = count >= target
+    val progress by animateFloatAsState(
+        targetValue = (phaseCount.toFloat() / phaseTarget.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f),
+        animationSpec = spring(),
+        label = "tasbeeh_progress"
+    )
+
+    Scaffold(
+        topBar = {
+            RaqeemSubScreenTopBar(
+                title = "المسبحة الإلكترونية",
+                subtitle = "إجمالي اليوم: ${toArabicDigits(dailyTotal)}",
+                onBack = onBack,
+                actions = {
+                    IconButton(
+                        onClick = { hapticEnabled = !hapticEnabled },
+                        modifier = Modifier.testTag("toggle_haptic_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Vibration,
+                            contentDescription = "تبديل الاهتزاز",
+                            tint = if (hapticEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                        )
+                    }
+                    IconButton(
+                        onClick = { showAddDialog = true },
+                        modifier = Modifier.testTag("add_custom_tasbeeh_btn")
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "إضافة ذكر مخصص")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .background(MaterialTheme.colorScheme.background)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Column(
+                modifier = Modifier.widthIn(max = 680.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(RaqeemStaticData.tasbeehPresets) { preset ->
+                        FilterChip(
+                            selected = activeCustom == null && selectedPreset.id == preset.id,
+                            onClick = {
+                                activeCustom = null
+                                selectedPreset = preset
+                                count = 0
+                            },
+                            label = { Text(preset.titleAr) },
+                            modifier = Modifier.testTag("tasbeeh_preset_${preset.id}")
+                        )
+                    }
+                    items(customTasbeehList, key = { it.id }) { custom ->
+                        FilterChip(
+                            selected = activeCustom?.id == custom.id,
+                            onClick = {
+                                activeCustom = custom
+                                count = custom.currentCount
+                            },
+                            label = { Text(custom.titleAr) },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.DeleteOutline,
+                                    contentDescription = "حذف",
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable {
+                                            if (activeCustom?.id == custom.id) {
+                                                activeCustom = null
+                                                count = 0
+                                            }
+                                            onDeleteCustomTasbeeh(custom.id)
+                                        }
+                                )
+                            }
+                        )
+                    }
+                }
+
+                val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
+                // Active Dhikr Banner (Adaptive Soft-Neumorphic / Crisp Flat Card)
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color.Transparent,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .softNeumorphBevel(
+                            cornerRadius = 24.dp,
+                            surfaceColor = MaterialTheme.colorScheme.surface,
+                            isDark = isDark,
+                            flat = isFlat
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = activeCustom?.titleAr ?: selectedPreset.titleAr,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Text(
+                            text = activePhrase,
+                            style = MaterialTheme.typography.displaySmall.copy(
+                                fontFamily = AmiriFontFamily,
+                                fontSize = 28.sp
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                            textAlign = TextAlign.Center
+                        )
+                        if (isZahra) {
+                            Text(
+                                text = "الإجمالي: ${toArabicDigits(count)} / ١٠٠",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                // Sculpted 33-Bead Dial + Fluid Tap Halo
+                Box(
+                    modifier = Modifier
+                        .size(308.dp)
+                        .scale(buttonScale)
+                        .softNeumorphCircle(
+                            fillColor = MaterialTheme.colorScheme.surface,
+                            isDark = isDark,
+                            accentRim = MaterialTheme.colorScheme.primary,
+                            flat = isFlat
+                        )
+                        .clip(CircleShape)
+                        .clickable {
+                            tapPulse = true
+                            haloTrigger += 1
+                            if (!isDone) {
+                                val next = count + 1
+                                count = next
+                                onIncrementDaily()
+                                activeCustom?.let { onUpdateCustomCount(it, next) }
+                                if (hapticEnabled) {
+                                    val isMilestone = next == target || (isZahra && (next == 34 || next == 67 || next == 100))
+                                    triggerHaptic(context, if (isMilestone) 120L else 28L)
+                                }
+                            } else if (hapticEnabled) {
+                                triggerHaptic(context, 40L)
+                            }
+                        }
+                        .testTag("tasbeeh_tap_circle"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    // Event-driven Ronas IT concentric liquid wave on every tap
+                    FluidTapHalo(
+                        triggerKey = haloTrigger,
+                        color = if (isDone) GoldLight else EmeraldPrimary,
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    // 33 luminous prayer beads circling the core
+                    val totalBeads = 33
+                    val litBeads = ((progress * totalBeads).toInt()).coerceIn(0, totalBeads)
+                    Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val beadRingR = size.minDimension * 0.455f
+                        val beadRadius = 5.5.dp.toPx()
+
+                        for (i in 0 until totalBeads) {
+                            val angleRad = ((-90.0 + i * (360.0 / totalBeads)) * PI / 180.0).toFloat()
+                            val bx = cx + beadRingR * cos(angleRad)
+                            val by = cy + beadRingR * sin(angleRad)
+                            val isLit = i < litBeads
+                            drawCircle(
+                                color = if (isLit) GoldLight else GoldAntique.copy(alpha = 0.22f),
+                                radius = if (isLit) beadRadius * 1.15f else beadRadius * 0.85f,
+                                center = Offset(bx, by)
+                            )
+                            if (isLit) {
+                                drawCircle(
+                                    color = Color.White.copy(alpha = 0.65f),
+                                    radius = beadRadius * 0.35f,
+                                    center = Offset(bx - 1.5.dp.toPx(), by - 1.5.dp.toPx())
+                                )
+                            }
+                        }
+                    }
+
+                    // Inner Sanctuary Disc
+                    Box(
+                        modifier = Modifier
+                            .size(226.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.radialGradient(
+                                    colors = if (isDone) {
+                                        listOf(GoldAntique, EmeraldPrimary)
+                                    } else {
+                                        listOf(EmeraldPrimary, EmeraldDeep)
+                                    }
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+                            val strokeW = 6.dp.toPx()
+                            drawArc(
+                                color = Color.White.copy(alpha = 0.16f),
+                                startAngle = -90f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                            )
+                            drawArc(
+                                color = GoldLight,
+                                startAngle = -90f,
+                                sweepAngle = 360f * progress,
+                                useCenter = false,
+                                style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                            )
+                        }
+
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (isDone) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = "اكتمل",
+                                    tint = GoldLight,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                                Spacer(Modifier.height(4.dp))
+                            }
+                            Text(
+                                text = toArabicDigits(phaseCount),
+                                style = MaterialTheme.typography.displayLarge.copy(
+                                    fontSize = 62.sp,
+                                    fontFamily = AmiriFontFamily
+                                ),
+                                color = Color.White
+                            )
+                            Text(
+                                text = "من ${toArabicDigits(phaseTarget)}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = GoldLight
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = if (isDone) "اضغط تصفير للبدء من جديد" else "اضغط للتسبيح",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.8f)
+                            )
+                        }
+                    }
+                }
+
+                // Controls Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            count = 0
+                            activeCustom?.let { onUpdateCustomCount(it, 0) }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .testTag("tasbeeh_reset_current")
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("تصفير العداد")
+                    }
+                    OutlinedButton(
+                        onClick = onResetDaily,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .testTag("tasbeeh_reset_daily")
+                    ) {
+                        Text("تصفير إجمالي اليوم")
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        var title by remember { mutableStateOf("") }
+        var phrase by remember { mutableStateOf("") }
+        var targetStr by remember { mutableStateOf("100") }
+
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            title = { Text("إضافة تسبيح مخصص") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("اسم الذكر") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = phrase,
+                        onValueChange = { phrase = it },
+                        label = { Text("نص الذكر") },
+                        singleLine = false
+                    )
+                    OutlinedTextField(
+                        value = targetStr,
+                        onValueChange = { targetStr = it.filter(Char::isDigit).take(4) },
+                        label = { Text("العدد المستهدف") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (title.isNotBlank() && phrase.isNotBlank()) {
+                            onAddCustomTasbeeh(title, phrase, targetStr.toIntOrNull() ?: 100)
+                            showAddDialog = false
+                        }
+                    }
+                ) {
+                    Text("حفظ")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddDialog = false }) { Text("إلغاء") }
+            }
+        )
+    }
+}

@@ -1,0 +1,2002 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Brightness4
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Filter9Plus
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.data.local.DailyFardLogEntity
+import com.example.data.seed.DuasCatalog
+import com.example.data.seed.QuranCatalog
+import com.example.data.seed.RaqeemStaticData
+import com.example.domain.BlockSize
+import com.example.domain.CityLocation
+import com.example.domain.CustomBlockPlugin
+import com.example.domain.HomeBackdropStyle
+import com.example.domain.HomeBlockConfig
+import com.example.domain.PrayerName
+import com.example.domain.RaqeemBlockCatalog
+import com.example.domain.RaqeemBlockIds
+import com.example.domain.UiSurfaceStyle
+import com.example.domain.formatMinutes12hAr
+import com.example.domain.toArabicDigits
+import com.example.ui.LivePrayerUiState
+import com.example.ui.components.AdaptiveMetrics
+import com.example.ui.components.FluidTapHalo
+import com.example.ui.components.HeroSanctuaryArtOverlay
+import com.example.ui.components.RaqeemAsyncImage
+import com.example.ui.components.SoftNeumorphCard
+import com.example.ui.components.formatCountdownHmsAr
+import com.example.ui.components.softNeumorphBevel
+import com.example.ui.components.softNeumorphInset
+import com.example.ui.theme.EmeraldDeep
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.LocalUiSurfaceStyle
+import com.example.ui.theme.ThemeMode
+import kotlinx.coroutines.flow.StateFlow
+import java.util.Calendar
+import kotlin.math.roundToInt
+
+private data class DailyVerseItem(
+    val textAr: String,
+    val refAr: String
+)
+
+private val dailyVerses = listOf(
+    DailyVerseItem("أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ", "سورة الرعد • ٢٨"),
+    DailyVerseItem("فَإِنَّ مَعَ الْعُسْرِ يُسْراً ۝ إِنَّ مَعَ الْعُسْرِ يُسْراً", "سورة الشرح • ٥-٦"),
+    DailyVerseItem("وَقُل رَّبِّ زِدْنِي عِلْماً", "سورة طه • ١١٤"),
+    DailyVerseItem("وَمَن يَتَوَكَّلْ عَلَى اللَّهِ فَهُوَ حَسْبُهُ", "سورة الطلاق • ٣"),
+    DailyVerseItem("رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً", "سورة البقرة • ٢٠١"),
+    DailyVerseItem("إِنَّ اللَّهَ مَعَ الصَّابِرِينَ", "سورة البقرة • ١٥٣"),
+    DailyVerseItem("فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ", "سورة البقرة • ١٥٢")
+)
+
+private val homeBlockTintSwatches: List<Pair<String, Long?>> = listOf(
+    "افتراضي" to null,
+    "زمردي" to 0xFF0D7A5FL,
+    "أزرق سماوي" to 0xFF1D5D9BL,
+    "ذهبي دافئ" to 0xFFB88424L,
+    "عنّابي هادئ" to 0xFF9C3D54L,
+    "بنفسجي ليلي" to 0xFF6D3C87L,
+    "أردوازي" to 0xFF2C3E50L
+)
+
+private sealed interface BentoRow {
+    val key: String
+
+    data class Full(val block: HomeBlockConfig, val index: Int) : BentoRow {
+        override val key = "full_${block.id}"
+    }
+
+    data class PairRow(
+        val first: HomeBlockConfig,
+        val firstIndex: Int,
+        val second: HomeBlockConfig?,
+        val secondIndex: Int?
+    ) : BentoRow {
+        override val key = "pair_${first.id}_${second?.id ?: "empty"}"
+    }
+}
+
+private fun packBlocksIntoBentoRows(blocks: List<HomeBlockConfig>): List<BentoRow> {
+    val rows = mutableListOf<BentoRow>()
+    var i = 0
+    while (i < blocks.size) {
+        val current = blocks[i]
+        if (current.size == BlockSize.COMPACT) {
+            val next = blocks.getOrNull(i + 1)
+            if (next != null && next.size == BlockSize.COMPACT) {
+                rows.add(BentoRow.PairRow(current, i, next, i + 1))
+                i += 2
+            } else {
+                rows.add(BentoRow.PairRow(current, i, null, null))
+                i += 1
+            }
+        } else {
+            rows.add(BentoRow.Full(current, i))
+            i += 1
+        }
+    }
+    return rows
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(
+    prayerState: LivePrayerUiState,
+    remainingSecondsFlow: StateFlow<Int>,
+    homeBlocks: List<HomeBlockConfig>,
+    metrics: AdaptiveMetrics,
+    todayFardLog: DailyFardLogEntity,
+    completedKhatmahCount: Int,
+    onSelectCity: (CityLocation) -> Unit,
+    onSetThemeMode: (ThemeMode) -> Unit,
+    onSelectBackdrop: (HomeBackdropStyle) -> Unit,
+    onMoveBlock: (String, Int) -> Unit,
+    onCycleBlockSize: (String) -> Unit,
+    onToggleBlock: (String, BlockSize) -> Unit,
+    onUpdateBlockStyle: (String, Float, Long?) -> Unit,
+    onRemoveBlock: (String) -> Unit,
+    onResetLayout: () -> Unit,
+    onOpenBlockStore: () -> Unit,
+    onToggleFard: (PrayerName) -> Unit,
+    onIncrementTasbeeh: () -> Unit,
+    onResetTasbeeh: () -> Unit,
+    onIncrementSalawat: () -> Unit,
+    onResetSalawat: () -> Unit,
+    onIncrementCustomBlock: (String) -> Unit,
+    onResetCustomBlock: (String) -> Unit,
+    onOpenPrayerTimes: () -> Unit,
+    onOpenQuran: () -> Unit,
+    onOpenSurah: (Int) -> Unit,
+    onOpenDuas: (String) -> Unit,
+    onOpenDua: (String) -> Unit,
+    onOpenAdhkar: () -> Unit,
+    onOpenQibla: () -> Unit,
+    onOpenRakaat: () -> Unit,
+    onOpenTasbeeh: () -> Unit,
+    onOpenCalendar: () -> Unit,
+    onOpenKhatmah: () -> Unit,
+    onOpenFaraidi: () -> Unit,
+    onOpenMedia: () -> Unit,
+    onOpenVisitorGuide: () -> Unit
+) {
+    var showCityPicker by remember { mutableStateOf(false) }
+    var showMoreOptionsSheet by remember { mutableStateOf(false) }
+    var showCustomizerSheet by remember { mutableStateOf(false) }
+    var showCountdownPrimary by remember { mutableStateOf(false) }
+    var isEditMode by remember { mutableStateOf(false) }
+    var stylingBlockId by remember { mutableStateOf<String?>(null) }
+
+    val dayOfWeek = remember { Calendar.getInstance().get(Calendar.DAY_OF_WEEK) }
+    val dayOfYear = remember { Calendar.getInstance().get(Calendar.DAY_OF_YEAR) }
+    val todayDua = remember(dayOfWeek) {
+        DuasCatalog.allDuas.firstOrNull { it.dayOfWeek == dayOfWeek } ?: DuasCatalog.allDuas.first()
+    }
+    val todayVerse = remember(dayOfYear) {
+        dailyVerses[dayOfYear % dailyVerses.size]
+    }
+    val lastSurahMeta = remember(prayerState.settings.lastReadSurah) {
+        QuranCatalog.surahByNumber(prayerState.settings.lastReadSurah)
+    }
+
+    // Filter out PRAYER_HERO and QUICK_ACTIONS from the lower sheet since Zone 1 Sanctuary Header renders them natively
+    val sheetBlocks = remember(homeBlocks) {
+        homeBlocks.filter {
+            it.enabled && it.id != RaqeemBlockIds.PRAYER_HERO && it.id != RaqeemBlockIds.QUICK_ACTIONS
+        }
+    }
+    val bentoRows = remember(sheetBlocks) { packBlocksIntoBentoRows(sheetBlocks) }
+
+    val renderState = remember(
+        prayerState,
+        showCountdownPrimary,
+        todayFardLog,
+        completedKhatmahCount,
+        lastSurahMeta,
+        todayDua,
+        todayVerse
+    ) {
+        HomeBlockRenderState(
+            prayerState = prayerState,
+            showCountdownPrimary = showCountdownPrimary,
+            todayFardLog = todayFardLog,
+            completedKhatmahCount = completedKhatmahCount,
+            lastSurahName = lastSurahMeta.nameAr,
+            lastSurahNumber = lastSurahMeta.number,
+            lastAyahNumber = prayerState.settings.lastReadAyah,
+            todayDuaId = todayDua.id,
+            todayDuaTitle = todayDua.titleAr,
+            todayVerseText = todayVerse.textAr,
+            todayVerseRef = todayVerse.refAr
+        )
+    }
+
+    val callbacks = remember(
+        onToggleFard, onIncrementTasbeeh, onResetTasbeeh, onIncrementSalawat, onResetSalawat,
+        onIncrementCustomBlock, onResetCustomBlock, onOpenPrayerTimes, onOpenQuran, onOpenSurah,
+        onOpenDuas, onOpenDua, onOpenAdhkar, onOpenQibla, onOpenRakaat, onOpenTasbeeh,
+        onOpenCalendar, onOpenKhatmah, onOpenFaraidi, onOpenMedia, onOpenVisitorGuide
+    ) {
+        HomeBlockCallbacks(
+            onTogglePrimaryMetric = { showCountdownPrimary = !showCountdownPrimary },
+            onToggleFard = onToggleFard,
+            onIncrementTasbeeh = onIncrementTasbeeh,
+            onResetTasbeeh = onResetTasbeeh,
+            onIncrementSalawat = onIncrementSalawat,
+            onResetSalawat = onResetSalawat,
+            onIncrementCustomBlock = onIncrementCustomBlock,
+            onResetCustomBlock = onResetCustomBlock,
+            onOpenPrayerTimes = onOpenPrayerTimes,
+            onOpenQuran = onOpenQuran,
+            onOpenSurah = onOpenSurah,
+            onOpenDuas = onOpenDuas,
+            onOpenDua = onOpenDua,
+            onOpenAdhkar = onOpenAdhkar,
+            onOpenQibla = onOpenQibla,
+            onOpenRakaat = onOpenRakaat,
+            onOpenTasbeeh = onOpenTasbeeh,
+            onOpenCalendar = onOpenCalendar,
+            onOpenKhatmah = onOpenKhatmah,
+            onOpenFaraidi = onOpenFaraidi,
+            onOpenMedia = onOpenMedia,
+            onOpenVisitorGuide = onOpenVisitorGuide
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = if (metrics.useTwoPane) 840.dp else 640.dp)
+                .testTag("home_scroll_list"),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // =========================================================================
+            // ZONE 1: Compact Rich Emerald Sanctuary Header + Seamless Rounded Sheet Cap
+            // =========================================================================
+            item(key = "sanctuary_header") {
+                EmeraldSanctuaryHeader(
+                    prayerState = prayerState,
+                    remainingSecondsFlow = remainingSecondsFlow,
+                    showCountdownPrimary = showCountdownPrimary,
+                    isEditMode = isEditMode,
+                    todayDuaId = todayDua.id,
+                    todayDuaTitle = todayDua.titleAr,
+                    onTogglePrimaryMetric = { showCountdownPrimary = !showCountdownPrimary },
+                    onToggleEditMode = { isEditMode = !isEditMode },
+                    onOpenCustomizer = { showCustomizerSheet = true },
+                    onOpenMoreOptions = { showMoreOptionsSheet = true },
+                    onOpenCalendar = onOpenCalendar,
+                    onOpenQibla = onOpenQibla,
+                    onOpenPrayerTimes = onOpenPrayerTimes,
+                    onOpenQuran = onOpenQuran,
+                    onOpenRakaat = onOpenRakaat,
+                    onOpenDuas = onOpenDuas,
+                    onOpenDua = onOpenDua,
+                    onOpenTasbeeh = onOpenTasbeeh,
+                    onOpenAdhkar = onOpenAdhkar
+                )
+            }
+
+            // =========================================================================
+            // ZONE 2: Clean White/Emerald Sheet Content
+            // =========================================================================
+
+            // Compact 5-Prayer Daily Strip Card (1 tap -> full Prayer Times)
+            item(key = "five_prayers_strip") {
+                CompactFivePrayersStrip(
+                    prayerState = prayerState,
+                    onOpenPrayerTimes = onOpenPrayerTimes,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+
+            // Instant Edit Mode Studio Toolbar (when isEditMode is ON)
+            item(key = "home_edit_toolbar") {
+                AnimatedVisibility(
+                    visible = isEditMode,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .border(
+                                1.25.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                RoundedCornerShape(20.dp)
+                            )
+                            .testTag("home_edit_toolbar_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "تخصيص الواجهة الرئيسية",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Surface(
+                                    onClick = { isEditMode = false },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("home_edit_done_btn")
+                                ) {
+                                    Text(
+                                        text = "تم الحفظ",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "استخدم الأسهم للترتيب الفوري، زر الحجم للتبديل بين مدمج وقياسي وموسّع، أو زر الألوان لتعديل الشفافية.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item {
+                                    StudioToolChip(
+                                        label = "إضافة / إخفاء البلوكنات",
+                                        icon = Icons.Filled.Add,
+                                        highlighted = true,
+                                        tag = "studio_add_block_btn",
+                                        onClick = { showCustomizerSheet = true }
+                                    )
+                                }
+                                item {
+                                    StudioToolChip(
+                                        label = "استوديو سطح المكتب",
+                                        icon = Icons.Filled.Widgets,
+                                        highlighted = false,
+                                        tag = "studio_desktop_btn",
+                                        onClick = onOpenBlockStore
+                                    )
+                                }
+                                item {
+                                    StudioToolChip(
+                                        label = "استعادة الافتراضي",
+                                        icon = Icons.Filled.RestartAlt,
+                                        highlighted = false,
+                                        tag = "studio_reset_btn",
+                                        onClick = onResetLayout
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Empty-blocks helpful prompt if user hid every card
+            if (bentoRows.isEmpty()) {
+                item(key = "empty_blocks_card") {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                RoundedCornerShape(22.dp)
+                            )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "لا توجد بطاقات مفعّلة حالياً",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "أضف البطاقات التي تهمك مثل متابعة القرآن، فرائضي، الفاتحة، أو آية اليوم.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { showCustomizerSheet = true }) {
+                                    Text("إضافة بطاقات")
+                                }
+                                OutlinedButton(onClick = onResetLayout) {
+                                    Text("الافتراضي")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Modular Bento Block Rows (fast, zero-jank, instant reorder/resize/style)
+            items(bentoRows, key = { it.key }) { row ->
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    when (row) {
+                        is BentoRow.Full -> {
+                            EditableBlockWrapper(
+                                config = row.block,
+                                isEditMode = isEditMode,
+                                canMoveUp = row.index > 0,
+                                canMoveDown = row.index < sheetBlocks.lastIndex,
+                                onMoveUp = { onMoveBlock(row.block.id, -1) },
+                                onMoveDown = { onMoveBlock(row.block.id, +1) },
+                                onCycleSize = { onCycleBlockSize(row.block.id) },
+                                onOpenStyleEditor = { stylingBlockId = row.block.id },
+                                onRemove = { onRemoveBlock(row.block.id) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                RenderHomeBlock(
+                                    config = row.block,
+                                    state = renderState,
+                                    callbacks = callbacks
+                                )
+                            }
+                        }
+
+                        is BentoRow.PairRow -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                EditableBlockWrapper(
+                                    config = row.first,
+                                    isEditMode = isEditMode,
+                                    canMoveUp = row.firstIndex > 0,
+                                    canMoveDown = row.firstIndex < sheetBlocks.lastIndex,
+                                    onMoveUp = { onMoveBlock(row.first.id, -1) },
+                                    onMoveDown = { onMoveBlock(row.first.id, +1) },
+                                    onCycleSize = { onCycleBlockSize(row.first.id) },
+                                    onOpenStyleEditor = { stylingBlockId = row.first.id },
+                                    onRemove = { onRemoveBlock(row.first.id) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    RenderHomeBlock(
+                                        config = row.first,
+                                        state = renderState,
+                                        callbacks = callbacks
+                                    )
+                                }
+
+                                if (row.second != null && row.secondIndex != null) {
+                                    EditableBlockWrapper(
+                                        config = row.second,
+                                        isEditMode = isEditMode,
+                                        canMoveUp = row.secondIndex > 0,
+                                        canMoveDown = row.secondIndex < sheetBlocks.lastIndex,
+                                        onMoveUp = { onMoveBlock(row.second.id, -1) },
+                                        onMoveDown = { onMoveBlock(row.second.id, +1) },
+                                        onCycleSize = { onCycleBlockSize(row.second.id) },
+                                        onOpenStyleEditor = { stylingBlockId = row.second.id },
+                                        onRemove = { onRemoveBlock(row.second.id) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        RenderHomeBlock(
+                                            config = row.second,
+                                            state = renderState,
+                                            callbacks = callbacks
+                                        )
+                                    }
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Clean Footer: Soft-Neumorphic Desktop Widget Studio + Quick Home Customizer
+            item(key = "home_studio_footer") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SoftNeumorphCard(
+                        onClick = onOpenBlockStore,
+                        cornerRadius = 22.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_open_block_store")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Widgets,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = "استوديو البلوكنات وسطح المكتب",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "ويدجتات حقيقية لسطح مكتب الهاتف",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    SoftNeumorphCard(
+                        onClick = { showCustomizerSheet = true },
+                        cornerRadius = 22.dp,
+                        surfaceColor = MaterialTheme.colorScheme.primaryContainer,
+                        accentRim = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("home_footer_customize_btn")
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(18.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Tune,
+                                contentDescription = "تخصيص البطاقات",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // In-Home Quick Customizer Bottom Sheet (1-tap Switch ON/OFF + Reorder + Size)
+    // =========================================================================
+    if (showCustomizerSheet) {
+        HomeCustomizerBottomSheet(
+            homeBlocks = homeBlocks,
+            customBlocks = prayerState.settings.customBlocks,
+            isEditMode = isEditMode,
+            onToggleEditMode = {
+                isEditMode = !isEditMode
+                showCustomizerSheet = false
+            },
+            onToggleBlock = onToggleBlock,
+            onMoveBlock = onMoveBlock,
+            onCycleBlockSize = onCycleBlockSize,
+            onResetLayout = onResetLayout,
+            onOpenBlockStore = {
+                showCustomizerSheet = false
+                onOpenBlockStore()
+            },
+            onDismiss = { showCustomizerSheet = false }
+        )
+    }
+
+    // =========================================================================
+    // Quick Options Bottom Sheet (⋯ Button: City, Theme, Backdrop, Customize)
+    // =========================================================================
+    if (showMoreOptionsSheet) {
+        HomeQuickOptionsSheet(
+            cityNameAr = prayerState.settings.cityNameAr,
+            currentTheme = prayerState.settings.themeMode,
+            currentBackdrop = prayerState.settings.backdropStyle,
+            onOpenCityPicker = {
+                showMoreOptionsSheet = false
+                showCityPicker = true
+            },
+            onSelectTheme = onSetThemeMode,
+            onSelectBackdrop = onSelectBackdrop,
+            onStartInlineEdit = {
+                showMoreOptionsSheet = false
+                isEditMode = true
+            },
+            onOpenCustomizer = {
+                showMoreOptionsSheet = false
+                showCustomizerSheet = true
+            },
+            onDismiss = { showMoreOptionsSheet = false }
+        )
+    }
+
+    // City Picker Dialog
+    if (showCityPicker) {
+        AlertDialog(
+            onDismissRequest = { showCityPicker = false },
+            title = { Text("اختر المدينة") },
+            text = {
+                LazyColumn(
+                    modifier = Modifier.height(340.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(RaqeemStaticData.cities, key = { it.id }) { city ->
+                        val selected = city.id == prayerState.settings.cityId
+                        Surface(
+                            onClick = {
+                                onSelectCity(city)
+                                showCityPicker = false
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(city.nameAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(city.countryAr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (selected) {
+                                    Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCityPicker = false }) { Text("إغلاق") }
+            }
+        )
+    }
+
+    // Per-block Opacity & Color Dialog
+    val editingBlock = remember(stylingBlockId, homeBlocks) {
+        stylingBlockId?.let { id -> homeBlocks.firstOrNull { it.id == id } }
+    }
+    if (editingBlock != null) {
+        val blockTitle = remember(editingBlock.id, prayerState.settings.customBlocks) {
+            RaqeemBlockCatalog.findBuiltIn(editingBlock.id)?.titleAr
+                ?: prayerState.settings.customBlocks.firstOrNull { it.id == editingBlock.id }?.titleAr
+                ?: "تخصيص البطاقة"
+        }
+        HomeBlockStyleDialog(
+            title = blockTitle,
+            initialOpacity = editingBlock.opacity,
+            initialTintHex = editingBlock.tintHex,
+            onDismiss = { stylingBlockId = null },
+            onApply = { opacity, tintHex ->
+                onUpdateBlockStyle(editingBlock.id, opacity, tintHex)
+                stylingBlockId = null
+            }
+        )
+    }
+}
+
+/**
+ * Zone 1: Haqibat Al-Mu'min-inspired 2-Zone Emerald Sanctuary Header.
+ * Crisp atmospheric emerald banner + Top bar (Customize / Hijri Date / More)
+ * + Compact single-row Prayer Glass Card with Qibla Pin
+ * + Compact horizontal Glass Shortcut Strip ending in "تخصيص الواجهة"
+ * + Daily Worship Pills Row starting with pure white "أعمال اليوم ‹"
+ * + Seamless rounded sheet top cap with centered pill drag handle.
+ */
+@Composable
+private fun EmeraldSanctuaryHeader(
+    prayerState: LivePrayerUiState,
+    remainingSecondsFlow: StateFlow<Int>,
+    showCountdownPrimary: Boolean,
+    isEditMode: Boolean,
+    todayDuaId: String,
+    todayDuaTitle: String,
+    onTogglePrimaryMetric: () -> Unit,
+    onToggleEditMode: () -> Unit,
+    onOpenCustomizer: () -> Unit,
+    onOpenMoreOptions: () -> Unit,
+    onOpenCalendar: () -> Unit,
+    onOpenQibla: () -> Unit,
+    onOpenPrayerTimes: () -> Unit,
+    onOpenQuran: () -> Unit,
+    onOpenRakaat: () -> Unit,
+    onOpenDuas: (String) -> Unit,
+    onOpenDua: (String) -> Unit,
+    onOpenTasbeeh: () -> Unit,
+    onOpenAdhkar: () -> Unit
+) {
+    val nextPrayerMinutes = prayerState.todayTimings.minutesFor(prayerState.nextPrayer)
+    val isNightPrayer = prayerState.nextPrayer == PrayerName.FAJR ||
+        prayerState.nextPrayer == PrayerName.MAGHRIB ||
+        prayerState.nextPrayer == PrayerName.ISHA
+
+    val backdropDrawable = when (prayerState.settings.backdropStyle) {
+        HomeBackdropStyle.SANCTUARY_AMBIENT -> R.drawable.img_hero_sanctuary_1798542810713
+        HomeBackdropStyle.KAABA_AMBIENT -> R.drawable.img_wallpaper_kaaba_1798542810704
+        else -> null
+    }
+
+    val gradientColors = remember(prayerState.settings.backdropStyle, prayerState.currentHour24) {
+        when (prayerState.settings.backdropStyle) {
+            HomeBackdropStyle.QUIET_MINIMAL -> listOf(
+                Color(0xFF064E3B),
+                Color(0xFF0B7255),
+                Color(0xFF0D8B67)
+            )
+            HomeBackdropStyle.SANCTUARY_AMBIENT, HomeBackdropStyle.KAABA_AMBIENT -> listOf(
+                Color(0xCC043B2C),
+                Color(0xB8085E45),
+                Color(0xCC0C7A59)
+            )
+            HomeBackdropStyle.LIVE_PRAYER_SKY -> when (prayerState.currentHour24) {
+                in 4..6 -> listOf(Color(0xFF053F32), Color(0xFF09684F), Color(0xFF158A6A))
+                in 17..19 -> listOf(Color(0xFF053E30), Color(0xFF0B694E), Color(0xFF117F60))
+                in 20..23, in 0..3 -> listOf(Color(0xFF042D23), Color(0xFF074E3B), Color(0xFF0A694F))
+                else -> listOf(Color(0xFF064F3B), Color(0xFF0A7355), Color(0xFF0F8E69))
+            }
+        }
+    }
+
+    val shortcuts = remember(onOpenQuran, onOpenRakaat, onOpenDuas, onOpenTasbeeh, onOpenCalendar, onOpenPrayerTimes, onOpenCustomizer) {
+        listOf(
+            HeaderShortcutItem("القرآن الكريم", Icons.Filled.MenuBook, "shortcut_quran", onOpenQuran),
+            HeaderShortcutItem("عداد الركع", Icons.Filled.Filter9Plus, "shortcut_rakaat", onOpenRakaat),
+            HeaderShortcutItem("الأدعية", Icons.Filled.AutoStories, "shortcut_duas") { onOpenDuas("all") },
+            HeaderShortcutItem("المسبحة", Icons.Filled.TouchApp, "shortcut_tasbeeh", onOpenTasbeeh),
+            HeaderShortcutItem("التقويم الهجري", Icons.Filled.CalendarMonth, "shortcut_calendar", onOpenCalendar),
+            HeaderShortcutItem("مواقيت الصلاة", Icons.Filled.Schedule, "shortcut_timings", onOpenPrayerTimes),
+            HeaderShortcutItem("تخصيص الواجهة", Icons.Filled.Edit, "shortcut_customize", onOpenCustomizer)
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        // Optional subtle photo backdrop for Sanctuary/Kaaba style
+        if (backdropDrawable != null) {
+            RaqeemAsyncImage(
+                resId = backdropDrawable,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+        }
+
+        // Rich Emerald Atmospheric Gradient + GPU-cached Rub el Hizb watermark
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(Brush.verticalGradient(gradientColors))
+        )
+        HeroSanctuaryArtOverlay(modifier = Modifier.matchParentSize())
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 1. Clean Top Bar: Customize Pill | Hijri Date | More Options (⋯)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    onClick = onToggleEditMode,
+                    shape = CircleShape,
+                    color = if (isEditMode) Color.White else Color.White.copy(alpha = 0.16f),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("home_edit_layout_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isEditMode) Icons.Filled.Check else Icons.Filled.Tune,
+                            contentDescription = if (isEditMode) "إنهاء التعديل" else "تخصيص الواجهة",
+                            tint = if (isEditMode) EmeraldDeep else Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (isEditMode) "تم" else "تخصيص",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isEditMode) EmeraldDeep else Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = onOpenCalendar,
+                    shape = CircleShape,
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("home_hijri_header")
+                ) {
+                    Text(
+                        text = "${toArabicDigits(prayerState.hijriDate.day)} ${prayerState.hijriDate.monthNameAr} ${toArabicDigits(prayerState.hijriDate.year)} هـ",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onOpenMoreOptions,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f))
+                        .testTag("home_more_options_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreHoriz,
+                        contentDescription = "خيارات سريعة",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
+            // 2. Sculpted Translucent Prayer Glass Card + Neumorphic Circular Progress Dial + Qibla Pin
+            val prayerElapsedProgress = remember(prayerState.remainingSeconds, prayerState.intervalTotalSeconds) {
+                val total = prayerState.intervalTotalSeconds.coerceAtLeast(1).toFloat()
+                (1f - prayerState.remainingSeconds / total).coerceIn(0.06f, 0.96f)
+            }
+            var metricTapTrigger by remember { mutableStateOf(0) }
+
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = Color.White.copy(alpha = 0.15f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.40f),
+                                Color.White.copy(alpha = 0.14f),
+                                Color.Black.copy(alpha = 0.16f)
+                            )
+                        ),
+                        shape = RoundedCornerShape(24.dp)
+                    )
+                    .testTag("home_prayer_pill")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                metricTapTrigger += 1
+                                onTogglePrimaryMetric()
+                            }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Sculpted Circular Prayer Progress Dial (Neumorph Dial + Ronas Timer Ring)
+                        Box(
+                            modifier = Modifier.size(52.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            FluidTapHalo(
+                                triggerKey = metricTapTrigger,
+                                color = Color(0xFFFFE082),
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val stroke = 3.2.dp.toPx()
+                                val inset = stroke / 2f + 2.dp.toPx()
+                                val arcSize = androidx.compose.ui.geometry.Size(
+                                    size.width - inset * 2f,
+                                    size.height - inset * 2f
+                                )
+                                drawCircle(
+                                    color = Color.White.copy(alpha = 0.14f),
+                                    radius = size.minDimension / 2f - 4.dp.toPx()
+                                )
+                                drawArc(
+                                    color = Color.White.copy(alpha = 0.22f),
+                                    startAngle = -90f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                )
+                                drawArc(
+                                    color = Color(0xFFFFE082),
+                                    startAngle = -90f,
+                                    sweepAngle = 360f * prayerElapsedProgress,
+                                    useCenter = false,
+                                    topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                )
+                            }
+                            Icon(
+                                imageVector = if (isNightPrayer) Icons.Filled.NightsStay else Icons.Filled.WbSunny,
+                                contentDescription = null,
+                                tint = Color(0xFFFFE082),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = "صلاة ${prayerState.nextPrayer.titleAr} في ${prayerState.settings.cityNameAr}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White.copy(alpha = 0.90f),
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                IsolatedPrayerPrimaryValue(
+                                    remainingSecondsFlow = remainingSecondsFlow,
+                                    showCountdownPrimary = showCountdownPrimary,
+                                    nextPrayerMinutes = nextPrayerMinutes
+                                )
+                                IsolatedPrayerSecondaryBadge(
+                                    remainingSecondsFlow = remainingSecondsFlow,
+                                    showCountdownPrimary = showCountdownPrimary,
+                                    nextPrayerMinutes = nextPrayerMinutes
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.width(10.dp))
+
+                    // Iconic Warm-Gold & Emerald Qibla Pin (1 tap -> Qibla Compass)
+                    Surface(
+                        onClick = onOpenQibla,
+                        shape = RoundedCornerShape(
+                            topStart = 24.dp,
+                            topEnd = 24.dp,
+                            bottomStart = 24.dp,
+                            bottomEnd = 6.dp
+                        ),
+                        color = Color(0xFFF3C63B),
+                        modifier = Modifier
+                            .size(50.dp)
+                            .border(
+                                1.2.dp,
+                                Color.White.copy(alpha = 0.55f),
+                                RoundedCornerShape(
+                                    topStart = 24.dp,
+                                    topEnd = 24.dp,
+                                    bottomStart = 24.dp,
+                                    bottomEnd = 6.dp
+                                )
+                            )
+                            .testTag("home_qibla_pin")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Explore,
+                                contentDescription = "اتجاه القبلة",
+                                tint = Color(0xFF063D2D),
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. Compact Horizontal Glass Shortcut Bar (scrolls horizontally, ends with "تخصيص الواجهة")
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color.White.copy(alpha = 0.14f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .border(0.75.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(18.dp))
+            ) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items(shortcuts, key = { it.tag }) { item ->
+                        Surface(
+                            onClick = item.onClick,
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.Transparent,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag(item.tag)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = item.label,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = item.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Daily Worship Pills Row (Crisp Pure-White "أعمال اليوم ‹" + translucent glass pills)
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                item(key = "pill_daily_acts") {
+                    Surface(
+                        onClick = { onOpenDuas("months") },
+                        shape = CircleShape,
+                        color = Color.White,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("home_pill_acts")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "أعمال اليوم",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = EmeraldDeep,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = null,
+                                tint = EmeraldPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
+                item(key = "pill_today_dua") {
+                    SanctuaryGlassPill(
+                        label = todayDuaTitle,
+                        tag = "home_pill_today_dua",
+                        onClick = { onOpenDua(todayDuaId) }
+                    )
+                }
+
+                item(key = "pill_tawassul") {
+                    SanctuaryGlassPill(
+                        label = "دعاء التوسل",
+                        tag = "home_pill_tawassul",
+                        onClick = { onOpenDuas("famous") }
+                    )
+                }
+
+                item(key = "pill_adhkar") {
+                    SanctuaryGlassPill(
+                        label = "الأذكار اليومية",
+                        tag = "home_pill_adhkar",
+                        onClick = onOpenAdhkar
+                    )
+                }
+
+                item(key = "pill_day_tasbeeh") {
+                    SanctuaryGlassPill(
+                        label = "تسبيح يوم ${prayerState.hijriDate.dayOfWeekAr}",
+                        tag = "home_pill_day_tasbeeh",
+                        onClick = onOpenTasbeeh
+                    )
+                }
+            }
+
+            // 5. Seamless Rounded Sheet Cap rising into Zone 2 (with subtle centered pill handle)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(top = 10.dp, bottom = 2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(38.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f))
+                )
+            }
+        }
+    }
+}
+
+private data class HeaderShortcutItem(
+    val label: String,
+    val icon: ImageVector,
+    val tag: String,
+    val onClick: () -> Unit
+)
+
+@Composable
+private fun SanctuaryGlassPill(
+    label: String,
+    tag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = Color.White.copy(alpha = 0.17f),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+            .testTag(tag)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.White,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp)
+        )
+    }
+}
+
+/**
+ * Isolated leaf composable collecting remainingSecondsFlow ONLY when needed
+ * so 1-second ticks NEVER recompose HomeScreen or LazyColumn!
+ */
+@Composable
+private fun IsolatedPrayerPrimaryValue(
+    remainingSecondsFlow: StateFlow<Int>,
+    showCountdownPrimary: Boolean,
+    nextPrayerMinutes: Int
+) {
+    val text = if (showCountdownPrimary) {
+        val rem by remainingSecondsFlow.collectAsStateWithLifecycle()
+        formatCountdownHmsAr(rem)
+    } else {
+        formatMinutes12hAr(nextPrayerMinutes)
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.headlineMedium.copy(
+            fontSize = 27.sp,
+            fontWeight = FontWeight.Bold
+        ),
+        color = Color.White,
+        maxLines = 1
+    )
+}
+
+@Composable
+private fun IsolatedPrayerSecondaryBadge(
+    remainingSecondsFlow: StateFlow<Int>,
+    showCountdownPrimary: Boolean,
+    nextPrayerMinutes: Int
+) {
+    val badgeText = if (showCountdownPrimary) {
+        formatMinutes12hAr(nextPrayerMinutes)
+    } else {
+        val rem by remainingSecondsFlow.collectAsStateWithLifecycle()
+        val h = rem / 3600
+        val m = (rem % 3600) / 60
+        if (h > 0) "بعد ${toArabicDigits(h)} س ${toArabicDigits(m)} د"
+        else "بعد ${toArabicDigits(m)} د"
+    }
+    Surface(
+        shape = CircleShape,
+        color = Color.White.copy(alpha = 0.16f)
+    ) {
+        Text(
+            text = badgeText,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.94f),
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+        )
+    }
+}
+
+/**
+ * Tactile Soft-Neumorphic 5-Prayer Track sitting cleanly at the top of the White Sheet:
+ * recessed porcelain well + extruded luminous emerald pill for the upcoming prayer.
+ */
+@Composable
+private fun CompactFivePrayersStrip(
+    prayerState: LivePrayerUiState,
+    onOpenPrayerTimes: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
+    val wellColor = if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f) else Color(0xFFEAF3EF)
+    val activePillColor = if (isDark) MaterialTheme.colorScheme.primaryContainer else Color.White
+
+    val fivePrayerTimes = remember(prayerState.todayTimings) {
+        listOf(
+            PrayerName.FAJR to prayerState.todayTimings.fajrMinutes,
+            PrayerName.DHUHR to prayerState.todayTimings.dhuhrMinutes,
+            PrayerName.ASR to prayerState.todayTimings.asrMinutes,
+            PrayerName.MAGHRIB to prayerState.todayTimings.maghribMinutes,
+            PrayerName.ISHA to prayerState.todayTimings.ishaMinutes
+        )
+    }
+
+    val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
+    Surface(
+        onClick = onOpenPrayerTimes,
+        shape = RoundedCornerShape(22.dp),
+        color = Color.Transparent,
+        modifier = modifier
+            .fillMaxWidth()
+            .softNeumorphInset(
+                cornerRadius = 22.dp,
+                wellColor = wellColor,
+                isDark = isDark,
+                flat = isFlat
+            )
+            .testTag("home_all_timings_link")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 7.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            fivePrayerTimes.forEach { (prayer, mins) ->
+                val isNext = prayer == prayerState.nextPrayer
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(
+                            if (isNext) {
+                                Modifier.softNeumorphBevel(
+                                    cornerRadius = 16.dp,
+                                    surfaceColor = activePillColor,
+                                    isDark = isDark,
+                                    accentRim = MaterialTheme.colorScheme.primary,
+                                    flat = isFlat
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = prayer.titleAr,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium
+                    )
+                    Text(
+                        text = formatMinutes12hAr(mins).substringBefore(" "),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeCustomizerBottomSheet(
+    homeBlocks: List<HomeBlockConfig>,
+    customBlocks: List<CustomBlockPlugin>,
+    isEditMode: Boolean,
+    onToggleEditMode: () -> Unit,
+    onToggleBlock: (String, BlockSize) -> Unit,
+    onMoveBlock: (String, Int) -> Unit,
+    onCycleBlockSize: (String) -> Unit,
+    onResetLayout: () -> Unit,
+    onOpenBlockStore: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetCatalog = remember {
+        RaqeemBlockCatalog.allBuiltIn.filter {
+            it.id != RaqeemBlockIds.PRAYER_HERO && it.id != RaqeemBlockIds.QUICK_ACTIONS
+        }
+    }
+    val activeSheetIds = remember(homeBlocks) {
+        homeBlocks
+            .filter { it.enabled && it.id != RaqeemBlockIds.PRAYER_HERO && it.id != RaqeemBlockIds.QUICK_ACTIONS }
+            .map { it.id }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "تخصيص الواجهة الرئيسية",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "فعّل أو أخفِ أي بطاقة ورتّبها كما تفضل بضغطة واحدة",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    onClick = onToggleEditMode,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text(
+                        text = if (isEditMode) "إنهاء التعديل المباشر" else "تعديل مباشر على الشاشة",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(380.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Active blocks order section for quick ↑/↓ and resize
+                if (activeSheetIds.isNotEmpty()) {
+                    item(key = "active_header") {
+                        Text(
+                            text = "البطاقات الظاهرة الآن (${toArabicDigits(activeSheetIds.size)})",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    items(activeSheetIds, key = { "active_$it" }) { blockId ->
+                        val cfg = homeBlocks.firstOrNull { it.id == blockId } ?: return@items
+                        val idx = activeSheetIds.indexOf(blockId)
+                        val title = RaqeemBlockCatalog.findBuiltIn(blockId)?.titleAr
+                            ?: customBlocks.firstOrNull { it.id == blockId }?.titleAr
+                            ?: blockId
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        onClick = { onCycleBlockSize(blockId) },
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surface,
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Text(
+                                            text = cfg.size.labelAr,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onMoveBlock(blockId, -1) },
+                                        enabled = idx > 0
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.ArrowUpward,
+                                            contentDescription = "لأعلى",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onMoveBlock(blockId, +1) },
+                                        enabled = idx < activeSheetIds.lastIndex
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.ArrowDownward,
+                                            contentDescription = "لأسفل",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "catalog_header") {
+                    Text(
+                        text = "جميع البطاقات والبلوكنات المتاحة",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+
+                items(sheetCatalog, key = { "cat_${it.id}" }) { meta ->
+                    val enabled = homeBlocks.firstOrNull { it.id == meta.id }?.enabled == true
+                    Surface(
+                        onClick = { onToggleBlock(meta.id, meta.defaultSize) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("customizer_toggle_${meta.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = meta.titleAr,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = meta.descriptionAr,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Switch(
+                                checked = enabled,
+                                onCheckedChange = { onToggleBlock(meta.id, meta.defaultSize) }
+                            )
+                        }
+                    }
+                }
+
+                if (customBlocks.isNotEmpty()) {
+                    item(key = "custom_header") {
+                        Text(
+                            text = "بلوكناتي المخصصة",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                    items(customBlocks, key = { "user_${it.id}" }) { plugin ->
+                        val enabled = homeBlocks.firstOrNull { it.id == plugin.id }?.enabled == true
+                        Surface(
+                            onClick = { onToggleBlock(plugin.id, BlockSize.STANDARD) },
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(plugin.titleAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(plugin.bodyAr, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Switch(
+                                    checked = enabled,
+                                    onCheckedChange = { onToggleBlock(plugin.id, BlockSize.STANDARD) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onResetLayout,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("الافتراضي")
+                }
+                Button(
+                    onClick = onOpenBlockStore,
+                    modifier = Modifier.weight(1.4f)
+                ) {
+                    Icon(Icons.Filled.Widgets, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("استوديو سطح المكتب")
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeQuickOptionsSheet(
+    cityNameAr: String,
+    currentTheme: ThemeMode,
+    currentBackdrop: HomeBackdropStyle,
+    onOpenCityPicker: () -> Unit,
+    onSelectTheme: (ThemeMode) -> Unit,
+    onSelectBackdrop: (HomeBackdropStyle) -> Unit,
+    onStartInlineEdit: () -> Unit,
+    onOpenCustomizer: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = "خيارات الواجهة السريعة",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            // City Row
+            Surface(
+                onClick = onOpenCityPicker,
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_city_button")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Column {
+                            Text("المدينة الحالية", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(cityNameAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text("تغيير", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // Theme Picker Row
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("مظهر التطبيق", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val modes = listOf(
+                        Triple(ThemeMode.LIGHT, "أبيض زمردي", Icons.Filled.LightMode),
+                        Triple(ThemeMode.DARK, "ليلي هادئ", Icons.Filled.DarkMode),
+                        Triple(ThemeMode.SYSTEM, "تلقائي", Icons.Filled.Brightness4)
+                    )
+                    modes.forEach { (mode, label, icon) ->
+                        val picked = currentTheme == mode
+                        Surface(
+                            onClick = { onSelectTheme(mode) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (picked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("theme_opt_${mode.name}")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = label,
+                                    tint = if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (picked) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Backdrop Picker Row
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("خلفية الواجهة العلوية", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(HomeBackdropStyle.entries, key = { it.id }) { style ->
+                        val picked = currentBackdrop == style
+                        Surface(
+                            onClick = { onSelectBackdrop(style) },
+                            shape = CircleShape,
+                            color = if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("backdrop_opt_${style.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = if (picked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = style.titleAr,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (picked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Customize Action Buttons
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onStartInlineEdit,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("تعديل مباشر")
+                }
+                Button(
+                    onClick = onOpenCustomizer,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("إدارة البطاقات")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeBlockStyleDialog(
+    title: String,
+    initialOpacity: Float,
+    initialTintHex: Long?,
+    onDismiss: () -> Unit,
+    onApply: (Float, Long?) -> Unit
+) {
+    var opacity by remember(initialOpacity) { mutableFloatStateOf(initialOpacity) }
+    var tintHex by remember(initialTintHex) { mutableStateOf(initialTintHex) }
+    val opacityPct = (opacity * 100f).roundToInt()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("تخصيص «$title»") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("شفافية البطاقة", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = "${toArabicDigits(opacityPct)}٪",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Slider(
+                        value = opacity,
+                        onValueChange = { opacity = it.coerceIn(0.25f, 1.0f) },
+                        valueRange = 0.25f..1.0f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_block_opacity_slider")
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("لون وصبغة البطاقة", style = MaterialTheme.typography.labelLarge)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(homeBlockTintSwatches) { (label, hex) ->
+                            val picked = tintHex == hex
+                            val swatch = hex?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceVariant
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CircleShape)
+                                    .clickable { tintHex = hex }
+                                    .testTag("home_block_tint_${hex ?: "default"}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(swatch)
+                                        .border(
+                                            width = if (picked) 2.5.dp else 1.dp,
+                                            color = if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                            shape = CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (picked) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = label,
+                                            tint = if (hex == null) MaterialTheme.colorScheme.onSurface else Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onApply(opacity, tintHex) }) {
+                Text("حفظ")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onApply(0.92f, null) }) {
+                Text("افتراضي")
+            }
+        }
+    )
+}
+
+@Composable
+private fun StudioToolChip(
+    label: String,
+    icon: ImageVector,
+    highlighted: Boolean,
+    tag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .testTag(tag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}

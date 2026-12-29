@@ -1,0 +1,406 @@
+package com.example.domain
+
+import androidx.annotation.DrawableRes
+import androidx.compose.runtime.Immutable
+import com.example.ui.theme.PaletteStyle
+import com.example.ui.theme.ThemeMode
+
+@Immutable
+data class CityLocation(
+    val id: String,
+    val nameAr: String,
+    val countryAr: String,
+    val latitude: Double,
+    val longitude: Double,
+    val timeZoneOffsetHours: Double
+)
+
+enum class CalculationMethod(
+    val id: String,
+    val nameAr: String,
+    val fajrAngle: Double,
+    val maghribAngle: Double,
+    val ishaAngle: Double,
+    val ishaFixedMinutes: Int? = null
+) {
+    JAFARI(
+        id = "jafari",
+        nameAr = "المذهب الجعفري (النجف / طهران)",
+        fajrAngle = 16.0,
+        maghribAngle = 4.0,
+        ishaAngle = 14.0
+    ),
+    UMM_AL_QURA(
+        id = "umm_al_qura",
+        nameAr = "تقويم أم القرى (مكة المكرمة)",
+        fajrAngle = 18.5,
+        maghribAngle = 0.833,
+        ishaAngle = 0.0,
+        ishaFixedMinutes = 90
+    ),
+    MWL(
+        id = "mwl",
+        nameAr = "رابطة العالم الإسلامي",
+        fajrAngle = 18.0,
+        maghribAngle = 0.833,
+        ishaAngle = 17.0
+    ),
+    EGYPT(
+        id = "egypt",
+        nameAr = "الهيئة المصرية العامة للمساحة",
+        fajrAngle = 19.5,
+        maghribAngle = 0.833,
+        ishaAngle = 17.5
+    ),
+    KARACHI(
+        id = "karachi",
+        nameAr = "جامعة العلوم الإسلامية - كراتشي",
+        fajrAngle = 18.0,
+        maghribAngle = 0.833,
+        ishaAngle = 18.0
+    );
+
+    companion object {
+        fun fromId(id: String): CalculationMethod = entries.firstOrNull { it.id == id } ?: JAFARI
+    }
+}
+
+enum class PrayerName(val key: String, val titleAr: String, val isFard: Boolean) {
+    FAJR("fajr", "الفجر", true),
+    SUNRISE("sunrise", "الشروق", false),
+    DHUHR("dhuhr", "الظهر", true),
+    ASR("asr", "العصر", true),
+    MAGHRIB("maghrib", "المغرب", true),
+    ISHA("isha", "العشاء", true),
+    MIDNIGHT("midnight", "منتصف الليل", false)
+}
+
+@Immutable
+data class PrayerTimings(
+    val fajrMinutes: Int,
+    val sunriseMinutes: Int,
+    val dhuhrMinutes: Int,
+    val asrMinutes: Int,
+    val maghribMinutes: Int,
+    val ishaMinutes: Int,
+    val midnightMinutes: Int
+) {
+    fun minutesFor(prayer: PrayerName): Int = when (prayer) {
+        PrayerName.FAJR -> fajrMinutes
+        PrayerName.SUNRISE -> sunriseMinutes
+        PrayerName.DHUHR -> dhuhrMinutes
+        PrayerName.ASR -> asrMinutes
+        PrayerName.MAGHRIB -> maghribMinutes
+        PrayerName.ISHA -> ishaMinutes
+        PrayerName.MIDNIGHT -> midnightMinutes
+    }
+
+    fun orderedDisplayList(): List<Pair<PrayerName, Int>> = listOf(
+        PrayerName.FAJR to fajrMinutes,
+        PrayerName.SUNRISE to sunriseMinutes,
+        PrayerName.DHUHR to dhuhrMinutes,
+        PrayerName.ASR to asrMinutes,
+        PrayerName.MAGHRIB to maghribMinutes,
+        PrayerName.ISHA to ishaMinutes,
+        PrayerName.MIDNIGHT to midnightMinutes
+    )
+}
+
+data class MonthlyPrayerRow(
+    val dayOfMonth: Int,
+    val hijriDayText: String,
+    val timings: PrayerTimings
+)
+
+data class HolyDestination(
+    val id: String,
+    val nameAr: String,
+    val cityAr: String,
+    val latitude: Double,
+    val longitude: Double,
+    val isKaaba: Boolean = false
+)
+
+@Immutable
+data class SurahMeta(
+    val number: Int,
+    val nameAr: String,
+    val nameEn: String,
+    val ayahCount: Int,
+    val isMeccan: Boolean,
+    val startJuz: Int,
+    val startPage: Int
+)
+
+@Immutable
+data class AyahItem(
+    val surahNumber: Int,
+    val numberInSurah: Int,
+    val textAr: String,
+    val tafsirAr: String,
+    val audioUrl: String? = null
+)
+
+enum class QuranReciter(
+    val id: String,
+    val nameAr: String,
+    val apiEdition: String,
+    val everyAyahFolder: String
+) {
+    ABDUL_BASIT("abdulbasit", "عبد الباسط عبد الصمد", "ar.abdulbasitmurattal", "Abdul_Basit_Murattal_192kbps"),
+    MINSHAWI("minshawi", "محمد صديق المنشاوي", "ar.minshawi", "Minshawy_Murattal_128kbps"),
+    HUSARY("husary", "محمود خليل الحصري", "ar.husary", "Husary_128kbps"),
+    ALAFASY("alafasy", "مشاري راشد العفاسي", "ar.alafasy", "Alafasy_128kbps"),
+    MAHER("maher", "ماهر المعيقلي", "ar.mahermuaiqly", "MaherAlMuaiqly128kbps"),
+    SUDAIS("sudais", "عبد الرحمن السديس", "ar.abdurrahmaansudais", "Abdurrahmaan_As-Sudais_192kbps"),
+    SHURAIM("shuraim", "سعود الشريم", "ar.saoodshuraym", "Saood_ash-Shuraym_128kbps");
+
+    fun everyAyahUrl(surahNumber: Int, ayahNumber: Int): String {
+        val sss = surahNumber.toString().padStart(3, '0')
+        val aaa = ayahNumber.toString().padStart(3, '0')
+        return "https://everyayah.com/data/$everyAyahFolder/$sss$aaa.mp3"
+    }
+
+    companion object {
+        fun fromId(id: String): QuranReciter = entries.firstOrNull { it.id == id } ?: ABDUL_BASIT
+    }
+}
+
+data class QuranRadioStation(
+    val id: String,
+    val titleAr: String,
+    val subtitleAr: String,
+    val streamUrl: String
+)
+
+object OpenQuranRadioCatalog {
+    val stations: List<QuranRadioStation> = listOf(
+        QuranRadioStation(
+            id = "radio_abdulbasit",
+            titleAr = "إذاعة القارئ عبد الباسط عبد الصمد",
+            subtitleAr = "تلاوة مرتلة متواصلة على مدار الساعة",
+            streamUrl = "https://backup.qurango.net/radio/abdulbasit_abdulsamad_mojawwad"
+        ),
+        QuranRadioStation(
+            id = "radio_minshawi",
+            titleAr = "إذاعة محمد صديق المنشاوي",
+            subtitleAr = "التلاوة الخاشعة المجوّدة والمرتلة",
+            streamUrl = "https://backup.qurango.net/radio/mohammed_siddiq_alminshawi"
+        ),
+        QuranRadioStation(
+            id = "radio_husary",
+            titleAr = "إذاعة محمود خليل الحصري",
+            subtitleAr = "المصحف المرتل بضبط التجويد",
+            streamUrl = "https://backup.qurango.net/radio/mahmoud_khalil_alhussary"
+        ),
+        QuranRadioStation(
+            id = "radio_alafasy",
+            titleAr = "إذاعة مشاري راشد العفاسي",
+            subtitleAr = "تلاوات ندية من المصحف الكامل",
+            streamUrl = "https://backup.qurango.net/radio/mishary_alafasi"
+        ),
+        QuranRadioStation(
+            id = "radio_maher",
+            titleAr = "إذاعة ماهر المعيقلي",
+            subtitleAr = "تلاوة هادئة ومريحة للقلب",
+            streamUrl = "https://backup.qurango.net/radio/maher"
+        ),
+        QuranRadioStation(
+            id = "radio_tafsir",
+            titleAr = "إذاعة التفسير المختصر للقرآن",
+            subtitleAr = "تلاوة الآيات مع بيان معانيها",
+            streamUrl = "https://backup.qurango.net/radio/tafseer"
+        )
+    )
+}
+
+enum class DuaCategory(val id: String, val titleAr: String) {
+    DAILY("daily", "أدعية الأيام"),
+    FAMOUS("famous", "الأدعية المشهورة"),
+    ZIYARAT("ziyarat", "الزيارات"),
+    TAQIBAT("taqibat", "تعقيبات الصلوات"),
+    MONTHS("months", "أعمال الشهور والليالي")
+}
+
+@Immutable
+data class DuaItem(
+    val id: String,
+    val titleAr: String,
+    val subtitleAr: String,
+    val category: DuaCategory,
+    val dayOfWeek: Int? = null, // Calendar.SATURDAY .. Calendar.FRIDAY
+    val contentAr: String,
+    val sourceAr: String,
+    @DrawableRes val backgroundRes: Int? = null,
+    val shrineLocationAr: String? = null
+)
+
+@Immutable
+data class TasbeehPreset(
+    val id: String,
+    val titleAr: String,
+    val phraseAr: String,
+    val targetCount: Int,
+    val isZahraSequence: Boolean = false
+)
+
+@Immutable
+data class HijriDate(
+    val year: Int,
+    val month: Int, // 1..12
+    val day: Int,
+    val monthNameAr: String,
+    val dayOfWeekAr: String
+) {
+    fun formattedAr(): String = "$dayOfWeekAr، ${toArabicDigits(day)} $monthNameAr ${toArabicDigits(year)} هـ"
+    fun shortAr(): String = "${toArabicDigits(day)} $monthNameAr ${toArabicDigits(year)}"
+}
+
+data class IslamicOccasion(
+    val hijriMonth: Int,
+    val hijriDay: Int,
+    val titleAr: String,
+    val descriptionAr: String,
+    val isJoyous: Boolean = true
+)
+
+data class PilgrimSite(
+    val id: String,
+    val nameAr: String,
+    val cityAr: String,
+    val summaryAr: String,
+    val etiquetteAr: String,
+    val latitude: Double,
+    val longitude: Double
+)
+
+data class WallpaperItem(
+    val id: String,
+    val titleAr: String,
+    val categoryAr: String,
+    @DrawableRes val drawableRes: Int
+)
+
+data class MuezzinItem(
+    val id: String,
+    val nameAr: String,
+    val originAr: String,
+    val previewStreamUrl: String
+)
+
+enum class DhikrCategory(val id: String, val titleAr: String) {
+    MORNING("morning", "أذكار الصباح"),
+    EVENING("evening", "أذكار المساء"),
+    SLEEP("sleep", "أذكار النوم"),
+    TRAVEL("travel", "الخروج والسفر"),
+    RELIEF("relief", "الفرج والرزق")
+}
+
+@Immutable
+data class DhikrItem(
+    val id: String,
+    val titleAr: String,
+    val textAr: String,
+    val category: DhikrCategory,
+    val targetCount: Int,
+    val virtueAr: String
+)
+
+data class HajjRitualStep(
+    val stepNumber: Int,
+    val titleAr: String,
+    val locationAr: String,
+    val summaryAr: String,
+    val duaAr: String
+)
+
+data class RamadanDayDua(
+    val day: Int,
+    val duaAr: String
+)
+
+enum class FontSizePreset(val labelAr: String, val quranSp: Float, val duaSp: Float) {
+    SMALL("صغير", 20f, 19f),
+    DEFAULT("افتراضي", 24f, 22f),
+    LARGE("كبير", 29f, 26f)
+}
+
+enum class UiSurfaceStyle(val id: String, val labelAr: String, val subtitleAr: String) {
+    SOFT_NEUMORPH("soft", "النمط الناعم", "عمق نيومورفيزم ناعم وإضاءة مزدوجة"),
+    CRISP_FLAT("flat", "النمط المسطح", "خطوط فائقة البساطة وحواف نظيفة");
+
+    companion object {
+        fun fromId(id: String): UiSurfaceStyle = entries.firstOrNull { it.id == id } ?: SOFT_NEUMORPH
+    }
+}
+
+@Immutable
+data class UserSettings(
+    val cityId: String = "karbala",
+    val cityNameAr: String = "كربلاء المقدسة",
+    val latitude: Double = 32.6160,
+    val longitude: Double = 44.0249,
+    val timeZoneOffsetHours: Double = 3.0,
+    val calculationMethod: CalculationMethod = CalculationMethod.JAFARI,
+    val hijriOffsetDays: Int = 0,
+    val adhanFajr: Boolean = true,
+    val adhanDhuhr: Boolean = true,
+    val adhanAsr: Boolean = false,
+    val adhanMaghrib: Boolean = true,
+    val adhanIsha: Boolean = false,
+    val selectedMuezzinId: String = "alkafeel",
+    val selectedReciter: QuranReciter = QuranReciter.ABDUL_BASIT,
+    val lastReadSurah: Int = 1,
+    val lastReadAyah: Int = 1,
+    val quranFontSizeSp: Float = 24f,
+    val duaFontSizeSp: Float = 22f,
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val paletteStyle: PaletteStyle = PaletteStyle.EMERALD_ISLAMIC,
+    val uiSurfaceStyle: UiSurfaceStyle = UiSurfaceStyle.SOFT_NEUMORPH,
+    val autoUpdateLocation: Boolean = true,
+    val fatihaParticipations: Int = 0,
+    val dailyTasbeehTotal: Int = 0,
+    val savedWalkSteps: Int = 0,
+    val backdropStyle: HomeBackdropStyle = HomeBackdropStyle.QUIET_MINIMAL,
+    val homeBlocks: List<HomeBlockConfig> = RaqeemBlockCatalog.defaultHomeLayout(),
+    val customBlocks: List<CustomBlockPlugin> = emptyList(),
+    val salawatTotal: Int = 0,
+    val desktopWidgetTheme: DesktopWidgetTheme = DesktopWidgetTheme.LIGHT_MARBLE,
+    val desktopWidgetStyles: Map<String, DesktopWidgetStyleConfig> = emptyMap()
+) {
+    fun currentFontPreset(): FontSizePreset = when {
+        quranFontSizeSp <= 21f -> FontSizePreset.SMALL
+        quranFontSizeSp >= 27f -> FontSizePreset.LARGE
+        else -> FontSizePreset.DEFAULT
+    }
+}
+
+fun toArabicDigits(value: Int): String = toArabicDigits(value.toString())
+
+fun toArabicDigits(text: String): String {
+    val arabicDigits = charArrayOf('٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩')
+    val sb = StringBuilder(text.length)
+    for (ch in text) {
+        if (ch in '0'..'9') {
+            sb.append(arabicDigits[ch - '0'])
+        } else {
+            sb.append(ch)
+        }
+    }
+    return sb.toString()
+}
+
+fun formatMinutes12hAr(totalMinutes: Int): String {
+    val normalized = ((totalMinutes % 1440) + 1440) % 1440
+    val hour24 = normalized / 60
+    val minute = normalized % 60
+    val period = if (hour24 < 12) "ص" else "م"
+    val hour12 = when {
+        hour24 == 0 -> 12
+        hour24 > 12 -> hour24 - 12
+        else -> hour24
+    }
+    val hStr = hour12.toString().padStart(2, '0')
+    val mStr = minute.toString().padStart(2, '0')
+    return "${toArabicDigits(hStr)}:${toArabicDigits(mStr)} $period"
+}
