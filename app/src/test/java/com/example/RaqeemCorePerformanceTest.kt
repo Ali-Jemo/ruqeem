@@ -95,6 +95,12 @@ class RaqeemCorePerformanceTest {
         assertEquals(20, gd)
         val monthLen = HijriCalendarEngine.hijriMonthLength(hijri.year, hijri.month)
         assertTrue(monthLen in 29..30)
+        assertEquals(31, HijriCalendarEngine.gregorianMonthLength(2026, 12))
+        assertEquals(28, HijriCalendarEngine.gregorianMonthLength(2026, 2))
+        assertTrue(HijriCalendarEngine.lunarPhaseNameAr(14).contains("بدر"))
+        assertTrue(HijriCalendarEngine.lunarIlluminationFraction(15) > 0.9f)
+        val (_, daysUntil) = HijriCalendarEngine.nextUpcomingOccasion(hijri)
+        assertTrue("Expected non-negative days to next occasion, got $daysUntil", daysUntil in 0..366)
     }
 
     @Test

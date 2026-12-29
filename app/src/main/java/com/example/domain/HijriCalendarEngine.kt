@@ -177,4 +177,64 @@ object HijriCalendarEngine {
 
     fun occasionsForMonth(hijriMonth: Int): List<IslamicOccasion> =
         islamicOccasions.filter { it.hijriMonth == hijriMonth }.sortedBy { it.hijriDay }
+
+    fun occasionsForDay(hijriMonth: Int, hijriDay: Int): List<IslamicOccasion> =
+        islamicOccasions.filter { it.hijriMonth == hijriMonth && it.hijriDay == hijriDay }
+
+    fun gregorianMonthLength(year: Int, month: Int): Int {
+        val cal = Calendar.getInstance().apply {
+            set(year, (month - 1).coerceIn(0, 11), 1, 12, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    }
+
+    fun firstDayOfWeekForGregorianMonth(year: Int, month: Int): Int {
+        val cal = Calendar.getInstance().apply {
+            set(year, (month - 1).coerceIn(0, 11), 1, 12, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return cal.get(Calendar.DAY_OF_WEEK) // 1=Sun..7=Sat
+    }
+
+    fun lunarPhaseNameAr(hijriDay: Int): String = when (hijriDay.coerceIn(1, 30)) {
+        1, 2, 3 -> "هلال متزايد"
+        4, 5, 6 -> "هلال صاعد"
+        7, 8 -> "تربيع أول"
+        9, 10, 11, 12 -> "أحدب متزايد"
+        13, 14, 15 -> "بدر مكتمل • الأيام البيض"
+        16, 17, 18, 19, 20 -> "أحدب متناقص"
+        21, 22 -> "تربيع أخير"
+        23, 24, 25, 26, 27 -> "هلال متناقص"
+        else -> "محاق — استهلال الشهر"
+    }
+
+    /** Approximate lunar illumination fraction 0f..1f for Hijri day 1..30. */
+    fun lunarIlluminationFraction(hijriDay: Int): Float {
+        val d = hijriDay.coerceIn(1, 30)
+        val distFromFull = kotlin.math.abs(d - 14.75f)
+        return (1f - (distFromFull / 14.75f)).coerceIn(0.04f, 1f)
+    }
+
+    /**
+     * Finds the nearest upcoming (or today's) Islamic occasion and exact whole days remaining.
+     */
+    fun nextUpcomingOccasion(todayHijri: HijriDate): Pair<IslamicOccasion, Int> {
+        val todayJd = hijriToJd(todayHijri.year, todayHijri.month, todayHijri.day)
+        var bestOccasion = islamicOccasions.first()
+        var bestDelta = Int.MAX_VALUE
+        for (occ in islamicOccasions) {
+            val jdThisYear = hijriToJd(todayHijri.year, occ.hijriMonth, occ.hijriDay)
+            val delta = if (jdThisYear >= todayJd) {
+                jdThisYear - todayJd
+            } else {
+                hijriToJd(todayHijri.year + 1, occ.hijriMonth, occ.hijriDay) - todayJd
+            }
+            if (delta < bestDelta) {
+                bestDelta = delta
+                bestOccasion = occ
+            }
+        }
+        return bestOccasion to bestDelta
+    }
 }
