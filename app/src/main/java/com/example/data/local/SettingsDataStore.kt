@@ -101,6 +101,9 @@ class SettingsDataStore(context: Context) {
         val SALAWAT_TOTAL = intPreferencesKey("salawat_total")
         val DESKTOP_WIDGET_THEME = stringPreferencesKey("desktop_widget_theme")
         val DESKTOP_WIDGET_STYLES_JSON = stringPreferencesKey("desktop_widget_styles_json")
+        val KEEP_SCREEN_ON_READING = booleanPreferencesKey("keep_screen_on_reading")
+        val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+        val SHOW_PRAYER_SECONDS = booleanPreferencesKey("show_prayer_seconds")
     }
 
     val settingsFlow: Flow<UserSettings> = appContext.dataStore.data.map { prefs ->
@@ -138,7 +141,10 @@ class SettingsDataStore(context: Context) {
             customBlocks = decodeCustomPluginsCached(prefs[Keys.CUSTOM_BLOCKS_JSON]),
             salawatTotal = prefs[Keys.SALAWAT_TOTAL] ?: 0,
             desktopWidgetTheme = DesktopWidgetTheme.fromId(prefs[Keys.DESKTOP_WIDGET_THEME] ?: DesktopWidgetTheme.LIGHT_MARBLE.id),
-            desktopWidgetStyles = decodeDesktopStylesCached(prefs[Keys.DESKTOP_WIDGET_STYLES_JSON])
+            desktopWidgetStyles = decodeDesktopStylesCached(prefs[Keys.DESKTOP_WIDGET_STYLES_JSON]),
+            keepScreenOnWhileReading = prefs[Keys.KEEP_SCREEN_ON_READING] ?: true,
+            hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
+            showPrayerSeconds = prefs[Keys.SHOW_PRAYER_SECONDS] ?: true
         )
     }.distinctUntilChanged()
 
@@ -223,6 +229,29 @@ class SettingsDataStore(context: Context) {
 
     suspend fun updateUiSurfaceStyle(style: UiSurfaceStyle) {
         appContext.dataStore.edit { it[Keys.UI_SURFACE_STYLE] = style.id }
+    }
+
+    suspend fun updateKeepScreenOnWhileReading(enabled: Boolean) {
+        appContext.dataStore.edit { it[Keys.KEEP_SCREEN_ON_READING] = enabled }
+    }
+
+    suspend fun updateHapticsEnabled(enabled: Boolean) {
+        appContext.dataStore.edit { it[Keys.HAPTICS_ENABLED] = enabled }
+    }
+
+    suspend fun updateShowPrayerSeconds(enabled: Boolean) {
+        appContext.dataStore.edit { it[Keys.SHOW_PRAYER_SECONDS] = enabled }
+    }
+
+    suspend fun resetAppearanceDefaults() {
+        appContext.dataStore.edit {
+            it[Keys.THEME_MODE] = ThemeMode.LIGHT.name
+            it[Keys.PALETTE_STYLE] = PaletteStyle.EMERALD_ISLAMIC.name
+            it[Keys.UI_SURFACE_STYLE] = UiSurfaceStyle.SOFT_NEUMORPH.id
+            it[Keys.BACKDROP_STYLE] = HomeBackdropStyle.QUIET_MINIMAL.id
+            it[Keys.QURAN_FONT_SP] = FontSizePreset.DEFAULT.quranSp
+            it[Keys.DUA_FONT_SP] = FontSizePreset.DEFAULT.duaSp
+        }
     }
 
     suspend fun updateAutoUpdateLocation(enabled: Boolean) {

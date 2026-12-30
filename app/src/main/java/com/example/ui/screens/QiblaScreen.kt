@@ -446,7 +446,9 @@ fun QiblaScreen(
                                 cornerRadius = 22.dp,
                                 wellColor = wellColor,
                                 isDark = isDark,
-                                flat = isFlat
+                                style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                             )
                             .padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -739,9 +741,9 @@ private fun AstrolabeQiblaDial(
         label = "smooth_compass"
     )
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
+    val surfaceStyle = LocalUiSurfaceStyle.current
     val ringColor = if (isAligned) GoldLight else MaterialTheme.colorScheme.outline
-    val needleColor = if (isAligned) GoldAntique else EmeraldPrimary
+    val needleColor = if (isAligned) GoldAntique else MaterialTheme.colorScheme.primary
     val labelTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
 
     Box(
@@ -753,7 +755,9 @@ private fun AstrolabeQiblaDial(
                 fillColor = MaterialTheme.colorScheme.surface,
                 isDark = isDark,
                 accentRim = if (isAligned) GoldLight else MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                flat = isFlat
+                style = surfaceStyle,
+                primaryAccent = MaterialTheme.colorScheme.primary,
+                secondaryAccent = MaterialTheme.colorScheme.secondary
             )
             .padding(10.dp),
         contentAlignment = Alignment.Center

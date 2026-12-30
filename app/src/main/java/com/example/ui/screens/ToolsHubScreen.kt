@@ -3,6 +3,9 @@ package com.example.ui.screens
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,35 +18,61 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Brightness2
 import androidx.compose.material.icons.filled.Brightness4
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -51,29 +80,38 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.data.seed.RaqeemStaticData
 import com.example.domain.CalculationMethod
 import com.example.domain.CityLocation
 import com.example.domain.FontSizePreset
+import com.example.domain.HomeBackdropStyle
+import com.example.domain.QuranReciter
 import com.example.domain.UiSurfaceStyle
 import com.example.domain.UserSettings
 import com.example.domain.WallpaperItem
@@ -81,6 +119,7 @@ import com.example.domain.toArabicDigits
 import com.example.service.AdhanAudioCache
 import com.example.service.AudioPlaybackState
 import com.example.service.ExportUtils
+import com.example.service.OfflineAudioDownloadManager
 import com.example.ui.components.AppHealthCheckDialog
 import com.example.ui.components.FluidWaveformBars
 import com.example.ui.components.GroupedSettingsCard
@@ -88,14 +127,24 @@ import com.example.ui.components.IslamicSectionHeader
 import com.example.ui.components.OfflineCityPickerDialog
 import com.example.ui.components.RaqeemAsyncImage
 import com.example.ui.components.RaqeemSubScreenTopBar
+import com.example.ui.components.RubElHizbEmblem
 import com.example.ui.components.SettingsRowItem
 import com.example.ui.components.SoftNeumorphCard
+import com.example.ui.components.resolveCornerRadius
 import com.example.ui.components.softNeumorphBevel
 import com.example.ui.components.softNeumorphInset
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.CairoFontFamily
+import com.example.ui.theme.GoldAntique
+import com.example.ui.theme.GoldLight
+import com.example.ui.theme.LocalHapticsEnabled
 import com.example.ui.theme.LocalUiSurfaceStyle
 import com.example.ui.theme.PaletteStyle
 import com.example.ui.theme.ThemeMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 @Composable
 fun MediaGalleryScreen(
@@ -341,6 +390,7 @@ fun MediaGalleryScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: UserSettings,
@@ -354,28 +404,60 @@ fun SettingsScreen(
     onFontPresetChange: (FontSizePreset) -> Unit,
     onMethodChange: (CalculationMethod) -> Unit,
     onHijriOffsetChange: (Int) -> Unit,
-    onClearCache: () -> Unit
+    onClearCache: () -> Unit,
+    onBackdropChange: (HomeBackdropStyle) -> Unit = {},
+    onReciterChange: (QuranReciter) -> Unit = {},
+    onKeepScreenOnChange: (Boolean) -> Unit = {},
+    onHapticsEnabledChange: (Boolean) -> Unit = {},
+    onShowPrayerSecondsChange: (Boolean) -> Unit = {},
+    onResetAppearance: () -> Unit = {},
+    onOpenAudioLab: (() -> Unit)? = null,
+    onOpenBlockStore: (() -> Unit)? = null,
+    onOpenMediaGallery: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val hapticsAllowed = LocalHapticsEnabled.current
+    val scope = rememberCoroutineScope()
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = colorScheme.background.luminance() < 0.3f
+    val activeStyle = LocalUiSurfaceStyle.current
+
+    val downloadedAudioIds by OfflineAudioDownloadManager.downloadedIds.collectAsStateWithLifecycle()
+    val downloadedAudioBytes by OfflineAudioDownloadManager.totalBytes.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { OfflineAudioDownloadManager.refreshState(context) }
+    }
+
     var showCityDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
-    var showPaletteDialog by remember { mutableStateOf(false) }
+    var showPaletteSheet by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
+    var showReciterDialog by remember { mutableStateOf(false) }
     var showMethodDialog by remember { mutableStateOf(false) }
     var showHijriDialog by remember { mutableStateOf(false) }
     var showDownloadsDialog by remember { mutableStateOf(false) }
-    var showAboutDialog by remember { mutableStateOf(false) }
+    var showAboutSheet by remember { mutableStateOf(false) }
     var showHealthCheckDialog by remember { mutableStateOf(false) }
+
+    fun tapHaptic() {
+        if (hapticsAllowed) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
 
     val hijriLabel = when (settings.hijriOffsetDays) {
         0 -> "تصحيح تلقائي"
         else -> if (settings.hijriOffsetDays > 0) "+${toArabicDigits(settings.hijriOffsetDays)} يوم" else "${toArabicDigits(settings.hijriOffsetDays)} يوم"
     }
+    val versionAr = toArabicDigits(BuildConfig.VERSION_NAME)
+    val audioSizeMb = String.format(Locale.US, "%.1f", downloadedAudioBytes / (1024f * 1024f))
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(colorScheme.background),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -383,25 +465,589 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .widthIn(max = 720.dp)
                 .testTag("settings_list"),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            // Header
             item {
-                Text(
-                    text = "الإعدادات",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontFamily = AmiriFontFamily,
-                        fontSize = 30.sp
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "الإعدادات",
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontFamily = AmiriFontFamily,
+                                fontSize = 31.sp
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.onBackground
+                        )
+                        Text(
+                            text = "١٢ ثيماً • ٧ أنماط واجهة • تحكم كامل بالتجربة",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        onClick = { showAboutSheet = true },
+                        shape = CircleShape,
+                        color = colorScheme.primaryContainer.copy(alpha = if (isDark) 0.55f else 0.80f),
+                        border = BorderStroke(0.75.dp, colorScheme.primary.copy(alpha = 0.28f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Business,
+                                contentDescription = "شركة Jemo",
+                                tint = colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Jemo • v$versionAr",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.primary
+                            )
+                        }
+                    }
+                }
             }
 
-            // Group 1: الإشعارات والأذان
+            // =================================================================
+            // GROUP 1: استوديو الثيمات والمظهر والأنماط (FLAGSHIP)
+            // =================================================================
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SettingsGroupLabel("استوديو الثيمات والأنماط")
+
+                    // Live Miniature Preview reflecting active Palette + Mode + Surface Style + Font
+                    LiveAppearancePreviewCard(
+                        palette = settings.paletteStyle,
+                        themeMode = settings.themeMode,
+                        surfaceStyle = settings.uiSurfaceStyle,
+                        fontPreset = settings.currentFontPreset(),
+                        onOpenFullGallery = {
+                            tapHaptic()
+                            showPaletteSheet = true
+                        }
+                    )
+
+                    GroupedSettingsCard {
+                        // A. 4-Mode Switcher (تلقائي / نهاري / ليلي / AMOLED)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = "وضع الإضاءة",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = colorScheme.onSurface,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = settings.themeMode.subtitleAr,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    onClick = { showThemeDialog = true },
+                                    shape = CircleShape,
+                                    color = colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                    modifier = Modifier.testTag("settings_theme_mode")
+                                ) {
+                                    Text(
+                                        text = settings.themeMode.labelAr,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .softNeumorphInset(
+                                        cornerRadius = 16.dp,
+                                        wellColor = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.58f else 0.85f),
+                                        isDark = isDark,
+                                        style = activeStyle,
+                                        primaryAccent = colorScheme.primary,
+                                        secondaryAccent = colorScheme.secondary
+                                    )
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                ThemeMode.entries.forEach { mode ->
+                                    val selected = settings.themeMode == mode
+                                    val modeIcon = when (mode) {
+                                        ThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
+                                        ThemeMode.LIGHT -> Icons.Filled.LightMode
+                                        ThemeMode.DARK -> Icons.Filled.Brightness2
+                                        ThemeMode.AMOLED -> Icons.Filled.Brightness4
+                                    }
+                                    Surface(
+                                        onClick = {
+                                            tapHaptic()
+                                            onThemeChange(mode)
+                                        },
+                                        shape = RoundedCornerShape(activeStyle.resolveCornerRadius(12.dp)),
+                                        color = if (selected) colorScheme.primary else Color.Transparent,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("settings_mode_${mode.name.lowercase(Locale.US)}")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 3.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = modeIcon,
+                                                contentDescription = mode.labelAr,
+                                                tint = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = mode.labelAr,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                                color = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        SettingsRowDivider()
+
+                        // B. 12-Theme Visual Carousel + Full Gallery Sheet Trigger
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 14.dp, bottom = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = "ثيمات التطبيق (${toArabicDigits(PaletteStyle.entries.size)})",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = colorScheme.onSurface,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "${settings.paletteStyle.labelAr} • ${settings.paletteStyle.subtitleAr}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Surface(
+                                    onClick = {
+                                        tapHaptic()
+                                        showPaletteSheet = true
+                                    },
+                                    shape = CircleShape,
+                                    color = colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                    modifier = Modifier.testTag("settings_palette_style")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            text = "عرض الكل",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colorScheme.primary
+                                        )
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                            contentDescription = null,
+                                            tint = colorScheme.primary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(PaletteStyle.entries, key = { it.name }) { palette ->
+                                    val selected = settings.paletteStyle == palette
+                                    ThemeSwatchMiniCard(
+                                        palette = palette,
+                                        selected = selected,
+                                        onClick = {
+                                            tapHaptic()
+                                            onPaletteChange(palette)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        SettingsRowDivider()
+
+                        // C. 7 Powerful Visual Surface Styles — EACH card renders its OWN style live!
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 14.dp, bottom = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Layers,
+                                        contentDescription = null,
+                                        tint = colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "أنماط الواجهة والبطاقات (${toArabicDigits(UiSurfaceStyle.entries.size)})",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = colorScheme.onSurface,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Text(
+                                    text = "${settings.uiSurfaceStyle.labelAr} — ${settings.uiSurfaceStyle.subtitleAr}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(UiSurfaceStyle.entries, key = { it.id }) { style ->
+                                    val selected = settings.uiSurfaceStyle == style
+                                    SurfaceStylePreviewTile(
+                                        style = style,
+                                        selected = selected,
+                                        isDark = isDark,
+                                        onClick = {
+                                            tapHaptic()
+                                            onSurfaceStyleChange(style)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        SettingsRowDivider()
+
+                        // D. Home Backdrop Style (4 atmospheric backgrounds)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 14.dp, bottom = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "خلفية الصفحة الرئيسية",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = colorScheme.onSurface,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = settings.backdropStyle.subtitleAr,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                            }
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(HomeBackdropStyle.entries, key = { it.id }) { backdrop ->
+                                    val selected = settings.backdropStyle == backdrop
+                                    Surface(
+                                        onClick = {
+                                            tapHaptic()
+                                            onBackdropChange(backdrop)
+                                        },
+                                        shape = CircleShape,
+                                        color = if (selected) colorScheme.primary else colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.50f else 0.72f),
+                                        border = if (selected) null else BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.65f))
+                                    ) {
+                                        Text(
+                                            text = backdrop.titleAr,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) colorScheme.onPrimary else colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // =================================================================
+            // GROUP 2: القراءة والخطوط وتجربة الاستخدام
+            // =================================================================
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SettingsGroupLabel("الإشعارات والأذان")
+                    SettingsGroupLabel("القراءة والخطوط وتجربة الاستخدام")
+                    GroupedSettingsCard {
+                        // Inline 4-Preset Font Size + Live Ayah Preview
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.FormatSize,
+                                        contentDescription = null,
+                                        tint = colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = "حجم خط القرآن والأدعية",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colorScheme.onSurface
+                                    )
+                                }
+                                Surface(
+                                    onClick = { showFontDialog = true },
+                                    shape = CircleShape,
+                                    color = colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                    modifier = Modifier.testTag("settings_font_size")
+                                ) {
+                                    Text(
+                                        text = settings.currentFontPreset().labelAr,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            // Live Quranic Typography Sample
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .softNeumorphInset(
+                                        cornerRadius = 14.dp,
+                                        wellColor = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.62f),
+                                        isDark = isDark,
+                                        style = activeStyle,
+                                        primaryAccent = colorScheme.primary,
+                                        secondaryAccent = colorScheme.secondary
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+                                    fontFamily = AmiriFontFamily,
+                                    fontSize = settings.quranFontSizeSp.coerceIn(19f, 34f).sp,
+                                    color = colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val currentPreset = settings.currentFontPreset()
+                                FontSizePreset.entries.forEach { preset ->
+                                    val selected = currentPreset == preset
+                                    Surface(
+                                        onClick = {
+                                            tapHaptic()
+                                            onFontPresetChange(preset)
+                                        },
+                                        shape = RoundedCornerShape(activeStyle.resolveCornerRadius(12.dp)),
+                                        color = if (selected) colorScheme.primary else colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.48f else 0.68f),
+                                        border = if (selected) null else BorderStroke(0.7.dp, colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            text = preset.labelAr,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) colorScheme.onPrimary else colorScheme.onSurface,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        SettingsRowDivider()
+                        SettingsRowItem(
+                            title = "القارئ الافتراضي للقرآن",
+                            subtitle = "يُستخدم عند تشغيل التلاوات داخل المصحف",
+                            icon = Icons.Filled.RecordVoiceOver,
+                            valueText = settings.selectedReciter.nameAr.substringBefore(" ") + " " + settings.selectedReciter.nameAr.substringAfter(" ").substringBefore(" "),
+                            testTagName = "settings_default_reciter",
+                            onClick = { showReciterDialog = true }
+                        )
+                        SettingsRowDivider()
+                        SettingsRowItem(
+                            title = "إبقاء الشاشة مضاءة أثناء القراءة",
+                            subtitle = "يمنع إطفاء الشاشة تلقائياً في المصحف والأدعية",
+                            icon = Icons.Filled.Visibility,
+                            testTagName = "settings_keep_screen_on",
+                            trailing = {
+                                Switch(
+                                    checked = settings.keepScreenOnWhileReading,
+                                    onCheckedChange = {
+                                        tapHaptic()
+                                        onKeepScreenOnChange(it)
+                                    }
+                                )
+                            }
+                        )
+                        SettingsRowDivider()
+                        SettingsRowItem(
+                            title = "الاهتزاز اللمسي التفاعلي",
+                            subtitle = "استجابة لمسية لطيفة عند الضغط على الأزرار والتسبيح",
+                            icon = Icons.Filled.Vibration,
+                            testTagName = "settings_haptics",
+                            trailing = {
+                                Switch(
+                                    checked = settings.hapticsEnabled,
+                                    onCheckedChange = {
+                                        onHapticsEnabledChange(it)
+                                        if (it) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                )
+                            }
+                        )
+                        SettingsRowDivider()
+                        SettingsRowItem(
+                            title = "إظهار الثواني في عدّاد الصلاة",
+                            subtitle = "عرض العدّ التنازلي بدقة الساعات والدقائق والثواني",
+                            icon = Icons.Filled.Timer,
+                            testTagName = "settings_prayer_seconds",
+                            trailing = {
+                                Switch(
+                                    checked = settings.showPrayerSeconds,
+                                    onCheckedChange = {
+                                        tapHaptic()
+                                        onShowPrayerSecondsChange(it)
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+
+            // =================================================================
+            // GROUP 3: أدوات التخصيص المتقدمة (Shortcuts to Audio Lab, BlockStore, Wallpapers)
+            // =================================================================
+            if (onOpenAudioLab != null || onOpenBlockStore != null || onOpenMediaGallery != null) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SettingsGroupLabel("أدوات التخصيص المتقدمة")
+                        GroupedSettingsCard {
+                            if (onOpenAudioLab != null) {
+                                SettingsRowItem(
+                                    title = "مختبر الصوت ومظهر مشغّل الصوت",
+                                    subtitle = "المعادل EQ، الصدى، شكل الغلاف، شريط التقدم والأزرار",
+                                    icon = Icons.Filled.GraphicEq,
+                                    valueText = "فتح",
+                                    testTagName = "settings_open_audio_lab",
+                                    onClick = onOpenAudioLab
+                                )
+                            }
+                            if (onOpenBlockStore != null) {
+                                if (onOpenAudioLab != null) SettingsRowDivider()
+                                SettingsRowItem(
+                                    title = "تخصيص بلوكات الرئيسية والويدجت",
+                                    subtitle = "ترتيب البطاقات وإضافة بلوكات وويدجت سطح المكتب",
+                                    icon = Icons.Filled.DashboardCustomize,
+                                    valueText = "المتجر",
+                                    testTagName = "settings_open_block_store",
+                                    onClick = onOpenBlockStore
+                                )
+                            }
+                            if (onOpenMediaGallery != null) {
+                                if (onOpenAudioLab != null || onOpenBlockStore != null) SettingsRowDivider()
+                                SettingsRowItem(
+                                    title = "خلفيات ونغمات إسلامية",
+                                    subtitle = "خلفيات عالية الدقة ونغمات مؤذنين جاهزة",
+                                    icon = Icons.Filled.Wallpaper,
+                                    valueText = "المعرض",
+                                    testTagName = "settings_open_media_gallery",
+                                    onClick = onOpenMediaGallery
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // =================================================================
+            // GROUP 4: الصلاة والأذان والموقع
+            // =================================================================
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsGroupLabel("الصلاة والأذان والموقع")
                     GroupedSettingsCard {
                         SettingsRowItem(
                             title = "الإشعارات والتنبيهات",
@@ -456,126 +1102,6 @@ fun SettingsScreen(
                                 )
                             }
                         )
-                    }
-                }
-            }
-
-            // Group 2: التخصيص والمظهر
-            item {
-                val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-                val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
-                val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SettingsGroupLabel("التخصيص والمظهر")
-                    GroupedSettingsCard {
-                        // Prominent live Soft Neumorph vs Crisp Flat switcher
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "نمط الواجهة والبطاقات",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = settings.uiSurfaceStyle.subtitleAr,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .softNeumorphInset(
-                                        cornerRadius = 16.dp,
-                                        wellColor = wellColor,
-                                        isDark = isDark,
-                                        flat = isFlat
-                                    )
-                                    .padding(4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                UiSurfaceStyle.entries.forEach { style ->
-                                    val selected = settings.uiSurfaceStyle == style
-                                    Surface(
-                                        onClick = { onSurfaceStyleChange(style) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = Color.Transparent,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .then(
-                                                if (selected) {
-                                                    Modifier.softNeumorphBevel(
-                                                        cornerRadius = 12.dp,
-                                                        surfaceColor = MaterialTheme.colorScheme.surface,
-                                                        isDark = isDark,
-                                                        accentRim = MaterialTheme.colorScheme.primary,
-                                                        flat = isFlat
-                                                    )
-                                                } else {
-                                                    Modifier
-                                                }
-                                            )
-                                            .testTag("settings_surface_${style.id}")
-                                    ) {
-                                        Text(
-                                            text = style.labelAr,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.padding(vertical = 11.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        SettingsRowDivider()
-                        SettingsRowItem(
-                            title = "مظهر التطبيق",
-                            icon = Icons.Filled.Brightness4,
-                            valueText = settings.themeMode.labelAr,
-                            testTagName = "settings_theme_mode",
-                            onClick = { showThemeDialog = true }
-                        )
-                        SettingsRowDivider()
-                        SettingsRowItem(
-                            title = "الهوية اللونية",
-                            subtitle = settings.paletteStyle.subtitleAr,
-                            icon = Icons.Filled.Palette,
-                            valueText = settings.paletteStyle.labelAr,
-                            testTagName = "settings_palette_style",
-                            onClick = { showPaletteDialog = true }
-                        )
-                        SettingsRowDivider()
-                        SettingsRowItem(
-                            title = "حجم الخط",
-                            icon = Icons.Filled.FormatSize,
-                            valueText = settings.currentFontPreset().labelAr,
-                            testTagName = "settings_font_size",
-                            onClick = { showFontDialog = true }
-                        )
-                    }
-                }
-            }
-
-            // Group 3: الإعدادات العامة
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SettingsGroupLabel("الإعدادات العامة")
-                    GroupedSettingsCard {
-                        SettingsRowItem(
-                            title = "إدارة التنزيلات",
-                            icon = Icons.Filled.Download,
-                            valueText = "${toArabicDigits(cachedSurahCount)} سورة",
-                            testTagName = "settings_downloads",
-                            onClick = { showDownloadsDialog = true }
-                        )
                         SettingsRowDivider()
                         SettingsRowItem(
                             title = "تصحيح التاريخ الهجري",
@@ -588,13 +1114,48 @@ fun SettingsScreen(
                 }
             }
 
-            // Group 4: ادعم التطبيق
+            // =================================================================
+            // GROUP 5: التخزين والضبط
+            // =================================================================
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SettingsGroupLabel("ادعم التطبيق")
+                    SettingsGroupLabel("التخزين والضبط")
                     GroupedSettingsCard {
                         SettingsRowItem(
-                            title = "مشاركة التطبيق",
+                            title = "إدارة التنزيلات والذاكرة",
+                            subtitle = "${toArabicDigits(cachedSurahCount)} سورة • ${toArabicDigits(downloadedAudioIds.size)} مقطع صوتي ($audioSizeMb MB)",
+                            icon = Icons.Filled.Download,
+                            valueText = "إدارة",
+                            testTagName = "settings_downloads",
+                            onClick = { showDownloadsDialog = true }
+                        )
+                        SettingsRowDivider()
+                        SettingsRowItem(
+                            title = "استعادة المظهر الافتراضي",
+                            subtitle = "إرجاع الثيم والنمط وحجم الخط للإعدادات الأصلية",
+                            icon = Icons.Filled.Refresh,
+                            valueText = "إعادة ضبط",
+                            testTagName = "settings_reset_appearance",
+                            onClick = {
+                                tapHaptic()
+                                onResetAppearance()
+                                Toast.makeText(context, "تمت استعادة المظهر الافتراضي لرقيم", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
+                }
+            }
+
+            // =================================================================
+            // GROUP 6: شركة Jemo وتفاصيل التطبيق
+            // =================================================================
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsGroupLabel("شركة Jemo وتفاصيل التطبيق")
+                    GroupedSettingsCard {
+                        SettingsRowItem(
+                            title = "مشاركة تطبيق رقيم",
+                            subtitle = "شارك التطبيق مع العائلة والأصدقاء عبر الرابط العام",
                             icon = Icons.Filled.Share,
                             testTagName = "settings_share_app",
                             onClick = {
@@ -602,7 +1163,7 @@ fun SettingsScreen(
                                     type = "text/plain"
                                     putExtra(
                                         Intent.EXTRA_TEXT,
-                                        "تطبيق رقيم — رفيق المؤمن اليومي: القرآن الكريم، أوقات الصلاة، الأدعية والزيارات، اتجاه القبلة، فرائضي والختمات."
+                                        "تطبيق رقيم من تطوير شركة Jemo — رفيق المؤمن اليومي الشامل: القرآن الكريم بدون إنترنت، استوديو الصوت والبحث الشامل، أوقات الصلاة والأذان، الأدعية والزيارات، اتجاه القبلة، ١٢ ثيماً و٧ أنماط تصميمية.\nhttps://github.com/Ali-Jemo/raqeem-releases"
                                     )
                                 }
                                 context.startActivity(Intent.createChooser(sendIntent, "مشاركة تطبيق رقيم"))
@@ -611,16 +1172,51 @@ fun SettingsScreen(
                         SettingsRowDivider()
                         SettingsRowItem(
                             title = "عن تطبيق رقيم",
+                            subtitle = "تطوير شركة Jemo • جميع الحقوق محفوظة",
                             icon = Icons.Filled.Info,
-                            valueText = "الإصدار ٢.٠",
+                            valueText = "الإصدار $versionAr",
                             testTagName = "settings_about",
-                            onClick = { showAboutDialog = true }
+                            onClick = { showAboutSheet = true }
                         )
                     }
                 }
             }
+
+            // Branded Jemo Footer
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        RubElHizbEmblem(color = colorScheme.secondary, size = 14.dp)
+                        Text(
+                            text = "رقيم — من تطوير شركة Jemo",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.onSurfaceVariant
+                        )
+                        RubElHizbEmblem(color = colorScheme.secondary, size = 14.dp)
+                    }
+                    Text(
+                        text = "Raqeem by Jemo • الإصدار $versionAr • بدون إعلانات أو تتبع",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                    )
+                }
+            }
         }
     }
+
+    // =========================================================================
+    // DIALOGS & SHEETS
+    // =========================================================================
 
     if (showCityDialog) {
         OfflineCityPickerDialog(
@@ -630,10 +1226,109 @@ fun SettingsScreen(
         )
     }
 
+    if (showPaletteSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var selectedCategory by remember { mutableStateOf("الكل") }
+        val categories = remember { listOf("الكل", "تراثي", "رافديني", "ملكي", "هادئ", "عصري") }
+        val visiblePalettes = remember(selectedCategory) {
+            if (selectedCategory == "الكل") PaletteStyle.entries
+            else PaletteStyle.entries.filter { it.categoryAr == selectedCategory }
+        }
+
+        ModalBottomSheet(
+            onDismissRequest = { showPaletteSheet = false },
+            sheetState = sheetState,
+            containerColor = colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 26.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "معرض ثيمات رقيم (${toArabicDigits(PaletteStyle.entries.size)})",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "اختر الهوية اللونية المفضلة للتطبيق (نهاري • ليلي • AMOLED)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(categories, key = { it }) { cat ->
+                        val active = selectedCategory == cat
+                        Surface(
+                            onClick = {
+                                tapHaptic()
+                                selectedCategory = cat
+                            },
+                            shape = CircleShape,
+                            color = if (active) colorScheme.primary else colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.72f),
+                            border = if (active) null else BorderStroke(0.7.dp, colorScheme.outlineVariant)
+                        ) {
+                            Text(
+                                text = cat,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) colorScheme.onPrimary else colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 460.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(visiblePalettes.chunked(2), key = { it.first().name }) { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            pair.forEach { palette ->
+                                val selected = settings.paletteStyle == palette
+                                ThemeGalleryGridCard(
+                                    palette = palette,
+                                    selected = selected,
+                                    onClick = {
+                                        tapHaptic()
+                                        onPaletteChange(palette)
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (showThemeDialog) {
         AlertDialog(
             onDismissRequest = { showThemeDialog = false },
-            title = { Text("مظهر التطبيق") },
+            title = { Text("وضع الإضاءة") },
             text = {
                 Column {
                     ThemeMode.entries.forEach { mode ->
@@ -641,6 +1336,7 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
+                                    tapHaptic()
                                     onThemeChange(mode)
                                     showThemeDialog = false
                                 }
@@ -648,50 +1344,20 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(selected = settings.themeMode == mode, onClick = {
+                                tapHaptic()
                                 onThemeChange(mode)
                                 showThemeDialog = false
                             })
                             Spacer(Modifier.width(8.dp))
-                            Text(mode.labelAr, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showThemeDialog = false }) { Text("إغلاق") } }
-        )
-    }
-
-    if (showPaletteDialog) {
-        AlertDialog(
-            onDismissRequest = { showPaletteDialog = false },
-            title = { Text("الهوية اللونية لتطبيق رقيم") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PaletteStyle.entries.forEach { style ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onPaletteChange(style)
-                                    showPaletteDialog = false
-                                }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = settings.paletteStyle == style, onClick = {
-                                onPaletteChange(style)
-                                showPaletteDialog = false
-                            })
-                            Spacer(Modifier.width(8.dp))
                             Column {
-                                Text(style.labelAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Text(style.subtitleAr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(mode.labelAr, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text(mode.subtitleAr, style = MaterialTheme.typography.bodySmall, color = colorScheme.onSurfaceVariant)
                             }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showPaletteDialog = false }) { Text("إغلاق") } }
+            confirmButton = { TextButton(onClick = { showThemeDialog = false }) { Text("إغلاق") } }
         )
     }
 
@@ -707,6 +1373,7 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
+                                    tapHaptic()
                                     onFontPresetChange(preset)
                                     showFontDialog = false
                                 }
@@ -714,6 +1381,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(selected = current == preset, onClick = {
+                                tapHaptic()
                                 onFontPresetChange(preset)
                                 showFontDialog = false
                             })
@@ -727,12 +1395,45 @@ fun SettingsScreen(
         )
     }
 
+    if (showReciterDialog) {
+        AlertDialog(
+            onDismissRequest = { showReciterDialog = false },
+            title = { Text("القارئ الافتراضي للقرآن الكريم") },
+            text = {
+                Column {
+                    QuranReciter.entries.forEach { reciter ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    tapHaptic()
+                                    onReciterChange(reciter)
+                                    showReciterDialog = false
+                                }
+                                .padding(vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = settings.selectedReciter == reciter, onClick = {
+                                tapHaptic()
+                                onReciterChange(reciter)
+                                showReciterDialog = false
+                            })
+                            Spacer(Modifier.width(8.dp))
+                            Text(reciter.nameAr, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showReciterDialog = false }) { Text("إغلاق") } }
+        )
+    }
+
     if (showMethodDialog) {
         AlertDialog(
             onDismissRequest = { showMethodDialog = false },
             title = { Text("طريقة حساب أوقات الصلاة") },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     CalculationMethod.entries.forEach { method ->
                         Row(
                             modifier = Modifier
@@ -796,11 +1497,27 @@ fun SettingsScreen(
     if (showDownloadsDialog) {
         AlertDialog(
             onDismissRequest = { showDownloadsDialog = false },
-            title = { Text("إدارة التنزيلات المحلية") },
+            title = { Text("إدارة التنزيلات والذاكرة المحلية") },
             text = {
-                Text(
-                    "عدد السور المحفوظة حالياً للقراءة دون إنترنت: ${toArabicDigits(cachedSurahCount)} سورة.\nيمكنك مسح الذاكرة المؤقتة لإعادة تحميل السور عند الحاجة."
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "• السور المحفوظة مؤقتاً: ${toArabicDigits(cachedSurahCount)} سورة.\n• المقاطع الصوتية المحفوظة بدون إنترنت: ${toArabicDigits(downloadedAudioIds.size)} مقطع ($audioSizeMb MB).",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (downloadedAudioIds.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    OfflineAudioDownloadManager.clearAll(context)
+                                    Toast.makeText(context, "تم مسح المقاطع الصوتية المحفوظة", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("مسح الصوتيات المحفوظة ($audioSizeMb MB)")
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(
@@ -810,7 +1527,7 @@ fun SettingsScreen(
                         Toast.makeText(context, "تم مسح السور المحفوظة مؤقتاً", Toast.LENGTH_SHORT).show()
                     },
                     enabled = cachedSurahCount > 0
-                ) { Text("مسح التنزيلات") }
+                ) { Text("مسح ذاكرة السور") }
             },
             dismissButton = {
                 TextButton(onClick = { showDownloadsDialog = false }) { Text("إغلاق") }
@@ -818,17 +1535,123 @@ fun SettingsScreen(
         )
     }
 
-    if (showAboutDialog) {
-        AlertDialog(
-            onDismissRequest = { showAboutDialog = false },
-            title = { Text("عن تطبيق رقيم") },
-            text = {
-                Text(
-                    "رقيم هو رفيق المؤمن اليومي الشامل، يجمع بين القرآن الكريم بالتفسير والتلاوة، أوقات الصلاة والأذان، الأدعية والزيارات والأذكار، اتجاه القبلة والمراقد، الختمات وفرائضي ومواسم الطاعات، بتصميم عصري مستوحى برهافة من جماليات العمارة الإسلامية والرافدينية."
+    // Official Jemo Company Branded About Sheet
+    if (showAboutSheet) {
+        val aboutSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showAboutSheet = false },
+            sheetState = aboutSheetState,
+            containerColor = colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 30.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Hero Jemo × Raqeem Illuminated Banner
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    settings.paletteStyle.heroDeep,
+                                    settings.paletteStyle.heroMid,
+                                    settings.paletteStyle.heroBright
+                                )
+                            )
+                        )
+                        .padding(horizontal = 20.dp, vertical = 22.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            RubElHizbEmblem(color = GoldLight, size = 22.dp)
+                            Text(
+                                text = "رقيم — Raqeem",
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontFamily = AmiriFontFamily,
+                                    fontSize = 30.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = Color.White
+                            )
+                            RubElHizbEmblem(color = GoldLight, size = 22.dp)
+                        }
+
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.16f),
+                            border = BorderStroke(0.8.dp, GoldLight.copy(alpha = 0.65f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Business,
+                                    contentDescription = null,
+                                    tint = GoldLight,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "إحدى منتجات شركة Jemo (Jemo Inc.)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "الإصدار $versionAr (البناء ${toArabicDigits(BuildConfig.VERSION_CODE)})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.84f)
+                        )
+                    }
+                }
+
+                // Detailed Company & App Info Cards
+                AboutInfoBlock(
+                    icon = Icons.Filled.Business,
+                    title = "الشركة المطوّرة — Jemo",
+                    body = "تطبيق رقيم مطوَّر ومملوك بالكامل لشركة Jemo المتخصصة في صناعة التطبيقات العربية والإسلامية الحديثة بأعلى معايير الأداء، التصميم الهادئ، واحترام خصوصية المستخدم."
                 )
-            },
-            confirmButton = { TextButton(onClick = { showAboutDialog = false }) { Text("حسناً") } }
-        )
+
+                AboutInfoBlock(
+                    icon = Icons.Filled.AutoAwesome,
+                    title = "عن منظومة رقيم",
+                    body = "رفيق المؤمن اليومي الشامل: يجمع بين المصحف الشريف كاملاً بدون إنترنت (٦٠٤ صفحة مع التفسير الميسّر)، استوديو الصوت والبحث الشامل بمحرك Mochy الاحترافي ومعالج DSP، أوقات الصلاة والأذان الدقيق، الأدعية والزيارات والأذكار، بوصلة القبلة بالواقع المعزز، الختمات وفرائضي، مع ١٢ ثيماً و٧ أنماط تصميمية متقدمة."
+                )
+
+                AboutInfoBlock(
+                    icon = Icons.Filled.VerifiedUser,
+                    title = "الخصوصية والاستقلالية",
+                    body = "يعمل التطبيق بكفاءة عالية بدون إنترنت، بدون إعلانات مزعجة، وبدون أي تتبع أو بيع لبيانات المستخدم."
+                )
+
+                Text(
+                    text = "© ٢٠٢٦ شركة Jemo — جميع الحقوق محفوظة",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                )
+            }
+        }
     }
 
     if (showHealthCheckDialog) {
@@ -836,6 +1659,467 @@ fun SettingsScreen(
             settings = settings,
             onDismiss = { showHealthCheckDialog = false }
         )
+    }
+}
+
+@Composable
+private fun LiveAppearancePreviewCard(
+    palette: PaletteStyle,
+    themeMode: ThemeMode,
+    surfaceStyle: UiSurfaceStyle,
+    fontPreset: FontSizePreset,
+    onOpenFullGallery: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    SoftNeumorphCard(
+        cornerRadius = 22.dp,
+        surfaceColor = colorScheme.surface,
+        accentRim = colorScheme.primary,
+        onClick = onOpenFullGallery,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Miniature Theme Hero Strip
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(palette.heroDeep, palette.heroMid, palette.heroBright)
+                        )
+                    )
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "معاينة حية • ${palette.labelAr}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "${surfaceStyle.labelAr} • ${themeMode.labelAr} • خط ${fontPreset.labelAr}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.84f)
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.18f),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.34f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Palette,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "١٢ ثيماً",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Miniature Surface/Button Preview Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(colorScheme.primary)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(colorScheme.secondary)
+                    )
+                    Text(
+                        text = "اضغط لفتح معرض الثيمات الكامل",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = colorScheme.primary
+                ) {
+                    Text(
+                        text = "مُفعّل",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeSwatchMiniCard(
+    palette: PaletteStyle,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = colorScheme.background.luminance() < 0.3f
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.65f),
+        animationSpec = tween(180),
+        label = "theme_swatch_border"
+    )
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) {
+            colorScheme.primaryContainer.copy(alpha = if (isDark) 0.48f else 0.72f)
+        } else {
+            colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.42f else 0.55f)
+        },
+        border = BorderStroke(if (selected) 1.6.dp else 0.8.dp, borderColor),
+        modifier = Modifier
+            .width(114.dp)
+            .testTag("settings_palette_${palette.name.lowercase(Locale.US)}")
+    ) {
+        Column(
+            modifier = Modifier.padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(
+                        Brush.linearGradient(listOf(palette.heroDeep, palette.heroMid, palette.heroBright))
+                    )
+                    .padding(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.align(Alignment.BottomStart),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(palette.swatchSecondary)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.85f))
+                    )
+                }
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = "محدد",
+                            tint = palette.heroDeep,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = palette.labelAr,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) colorScheme.primary else colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = palette.categoryAr,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeGalleryGridCard(
+    palette: PaletteStyle,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = colorScheme.background.luminance() < 0.3f
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = if (selected) {
+            colorScheme.primaryContainer.copy(alpha = if (isDark) 0.48f else 0.72f)
+        } else {
+            colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.42f else 0.56f)
+        },
+        border = BorderStroke(
+            width = if (selected) 1.7.dp else 0.8.dp,
+            color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.65f)
+        ),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(
+                        Brush.linearGradient(listOf(palette.heroDeep, palette.heroMid, palette.heroBright))
+                    )
+                    .padding(8.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.28f),
+                    modifier = Modifier.align(Alignment.TopStart)
+                ) {
+                    Text(
+                        text = palette.categoryAr,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = "محدد",
+                            tint = palette.heroDeep,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.align(Alignment.BottomStart),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(palette.swatchPrimary)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(palette.swatchSecondary)
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = palette.labelAr,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) colorScheme.primary else colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = palette.subtitleAr,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 14.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SurfaceStylePreviewTile(
+    style: UiSurfaceStyle,
+    selected: Boolean,
+    isDark: Boolean,
+    onClick: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val resolvedCorner = style.resolveCornerRadius(18.dp)
+    val tileSurface = if (selected) {
+        colorScheme.primaryContainer.copy(alpha = if (isDark) 0.55f else 0.72f)
+    } else {
+        colorScheme.surface
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(resolvedCorner),
+        color = Color.Transparent,
+        modifier = Modifier
+            .width(136.dp)
+            .testTag("settings_surface_${style.id}")
+    ) {
+        // Each card renders ITSELF with its OWN UiSurfaceStyle so the user previews all 7 styles live!
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .softNeumorphBevel(
+                    cornerRadius = 18.dp,
+                    surfaceColor = tileSurface,
+                    isDark = isDark,
+                    accentRim = if (selected) colorScheme.primary else null,
+                    style = style,
+                    primaryAccent = colorScheme.primary,
+                    secondaryAccent = colorScheme.secondary
+                )
+                .padding(horizontal = 12.dp, vertical = 12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(style.resolveCornerRadius(10.dp)),
+                        color = if (selected) colorScheme.primary else colorScheme.primaryContainer.copy(alpha = 0.70f)
+                    ) {
+                        Text(
+                            text = style.shortTagAr,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = if (selected) colorScheme.onPrimary else colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = "محدد",
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = style.labelAr,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) colorScheme.primary else colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = style.subtitleAr,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 14.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutInfoBlock(
+    icon: ImageVector,
+    title: String,
+    body: String
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    SoftNeumorphCard(
+        cornerRadius = 18.dp,
+        surfaceColor = colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colorScheme.primary,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.onSurface
+                )
+                Text(
+                    text = body,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant,
+                    lineHeight = 19.sp
+                )
+            }
+        }
     }
 }
 

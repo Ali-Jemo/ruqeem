@@ -162,8 +162,8 @@ fun RakaatCounterScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
-    val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
+    val surfaceStyle = LocalUiSurfaceStyle.current
+    val wellColor = MaterialTheme.colorScheme.surfaceVariant
 
     val allPresets = remember {
         mutableStateListOf<PrayerRakaatPreset>().apply { addAll(prayerPresets) }
@@ -450,7 +450,9 @@ fun RakaatCounterScreen(
                                 cornerRadius = 18.dp,
                                 wellColor = wellColor,
                                 isDark = isDark,
-                                flat = isFlat
+                                style = surfaceStyle,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                             )
                             .padding(6.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -472,7 +474,9 @@ fun RakaatCounterScreen(
                                 cornerRadius = 18.dp,
                                 wellColor = wellColor,
                                 isDark = isDark,
-                                flat = isFlat
+                                style = surfaceStyle,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                             )
                             .padding(6.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)

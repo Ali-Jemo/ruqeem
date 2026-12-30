@@ -118,6 +118,7 @@ import com.example.ui.components.RollingValueText
 import com.example.ui.components.formatCountdownHmsAr
 import com.example.ui.components.pressBounce
 import com.example.domain.UiSurfaceStyle
+import com.example.ui.components.resolveCornerRadius
 import com.example.ui.components.softNeumorphBevel
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalUiSurfaceStyle
@@ -464,21 +465,25 @@ private fun BlockCardSurface(
     content: @Composable () -> Unit
 ) {
     val (rawOpacity, tintHex) = LocalBlockStyle.current
-    val baseSurface = MaterialTheme.colorScheme.surface
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
+    val colorScheme = MaterialTheme.colorScheme
+    val baseSurface = colorScheme.surface
+    val isDark = colorScheme.background.luminance() < 0.3f
+    val surfaceStyle = LocalUiSurfaceStyle.current
     val bgColor = remember(baseSurface, rawOpacity, tintHex) {
         val rgb = if (tintHex != null) lerp(baseSurface, Color(tintHex), 0.20f) else baseSurface
         rgb.copy(alpha = rawOpacity.coerceIn(0.25f, 1.0f))
     }
     val accentRim = remember(tintHex) { tintHex?.let { Color(it) } }
-    val shape = RoundedCornerShape(22.dp)
+    val resolvedCorner = surfaceStyle.resolveCornerRadius(22.dp)
+    val shape = RoundedCornerShape(resolvedCorner)
     val bevelMod = Modifier.softNeumorphBevel(
         cornerRadius = 22.dp,
         surfaceColor = bgColor,
         isDark = isDark,
         accentRim = accentRim,
-        flat = isFlat
+        style = surfaceStyle,
+        primaryAccent = colorScheme.primary,
+        secondaryAccent = colorScheme.secondary
     )
 
     if (onClick != null) {
@@ -490,20 +495,24 @@ private fun BlockCardSurface(
             color = Color.Transparent,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
-            modifier = modifier
-                .pressBounce(interactionSource, pressedScale = 0.985f)
-                .then(bevelMod),
-            content = content
-        )
+            modifier = modifier.pressBounce(interactionSource, pressedScale = 0.985f)
+        ) {
+            Box(modifier = bevelMod) {
+                content()
+            }
+        }
     } else {
         Surface(
             shape = shape,
             color = Color.Transparent,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
-            modifier = modifier.then(bevelMod),
-            content = content
-        )
+            modifier = modifier
+        ) {
+            Box(modifier = bevelMod) {
+                content()
+            }
+        }
     }
 }
 

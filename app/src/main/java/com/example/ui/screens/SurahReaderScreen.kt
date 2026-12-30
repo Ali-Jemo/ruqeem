@@ -351,7 +351,9 @@ fun SurahReaderPane(
                             cornerRadius = 16.dp,
                             wellColor = wellColor,
                             isDark = isDark || paperMode == QuranPaperMode.NIGHT,
-                            flat = isFlat
+                            style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                         )
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -827,7 +829,9 @@ private fun ModeSwitchPill(
                         surfaceColor = MaterialTheme.colorScheme.surface,
                         isDark = isDark,
                         accentRim = MaterialTheme.colorScheme.primary,
-                        flat = isFlat
+                        style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                     )
                 } else {
                     Modifier

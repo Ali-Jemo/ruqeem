@@ -184,10 +184,23 @@ fun RaqeemApp(
         popSub()
     }
 
+    val rootView = androidx.compose.ui.platform.LocalView.current
+    val isReaderActive = subStack.lastOrNull().let {
+        it is SubRoute.SurahReader || it is SubRoute.MushafReader || it is SubRoute.DuaReader
+    }
+    androidx.compose.runtime.DisposableEffect(rootView, isReaderActive, themeConfig.keepScreenOnWhileReading) {
+        val shouldKeepOn = isReaderActive && themeConfig.keepScreenOnWhileReading
+        rootView.keepScreenOn = shouldKeepOn
+        onDispose {
+            rootView.keepScreenOn = false
+        }
+    }
+
     RaqeemTheme(
         themeMode = themeConfig.themeMode,
         paletteStyle = themeConfig.paletteStyle,
-        surfaceStyle = themeConfig.surfaceStyle
+        surfaceStyle = themeConfig.surfaceStyle,
+        hapticsEnabled = themeConfig.hapticsEnabled
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val metrics = remember(maxWidth) { calculateAdaptiveMetrics(maxWidth) }
@@ -934,7 +947,16 @@ private fun TabContentHost(
                         onFontPresetChange = viewModel::setFontPreset,
                         onMethodChange = viewModel::selectCalculationMethod,
                         onHijriOffsetChange = viewModel::setHijriOffset,
-                        onClearCache = viewModel::clearCachedSurahs
+                        onClearCache = viewModel::clearCachedSurahs,
+                        onBackdropChange = viewModel::setBackdropStyle,
+                        onReciterChange = { viewModel.selectReciter(it) },
+                        onKeepScreenOnChange = viewModel::setKeepScreenOnWhileReading,
+                        onHapticsEnabledChange = viewModel::setHapticsEnabled,
+                        onShowPrayerSecondsChange = viewModel::setShowPrayerSeconds,
+                        onResetAppearance = viewModel::resetAppearanceDefaults,
+                        onOpenAudioLab = { pushSub(SubRoute.AudioStudio(initialTab = 3)) },
+                        onOpenBlockStore = { pushSub(SubRoute.BlockStore) },
+                        onOpenMediaGallery = { pushSub(SubRoute.MediaGallery) }
                     )
                 }
             }

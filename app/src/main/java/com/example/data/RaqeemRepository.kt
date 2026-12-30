@@ -310,4 +310,11 @@ class RaqeemRepository(
     suspend fun updateDesktopWidgetTheme(theme: DesktopWidgetTheme) = settingsStore.updateDesktopWidgetTheme(theme)
     suspend fun updateDesktopWidgetStyles(styles: Map<String, DesktopWidgetStyleConfig>) =
         settingsStore.updateDesktopWidgetStyles(styles)
+    suspend fun updateKeepScreenOnWhileReading(enabled: Boolean) =
+        settingsStore.updateKeepScreenOnWhileReading(enabled)
+    suspend fun updateHapticsEnabled(enabled: Boolean) =
+        settingsStore.updateHapticsEnabled(enabled)
+    suspend fun updateShowPrayerSeconds(enabled: Boolean) =
+        settingsStore.updateShowPrayerSeconds(enabled)
+    suspend fun resetAppearanceDefaults() = settingsStore.resetAppearanceDefaults()
 }

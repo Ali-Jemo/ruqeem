@@ -217,7 +217,6 @@ private fun QuranIndexPane(
     var isSearchingAyahs by remember { mutableStateOf(false) }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
     val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
 
     LaunchedEffect(searchQuery) {
@@ -465,7 +464,9 @@ private fun QuranIndexPane(
                         cornerRadius = 18.dp,
                         wellColor = wellColor,
                         isDark = isDark,
-                        flat = isFlat
+                        style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                     )
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -491,7 +492,9 @@ private fun QuranIndexPane(
                                         surfaceColor = MaterialTheme.colorScheme.surface,
                                         isDark = isDark,
                                         accentRim = MaterialTheme.colorScheme.primary,
-                                        flat = isFlat
+                                        style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                                     )
                                 } else {
                                     Modifier
@@ -546,7 +549,9 @@ private fun QuranIndexPane(
                             cornerRadius = 28.dp,
                             wellColor = wellColor,
                             isDark = isDark,
-                            flat = isFlat
+                            style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                         )
                         .testTag("quran_search_input")
                 )
@@ -886,7 +891,9 @@ private fun QuranIndexPane(
                                         fillColor = MaterialTheme.colorScheme.surface,
                                         isDark = isDark,
                                         accentRim = MaterialTheme.colorScheme.secondary,
-                                        flat = isFlat
+                                        style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {

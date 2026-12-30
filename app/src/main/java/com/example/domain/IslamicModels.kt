@@ -355,13 +355,24 @@ data class RamadanDayDua(
 
 enum class FontSizePreset(val labelAr: String, val quranSp: Float, val duaSp: Float) {
     SMALL("صغير", 20f, 19f),
-    DEFAULT("افتراضي", 24f, 22f),
-    LARGE("كبير", 29f, 26f)
+    DEFAULT("متوسط", 24f, 22f),
+    LARGE("كبير", 29f, 26f),
+    EXTRA_LARGE("كبير جداً", 34f, 30f)
 }
 
-enum class UiSurfaceStyle(val id: String, val labelAr: String, val subtitleAr: String) {
-    SOFT_NEUMORPH("soft", "النمط الناعم", "عمق نيومورفيزم ناعم وإضاءة مزدوجة"),
-    CRISP_FLAT("flat", "النمط المسطح", "خطوط فائقة البساطة وحواف نظيفة");
+enum class UiSurfaceStyle(
+    val id: String,
+    val labelAr: String,
+    val shortTagAr: String,
+    val subtitleAr: String
+) {
+    SOFT_NEUMORPH("soft", "الناعم الخزفي", "افتراضي", "عمق خزفي ناعم وإضاءة علوية هادئة"),
+    CRISP_FLAT("flat", "المسطح السويسري", "نظيف", "خطوط فائقة البساطة وحواف نظيفة"),
+    FROSTED_GLASS("glass", "الزجاج الضبابي", "زجاجي", "شفافية زجاجية مصقولة وبريق حواف علوي"),
+    NEON_AURA("aura", "الهالة المضيئة", "متوهج", "إطار لوني متدرج متوهج بروح عصرية"),
+    ROYAL_ORNATE("ornate", "الزخرفي الملكي", "مذهب", "إطار مذهب فاخر وزخارف زاوية هندسية"),
+    ARCHITECTURAL_SHARP("sharp", "المعماري الحاد", "هندسي", "زوايا حادة دقيقة وتباين معماري قوي"),
+    PILLOW_PLUSH("plush", "الوسادة المخملية", "مخملي", "زوايا دائرية فائقة النعومة وملمس دافئ");
 
     companion object {
         fun fromId(id: String): UiSurfaceStyle = entries.firstOrNull { it.id == id } ?: SOFT_NEUMORPH
@@ -400,10 +411,14 @@ data class UserSettings(
     val customBlocks: List<CustomBlockPlugin> = emptyList(),
     val salawatTotal: Int = 0,
     val desktopWidgetTheme: DesktopWidgetTheme = DesktopWidgetTheme.LIGHT_MARBLE,
-    val desktopWidgetStyles: Map<String, DesktopWidgetStyleConfig> = emptyMap()
+    val desktopWidgetStyles: Map<String, DesktopWidgetStyleConfig> = emptyMap(),
+    val keepScreenOnWhileReading: Boolean = true,
+    val hapticsEnabled: Boolean = true,
+    val showPrayerSeconds: Boolean = true
 ) {
     fun currentFontPreset(): FontSizePreset = when {
         quranFontSizeSp <= 21f -> FontSizePreset.SMALL
+        quranFontSizeSp >= 32f -> FontSizePreset.EXTRA_LARGE
         quranFontSizeSp >= 27f -> FontSizePreset.LARGE
         else -> FontSizePreset.DEFAULT
     }

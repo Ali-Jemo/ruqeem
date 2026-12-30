@@ -89,35 +89,36 @@ private fun LivePrayerSkyCanvas(
     primaryColor: Color,
     isDarkBg: Boolean
 ) {
-    val palette = remember(nextPrayer, currentHour24, isDarkBg, primaryColor) {
+    val activePalette = com.example.ui.theme.LocalPaletteStyle.current
+    val palette = remember(nextPrayer, currentHour24, isDarkBg, primaryColor, activePalette) {
         when {
             currentHour24 in 4..6 || nextPrayer == PrayerName.FAJR -> SkyAtmospherePalette(
-                topGlow = if (isDarkBg) Color(0xFF174A4E) else Color(0xFF0A6D53),
-                secondaryGlow = if (isDarkBg) Color(0xFF2B2E5E) else Color(0xFF168A6B),
+                topGlow = if (isDarkBg) androidx.compose.ui.graphics.lerp(activePalette.heroDeep, Color(0xFF172844), 0.35f) else activePalette.heroDeep,
+                secondaryGlow = if (isDarkBg) androidx.compose.ui.graphics.lerp(activePalette.heroMid, Color(0xFF282B58), 0.35f) else activePalette.heroMid,
                 orbColor = Color(0xFFEBD9A8),
                 isNightOrDawn = true
             )
             currentHour24 in 7..13 -> SkyAtmospherePalette(
-                topGlow = if (isDarkBg) Color(0xFF144E52) else Color(0xFF086B52),
-                secondaryGlow = if (isDarkBg) Color(0xFF2A4D3E) else Color(0xFF148E6D),
+                topGlow = if (isDarkBg) activePalette.heroDeep else activePalette.heroMid,
+                secondaryGlow = if (isDarkBg) activePalette.heroMid else activePalette.heroBright,
                 orbColor = Color(0xFFF5D78A),
                 isNightOrDawn = false
             )
             currentHour24 in 14..16 -> SkyAtmospherePalette(
-                topGlow = if (isDarkBg) Color(0xFF4F3B20) else Color(0xFF0B6F54),
-                secondaryGlow = if (isDarkBg) Color(0xFF184A44) else Color(0xFF269375),
+                topGlow = if (isDarkBg) androidx.compose.ui.graphics.lerp(activePalette.heroDeep, Color(0xFF4F3B20), 0.35f) else activePalette.heroMid,
+                secondaryGlow = if (isDarkBg) activePalette.heroMid else activePalette.heroBright,
                 orbColor = Color(0xFFF4C56A),
                 isNightOrDawn = false
             )
             currentHour24 in 17..19 || nextPrayer == PrayerName.MAGHRIB -> SkyAtmospherePalette(
-                topGlow = if (isDarkBg) Color(0xFF4D2A3D) else Color(0xFF095C47),
-                secondaryGlow = if (isDarkBg) Color(0xFF20364D) else Color(0xFF148469),
+                topGlow = if (isDarkBg) androidx.compose.ui.graphics.lerp(activePalette.heroDeep, Color(0xFF4D2A3D), 0.35f) else activePalette.heroDeep,
+                secondaryGlow = if (isDarkBg) activePalette.heroMid else activePalette.heroMid,
                 orbColor = Color(0xFFF6C386),
                 isNightOrDawn = true
             )
             else -> SkyAtmospherePalette(
-                topGlow = if (isDarkBg) Color(0xFF11293E) else Color(0xFF07543E),
-                secondaryGlow = primaryColor,
+                topGlow = androidx.compose.ui.graphics.lerp(activePalette.heroDeep, Color(0xFF0A101A), 0.32f),
+                secondaryGlow = activePalette.heroMid,
                 orbColor = Color(0xFFEFE4C4),
                 isNightOrDawn = true
             )

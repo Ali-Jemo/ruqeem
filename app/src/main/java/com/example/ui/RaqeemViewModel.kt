@@ -83,7 +83,9 @@ import java.util.TimeZone
 data class RaqeemThemeConfig(
     val themeMode: ThemeMode = ThemeMode.LIGHT,
     val paletteStyle: PaletteStyle = PaletteStyle.EMERALD_ISLAMIC,
-    val surfaceStyle: UiSurfaceStyle = UiSurfaceStyle.SOFT_NEUMORPH
+    val surfaceStyle: UiSurfaceStyle = UiSurfaceStyle.SOFT_NEUMORPH,
+    val hapticsEnabled: Boolean = true,
+    val keepScreenOnWhileReading: Boolean = true
 )
 
 sealed interface SurahContentState {
@@ -159,7 +161,15 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
     // Narrow theme slice so non-theme changes (ticks, tasbeeh, audio, bookmarks)
     // never recompose the root RaqeemTheme or app shell.
     val themeConfig: StateFlow<RaqeemThemeConfig> = settings
-        .map { RaqeemThemeConfig(it.themeMode, it.paletteStyle, it.uiSurfaceStyle) }
+        .map {
+            RaqeemThemeConfig(
+                themeMode = it.themeMode,
+                paletteStyle = it.paletteStyle,
+                surfaceStyle = it.uiSurfaceStyle,
+                hapticsEnabled = it.hapticsEnabled,
+                keepScreenOnWhileReading = it.keepScreenOnWhileReading
+            )
+        }
         .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
@@ -572,6 +582,22 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setUiSurfaceStyle(style: UiSurfaceStyle) {
         viewModelScope.launch { repository.updateUiSurfaceStyle(style) }
+    }
+
+    fun setKeepScreenOnWhileReading(enabled: Boolean) {
+        viewModelScope.launch { repository.updateKeepScreenOnWhileReading(enabled) }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.updateHapticsEnabled(enabled) }
+    }
+
+    fun setShowPrayerSeconds(enabled: Boolean) {
+        viewModelScope.launch { repository.updateShowPrayerSeconds(enabled) }
+    }
+
+    fun resetAppearanceDefaults() {
+        viewModelScope.launch { repository.resetAppearanceDefaults() }
     }
 
     fun setAutoUpdateLocation(enabled: Boolean) {

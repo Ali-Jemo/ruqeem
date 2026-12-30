@@ -75,7 +75,6 @@ fun FaraidiScreen(
 
     val context = LocalContext.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
     val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
 
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -118,7 +117,9 @@ fun FaraidiScreen(
                         cornerRadius = 24.dp,
                         wellColor = wellColor,
                         isDark = isDark,
-                        flat = isFlat
+                        style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                     )
                     .padding(5.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -351,7 +352,9 @@ fun FaraidiScreen(
                                                 cornerRadius = 22.dp,
                                                 wellColor = wellColor,
                                                 isDark = isDark,
-                                                flat = isFlat
+                                                style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                                             )
                                             .padding(horizontal = 4.dp)
                                     ) {

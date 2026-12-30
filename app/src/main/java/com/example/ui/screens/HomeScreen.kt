@@ -135,6 +135,7 @@ import com.example.ui.components.OfflineCityPickerDialog
 import com.example.ui.components.RaqeemAsyncImage
 import com.example.ui.components.SoftNeumorphCard
 import com.example.ui.components.formatCountdownHmsAr
+import com.example.ui.components.resolveCornerRadius
 import com.example.ui.components.softNeumorphBevel
 import com.example.ui.components.softNeumorphInset
 import com.example.ui.theme.AmiriFontFamily
@@ -843,23 +844,35 @@ private fun EmeraldSanctuaryHeader(
         else -> null
     }
 
-    val gradientColors = remember(prayerState.settings.backdropStyle, prayerState.currentHour24) {
+    val activePalette = com.example.ui.theme.LocalPaletteStyle.current
+    val gradientColors = remember(prayerState.settings.backdropStyle, prayerState.currentHour24, activePalette) {
+        val deep = activePalette.heroDeep
+        val mid = activePalette.heroMid
+        val bright = activePalette.heroBright
         when (prayerState.settings.backdropStyle) {
-            HomeBackdropStyle.QUIET_MINIMAL -> listOf(
-                Color(0xFF064E3B),
-                Color(0xFF0B7255),
-                Color(0xFF0D8B67)
-            )
+            HomeBackdropStyle.QUIET_MINIMAL -> listOf(deep, mid, bright)
             HomeBackdropStyle.SANCTUARY_AMBIENT, HomeBackdropStyle.KAABA_AMBIENT -> listOf(
-                Color(0xCC043B2C),
-                Color(0xB8085E45),
-                Color(0xCC0C7A59)
+                deep.copy(alpha = 0.80f),
+                mid.copy(alpha = 0.72f),
+                bright.copy(alpha = 0.80f)
             )
             HomeBackdropStyle.LIVE_PRAYER_SKY -> when (prayerState.currentHour24) {
-                in 4..6 -> listOf(Color(0xFF053F32), Color(0xFF09684F), Color(0xFF158A6A))
-                in 17..19 -> listOf(Color(0xFF053E30), Color(0xFF0B694E), Color(0xFF117F60))
-                in 20..23, in 0..3 -> listOf(Color(0xFF042D23), Color(0xFF074E3B), Color(0xFF0A694F))
-                else -> listOf(Color(0xFF064F3B), Color(0xFF0A7355), Color(0xFF0F8E69))
+                in 4..6 -> listOf(
+                    androidx.compose.ui.graphics.lerp(deep, Color(0xFF0E1B33), 0.28f),
+                    mid,
+                    bright
+                )
+                in 17..19 -> listOf(
+                    androidx.compose.ui.graphics.lerp(deep, Color(0xFF331824), 0.24f),
+                    mid,
+                    androidx.compose.ui.graphics.lerp(bright, Color(0xFF8C5328), 0.16f)
+                )
+                in 20..23, in 0..3 -> listOf(
+                    androidx.compose.ui.graphics.lerp(deep, Color(0xFF05080F), 0.42f),
+                    androidx.compose.ui.graphics.lerp(mid, Color(0xFF09101C), 0.26f),
+                    mid
+                )
+                else -> listOf(deep, mid, bright)
             }
         }
     }
@@ -1070,7 +1083,8 @@ private fun EmeraldSanctuaryHeader(
                                 IsolatedPrayerPrimaryValue(
                                     remainingSecondsFlow = remainingSecondsFlow,
                                     showCountdownPrimary = showCountdownPrimary,
-                                    nextPrayerMinutes = nextPrayerMinutes
+                                    nextPrayerMinutes = nextPrayerMinutes,
+                                    showSeconds = prayerState.settings.showPrayerSeconds
                                 )
                                 IsolatedPrayerSecondaryBadge(
                                     remainingSecondsFlow = remainingSecondsFlow,
@@ -1288,11 +1302,19 @@ private fun SanctuaryGlassPill(
 private fun IsolatedPrayerPrimaryValue(
     remainingSecondsFlow: StateFlow<Int>,
     showCountdownPrimary: Boolean,
-    nextPrayerMinutes: Int
+    nextPrayerMinutes: Int,
+    showSeconds: Boolean = true
 ) {
     val text = if (showCountdownPrimary) {
         val rem by remainingSecondsFlow.collectAsStateWithLifecycle()
-        formatCountdownHmsAr(rem)
+        if (showSeconds) {
+            formatCountdownHmsAr(rem)
+        } else {
+            val safe = rem.coerceAtLeast(0)
+            val h = safe / 3600
+            val m = (safe % 3600) / 60
+            toArabicDigits("%02d:%02d".format(h, m))
+        }
     } else {
         formatMinutes12hAr(nextPrayerMinutes)
     }
@@ -1338,8 +1360,7 @@ private fun IsolatedPrayerSecondaryBadge(
 }
 
 /**
- * Tactile Soft-Neumorphic 5-Prayer Track sitting cleanly at the top of the White Sheet:
- * recessed porcelain well + extruded luminous emerald pill for the upcoming prayer.
+ * Tactile adaptive 5-Prayer Track reflecting all 7 Raqeem surface styles and 12 color themes.
  */
 @Composable
 private fun CompactFivePrayersStrip(
@@ -1347,9 +1368,10 @@ private fun CompactFivePrayersStrip(
     onOpenPrayerTimes: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val wellColor = if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f) else Color(0xFFEAF3EF)
-    val activePillColor = if (isDark) MaterialTheme.colorScheme.primaryContainer else Color.White
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = colorScheme.background.luminance() < 0.3f
+    val wellColor = if (isDark) colorScheme.surfaceVariant.copy(alpha = 0.65f) else colorScheme.surfaceVariant
+    val activePillColor = if (isDark) colorScheme.primaryContainer else colorScheme.surface
 
     val fivePrayerTimes = remember(prayerState.todayTimings) {
         listOf(
@@ -1361,24 +1383,27 @@ private fun CompactFivePrayersStrip(
         )
     }
 
-    val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
+    val surfaceStyle = LocalUiSurfaceStyle.current
+    val outerCorner = surfaceStyle.resolveCornerRadius(22.dp)
     Surface(
         onClick = onOpenPrayerTimes,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(outerCorner),
         color = Color.Transparent,
         modifier = modifier
             .fillMaxWidth()
-            .softNeumorphInset(
-                cornerRadius = 22.dp,
-                wellColor = wellColor,
-                isDark = isDark,
-                flat = isFlat
-            )
             .testTag("home_all_timings_link")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .softNeumorphInset(
+                    cornerRadius = 22.dp,
+                    wellColor = wellColor,
+                    isDark = isDark,
+                    style = surfaceStyle,
+                    primaryAccent = colorScheme.primary,
+                    secondaryAccent = colorScheme.secondary
+                )
                 .padding(horizontal = 7.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1394,8 +1419,10 @@ private fun CompactFivePrayersStrip(
                                     cornerRadius = 16.dp,
                                     surfaceColor = activePillColor,
                                     isDark = isDark,
-                                    accentRim = MaterialTheme.colorScheme.primary,
-                                    flat = isFlat
+                                    accentRim = colorScheme.primary,
+                                    style = surfaceStyle,
+                                    primaryAccent = colorScheme.primary,
+                                    secondaryAccent = colorScheme.secondary
                                 )
                             } else {
                                 Modifier
@@ -1408,13 +1435,13 @@ private fun CompactFivePrayersStrip(
                     Text(
                         text = prayer.titleAr,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (isNext) colorScheme.primary else colorScheme.onSurfaceVariant,
                         fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium
                     )
                     Text(
                         text = formatMinutes12hAr(mins).substringBefore(" "),
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        color = if (isNext) colorScheme.primary else colorScheme.onSurface,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1763,8 +1790,9 @@ private fun HomeQuickOptionsSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val modes = listOf(
-                        Triple(ThemeMode.LIGHT, "أبيض زمردي", Icons.Filled.LightMode),
-                        Triple(ThemeMode.DARK, "ليلي هادئ", Icons.Filled.DarkMode),
+                        Triple(ThemeMode.LIGHT, "نهاري", Icons.Filled.LightMode),
+                        Triple(ThemeMode.DARK, "ليلي", Icons.Filled.DarkMode),
+                        Triple(ThemeMode.AMOLED, "أموليد", Icons.Filled.NightsStay),
                         Triple(ThemeMode.SYSTEM, "تلقائي", Icons.Filled.Brightness4)
                     )
                     modes.forEach { (mode, label, icon) ->

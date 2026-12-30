@@ -132,7 +132,6 @@ fun CalendarScreen(
     BackHandler(onBack = onBack)
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
     val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
 
     val todayCal = remember(prayerState.gregorianDateAr) { Calendar.getInstance() }
@@ -304,7 +303,9 @@ fun CalendarScreen(
                         cornerRadius = 22.dp,
                         wellColor = wellColor,
                         isDark = isDark,
-                        flat = isFlat
+                        style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                     )
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -374,7 +375,9 @@ fun CalendarScreen(
                                                 cornerRadius = 14.dp,
                                                 wellColor = wellColor,
                                                 isDark = isDark,
-                                                flat = isFlat
+                                                style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                                             )
                                             .padding(3.dp),
                                         horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -402,7 +405,9 @@ fun CalendarScreen(
                                                                 surfaceColor = MaterialTheme.colorScheme.surface,
                                                                 isDark = isDark,
                                                                 accentRim = MaterialTheme.colorScheme.primary,
-                                                                flat = isFlat
+                                                                style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                                                             )
                                                         } else {
                                                             Modifier
@@ -608,7 +613,9 @@ fun CalendarScreen(
                                             cornerRadius = 15.dp,
                                             wellColor = wellColor,
                                             isDark = isDark,
-                                            flat = isFlat
+                                            style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                                         )
                                         .padding(horizontal = 12.dp, vertical = 3.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,

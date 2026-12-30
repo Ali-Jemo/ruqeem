@@ -267,7 +267,6 @@ fun TasbeehScreen(
                     }
                 }
 
-                val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
                 // Active Dhikr Banner (Adaptive Soft-Neumorphic / Crisp Flat Card)
                 Surface(
                     shape = RoundedCornerShape(24.dp),
@@ -279,7 +278,9 @@ fun TasbeehScreen(
                             cornerRadius = 24.dp,
                             surfaceColor = MaterialTheme.colorScheme.surface,
                             isDark = isDark,
-                            flat = isFlat
+                            style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                         )
                 ) {
                     Column(
@@ -324,7 +325,9 @@ fun TasbeehScreen(
                             fillColor = MaterialTheme.colorScheme.surface,
                             isDark = isDark,
                             accentRim = MaterialTheme.colorScheme.primary,
-                            flat = isFlat
+                            style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                         )
                         .clip(CircleShape)
                         .clickable {

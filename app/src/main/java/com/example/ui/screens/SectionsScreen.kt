@@ -144,12 +144,11 @@ fun SectionsScreen(
     onOpenAudioStudio: () -> Unit
 ) {
     val isDark = when (themeMode) {
-        ThemeMode.DARK -> true
+        ThemeMode.DARK, ThemeMode.AMOLED -> true
         ThemeMode.LIGHT -> false
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
-    val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
-    val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
+    val wellColor = MaterialTheme.colorScheme.surfaceVariant
     val columns = if (metrics.useTwoPane) 3 else 2
 
     var searchQuery by remember { mutableStateOf("") }
@@ -568,7 +567,9 @@ fun SectionsScreen(
                                 cornerRadius = 28.dp,
                                 wellColor = wellColor,
                                 isDark = isDark,
-                                flat = isFlat
+                                style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                             )
                             .testTag("sections_search_input")
                     )

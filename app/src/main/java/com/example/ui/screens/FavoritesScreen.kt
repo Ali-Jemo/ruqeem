@@ -244,8 +244,8 @@ fun FavoritesScreen(
                 )
             }
             val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-            val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
-            val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
+            val surfaceStyle = LocalUiSurfaceStyle.current
+            val wellColor = MaterialTheme.colorScheme.surfaceVariant
             Surface(
                 onClick = { sortAlphabetical = !sortAlphabetical },
                 shape = CircleShape,
@@ -255,7 +255,9 @@ fun FavoritesScreen(
                         cornerRadius = 20.dp,
                         wellColor = wellColor,
                         isDark = isDark,
-                        flat = isFlat
+                        style = surfaceStyle,
+                        primaryAccent = MaterialTheme.colorScheme.primary,
+                        secondaryAccent = MaterialTheme.colorScheme.secondary
                     )
                     .testTag("fav_sort_toggle")
             ) {
@@ -271,7 +273,7 @@ fun FavoritesScreen(
 
         if (itemsList.isEmpty()) {
             val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-            val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
+            val surfaceStyle = LocalUiSurfaceStyle.current
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -290,7 +292,9 @@ fun FavoritesScreen(
                                 fillColor = MaterialTheme.colorScheme.surface,
                                 isDark = isDark,
                                 accentRim = MaterialTheme.colorScheme.primary,
-                                flat = isFlat
+                                style = surfaceStyle,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                             ),
                         contentAlignment = Alignment.Center
                     ) {

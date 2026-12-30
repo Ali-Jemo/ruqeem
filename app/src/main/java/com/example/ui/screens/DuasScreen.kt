@@ -162,7 +162,6 @@ private fun DuasIndexPane(
     var selectedFilter by remember(initialCategoryFilter) { mutableStateOf(initialCategoryFilter) }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
     val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
 
     val ziyaratShowcase = remember {
@@ -288,7 +287,9 @@ private fun DuasIndexPane(
                         cornerRadius = 28.dp,
                         wellColor = wellColor,
                         isDark = isDark,
-                        flat = isFlat
+                        style = LocalUiSurfaceStyle.current,
+                                primaryAccent = MaterialTheme.colorScheme.primary,
+                                secondaryAccent = MaterialTheme.colorScheme.secondary
                     )
                     .testTag("duas_search_input")
             )

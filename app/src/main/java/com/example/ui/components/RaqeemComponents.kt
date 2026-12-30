@@ -544,13 +544,14 @@ fun SectionCircleIconTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = colorScheme.background.luminance() < 0.3f
+    val surfaceStyle = LocalUiSurfaceStyle.current
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(surfaceStyle.resolveCornerRadius(18.dp)),
         color = Color.Transparent,
         modifier = modifier
             .pressBounce(interactionSource, pressedScale = 0.93f)
@@ -570,7 +571,9 @@ fun SectionCircleIconTile(
                         fillColor = tintBg,
                         isDark = isDark,
                         accentRim = iconColor,
-                        flat = isFlat
+                        style = surfaceStyle,
+                        primaryAccent = colorScheme.primary,
+                        secondaryAccent = colorScheme.secondary
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -584,7 +587,7 @@ fun SectionCircleIconTile(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onBackground,
+                color = colorScheme.onBackground,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
@@ -596,26 +599,30 @@ fun SectionCircleIconTile(
 }
 
 /**
- * Grouped rounded settings container with soft-neumorphic porcelain bevel.
+ * Grouped rounded settings container automatically reflecting all 7 Raqeem surface styles.
  */
 @Composable
 fun GroupedSettingsCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = colorScheme.background.luminance() < 0.3f
+    val surfaceStyle = LocalUiSurfaceStyle.current
+    val resolvedCorner = surfaceStyle.resolveCornerRadius(22.dp)
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(resolvedCorner),
         color = Color.Transparent,
         tonalElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .softNeumorphBevel(
                 cornerRadius = 22.dp,
-                surfaceColor = MaterialTheme.colorScheme.surface,
+                surfaceColor = colorScheme.surface,
                 isDark = isDark,
-                flat = isFlat
+                style = surfaceStyle,
+                primaryAccent = colorScheme.primary,
+                secondaryAccent = colorScheme.secondary
             )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
