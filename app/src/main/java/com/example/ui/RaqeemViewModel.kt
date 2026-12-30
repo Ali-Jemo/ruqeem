@@ -21,6 +21,14 @@ import com.example.domain.AudioEqPreset
 import com.example.domain.AudioPlayerSkin
 import com.example.domain.AudioStudioPreferences
 import com.example.domain.AudioTrackItem
+import com.example.domain.MochyBackgroundStyle
+import com.example.domain.MochyBottomBarStyle
+import com.example.domain.MochyCoverStyle
+import com.example.domain.MochyReverbPreset
+import com.example.domain.MochySeekBarStyle
+import com.example.domain.MochySpatialMode
+import com.example.domain.MochyTransportLayout
+import com.example.domain.TrackPlaybackTuning
 import com.example.domain.AyahItem
 import com.example.domain.BlockSize
 import com.example.domain.CalculationMethod
@@ -338,15 +346,14 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
                     RaqeemWidgetUpdater.refreshAll(getApplication(), s)
                 }
         }
-        // Restore persisted Audio Studio hardware EQ / Bass / Reverb preferences
+        // Restore persisted Audio Studio Mochy DSP / EQ / Reverb / Spatial / 8D / Pitch preferences
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val prefs = audioStudioStore.preferencesFlow.first()
-                audioController.fxEngine.restorePreferences(
-                    preset = prefs.eqPreset,
-                    bassStrength = prefs.bassStrength,
-                    reverbEnabled = prefs.reverbEnabled
-                )
+                audioController.fxEngine.restoreFullPreferences(prefs)
+                audioController.setSkipSilence(prefs.skipSilence)
+                audioController.setPreservePitch(prefs.preservePitch)
+                audioController.setPitchSemitones(prefs.pitchSemitones)
             }
         }
     }
@@ -745,25 +752,66 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setAudioPlayerSkin(skin: AudioPlayerSkin) {
-        viewModelScope.launch { audioStudioStore.setPlayerSkin(skin) }
+        viewModelScope.launch {
+            audioStudioStore.setPlayerSkin(skin)
+            audioStudioStore.setPlayerAppearance(coverStyle = MochyCoverStyle.fromLegacySkin(skin))
+        }
+    }
+
+    fun setMochyCoverStyle(style: MochyCoverStyle) {
+        viewModelScope.launch {
+            audioStudioStore.setPlayerSkin(style.toLegacySkin())
+            audioStudioStore.setPlayerAppearance(coverStyle = style)
+        }
+    }
+
+    fun setMochyBackgroundStyle(style: MochyBackgroundStyle) {
+        viewModelScope.launch { audioStudioStore.setPlayerAppearance(backgroundStyle = style) }
+    }
+
+    fun setMochySeekBarStyle(style: MochySeekBarStyle) {
+        viewModelScope.launch { audioStudioStore.setPlayerAppearance(seekBarStyle = style) }
+    }
+
+    fun setMochyTransportLayout(layout: MochyTransportLayout) {
+        viewModelScope.launch { audioStudioStore.setPlayerAppearance(transportLayout = layout) }
+    }
+
+    fun setMochyBottomBarStyle(style: MochyBottomBarStyle) {
+        viewModelScope.launch { audioStudioStore.setPlayerAppearance(bottomBarStyle = style) }
     }
 
     private fun persistEqDebounced() {
         eqPersistJob?.cancel()
         eqPersistJob = viewModelScope.launch(Dispatchers.IO) {
-            delay(300L)
+            delay(280L)
             val fx = audioController.fxEngine.state.value
-            audioStudioStore.setEqSettings(fx.preset, fx.bassStrength, fx.reverbEnabled)
+            audioStudioStore.setEqFullSettings(
+                preset = fx.preset,
+                customBandsDb = fx.bandGainsDb,
+                bassStrength = fx.bassStrength,
+                reverbEnabled = fx.reverbEnabled,
+                reverbPreset = fx.reverbPreset,
+                preampDb = fx.preampDb,
+                autoPreamp = fx.autoPreamp
+            )
+            audioStudioStore.setAudioFxSettings(
+                loudnessEnabled = fx.loudnessEnabled,
+                loudnessBoostDb = fx.loudnessBoostDb,
+                loudnessCompression = fx.loudnessCompression,
+                spatialEnabled = fx.spatialEnabled,
+                spatialMode = fx.spatialMode,
+                eightDEnabled = fx.eightDEnabled,
+                monoAudio = fx.monoAudio,
+                skipSilence = audioController.state.value.skipSilence,
+                normalizeAudio = fx.normalizeAudio
+            )
         }
     }
 
     fun selectAudioEqPreset(preset: AudioEqPreset) {
         audioController.fxEngine.applyPreset(preset)
-        val fx = audioController.fxEngine.state.value
-        eqPersistJob?.cancel()
-        viewModelScope.launch(Dispatchers.IO) {
-            audioStudioStore.setEqSettings(fx.preset, fx.bassStrength, fx.reverbEnabled)
-        }
+        persistEqDebounced()
     }
 
     fun setAudioBandGain(bandIndex: Int, gainDb: Float) {
@@ -776,17 +824,99 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         persistEqDebounced()
     }
 
+    fun setAudioPreamp(preampDb: Float, autoPreamp: Boolean) {
+        audioController.fxEngine.setPreamp(preampDb, autoPreamp)
+        persistEqDebounced()
+    }
+
     fun setAudioReverbEnabled(enabled: Boolean) {
         audioController.fxEngine.setReverbEnabled(enabled)
-        val fx = audioController.fxEngine.state.value
-        eqPersistJob?.cancel()
+        persistEqDebounced()
+    }
+
+    fun setAudioReverbPreset(preset: MochyReverbPreset) {
+        audioController.fxEngine.setReverbPreset(preset)
+        persistEqDebounced()
+    }
+
+    fun setAudioLoudness(enabled: Boolean, boostDb: Float, compression: Float) {
+        audioController.fxEngine.setLoudness(enabled, boostDb, compression)
+        persistEqDebounced()
+    }
+
+    fun setAudioSpatial(enabled: Boolean, mode: MochySpatialMode, mono: Boolean) {
+        audioController.fxEngine.setSpatial(enabled, mode, mono)
+        persistEqDebounced()
+    }
+
+    fun setAudioEightD(enabled: Boolean) {
+        audioController.fxEngine.setEightD(enabled)
+        persistEqDebounced()
+    }
+
+    fun setAudioNormalize(enabled: Boolean) {
+        audioController.fxEngine.setNormalizeAudio(enabled)
+        persistEqDebounced()
+    }
+
+    fun setAudioSkipSilence(enabled: Boolean) {
+        audioController.setSkipSilence(enabled)
+        persistEqDebounced()
+    }
+
+    fun setAudioPlaybackSpeed(speed: Float) {
+        audioController.setPlaybackSpeed(speed)
+    }
+
+    fun setAudioPitchSemitones(semitones: Float) {
+        audioController.setPitchSemitones(semitones)
         viewModelScope.launch(Dispatchers.IO) {
-            audioStudioStore.setEqSettings(fx.preset, fx.bassStrength, fx.reverbEnabled)
+            audioStudioStore.setPitchSettings(
+                preservePitch = audioController.state.value.preservePitch,
+                pitchSemitones = semitones
+            )
+        }
+    }
+
+    fun setAudioPreservePitch(preserve: Boolean) {
+        audioController.setPreservePitch(preserve)
+        viewModelScope.launch(Dispatchers.IO) {
+            audioStudioStore.setPitchSettings(
+                preservePitch = preserve,
+                pitchSemitones = audioController.state.value.pitchSemitones
+            )
+        }
+    }
+
+    fun applySlowedReverbPreset() {
+        audioController.applyTrackTuning(speed = 0.85f, pitchSemitones = -2.0f, preservePitch = false)
+        audioController.fxEngine.setReverbPreset(MochyReverbPreset.DREAMY)
+        persistEqDebounced()
+    }
+
+    fun saveTrackPlaybackTuning(trackId: String, tuning: TrackPlaybackTuning?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            audioStudioStore.setTrackTuning(trackId, tuning)
         }
     }
 
     fun toggleFavoriteAudioTrack(trackId: String) {
         viewModelScope.launch { audioStudioStore.toggleFavorite(trackId) }
+    }
+
+    fun toggleFavoriteAudioTrackItem(track: AudioTrackItem) {
+        viewModelScope.launch {
+            if (track.isOnlineYouTube) {
+                audioStudioStore.saveOnlineTrack(track)
+            }
+            audioStudioStore.toggleFavorite(track.id)
+        }
+    }
+
+    fun saveOnlineTrackMetadata(track: AudioTrackItem) {
+        if (track.isOnlineYouTube) {
+            viewModelScope.launch(Dispatchers.IO) { audioStudioStore.saveOnlineTrack(track) }
+        }
     }
 
     fun importLocalAudioTracks(tracks: List<AudioTrackItem>) {
@@ -795,6 +925,47 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
 
     fun removeLocalAudioTrack(trackId: String) {
         viewModelScope.launch { audioStudioStore.removeLocalTrack(trackId) }
+    }
+
+    fun saveAudioSearchQuery(query: String) {
+        viewModelScope.launch(Dispatchers.IO) { audioStudioStore.addSearchQuery(query) }
+    }
+
+    fun removeAudioSearchQuery(query: String) {
+        viewModelScope.launch(Dispatchers.IO) { audioStudioStore.removeSearchQuery(query) }
+    }
+
+    fun clearAudioSearchHistory() {
+        viewModelScope.launch(Dispatchers.IO) { audioStudioStore.clearSearchHistory() }
+    }
+
+    fun clearAudioListeningHistory() {
+        viewModelScope.launch(Dispatchers.IO) { audioStudioStore.clearListeningHistory() }
+    }
+
+    fun createAudioPlaylist(nameAr: String, descriptionAr: String = "") {
+        viewModelScope.launch(Dispatchers.IO) { audioStudioStore.createPlaylist(nameAr, descriptionAr) }
+    }
+
+    fun renameAudioPlaylist(playlistId: String, newNameAr: String) {
+        viewModelScope.launch(Dispatchers.IO) { audioStudioStore.renamePlaylist(playlistId, newNameAr) }
+    }
+
+    fun deleteAudioPlaylist(playlistId: String) {
+        viewModelScope.launch(Dispatchers.IO) { audioStudioStore.deletePlaylist(playlistId) }
+    }
+
+    fun addTrackToAudioPlaylist(playlistId: String, track: AudioTrackItem) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (track.isOnlineYouTube) audioStudioStore.saveOnlineTrack(track)
+            audioStudioStore.addTrackToPlaylist(playlistId, track)
+        }
+    }
+
+    fun removeTrackFromAudioPlaylist(playlistId: String, trackId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            audioStudioStore.removeTrackFromPlaylist(playlistId, trackId)
+        }
     }
 
     override fun onCleared() {

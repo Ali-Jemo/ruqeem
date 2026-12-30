@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Filter9Plus
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MenuBook
@@ -231,7 +232,8 @@ fun HomeScreen(
     onOpenKhatmah: () -> Unit,
     onOpenFaraidi: () -> Unit,
     onOpenMedia: () -> Unit,
-    onOpenVisitorGuide: () -> Unit
+    onOpenVisitorGuide: () -> Unit,
+    onOpenAudioStudio: () -> Unit = {}
 ) {
     var showCityPicker by remember { mutableStateOf(false) }
     var showMoreOptionsSheet by remember { mutableStateOf(false) }
@@ -353,7 +355,8 @@ fun HomeScreen(
                     onOpenDuas = onOpenDuas,
                     onOpenDua = onOpenDua,
                     onOpenTasbeeh = onOpenTasbeeh,
-                    onOpenAdhkar = onOpenAdhkar
+                    onOpenAdhkar = onOpenAdhkar,
+                    onOpenAudioStudio = onOpenAudioStudio
                 )
             }
 
@@ -793,7 +796,8 @@ private fun EmeraldSanctuaryHeader(
     onOpenDuas: (String) -> Unit,
     onOpenDua: (String) -> Unit,
     onOpenTasbeeh: () -> Unit,
-    onOpenAdhkar: () -> Unit
+    onOpenAdhkar: () -> Unit,
+    onOpenAudioStudio: () -> Unit = {}
 ) {
     val nextPrayerMinutes = prayerState.todayTimings.minutesFor(prayerState.nextPrayer)
     val isNightPrayer = prayerState.nextPrayer == PrayerName.FAJR ||
@@ -827,9 +831,10 @@ private fun EmeraldSanctuaryHeader(
         }
     }
 
-    val shortcuts = remember(onOpenQuran, onOpenRakaat, onOpenDuas, onOpenTasbeeh, onOpenCalendar, onOpenPrayerTimes, onOpenCustomizer) {
+    val shortcuts = remember(onOpenQuran, onOpenAudioStudio, onOpenRakaat, onOpenDuas, onOpenTasbeeh, onOpenCalendar, onOpenPrayerTimes, onOpenCustomizer) {
         listOf(
             HeaderShortcutItem("القرآن الكريم", Icons.Filled.MenuBook, "shortcut_quran", onOpenQuran),
+            HeaderShortcutItem("استوديو الصوت", Icons.Filled.GraphicEq, "shortcut_audio_studio", onOpenAudioStudio),
             HeaderShortcutItem("عداد الركع", Icons.Filled.Filter9Plus, "shortcut_rakaat", onOpenRakaat),
             HeaderShortcutItem("الأدعية", Icons.Filled.AutoStories, "shortcut_duas") { onOpenDuas("all") },
             HeaderShortcutItem("المسبحة", Icons.Filled.TouchApp, "shortcut_tasbeeh", onOpenTasbeeh),

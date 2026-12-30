@@ -57,17 +57,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.domain.UiSurfaceStyle
 import com.example.domain.toArabicDigits
 import com.example.service.AudioPlaybackState
 import com.example.service.AudioRepeatMode
-import com.example.ui.theme.EmeraldDeep
-import com.example.ui.theme.EmeraldPrimary
+import com.example.service.AudioTimelineState
 import com.example.ui.theme.LocalUiSurfaceStyle
 import kotlinx.coroutines.flow.StateFlow
 
@@ -463,8 +470,11 @@ fun formatSleepTimerMmSsAr(totalSec: Int): String {
 }
 
 /**
- * Floating Sanctuary Mini Audio Player with Play/Pause, Stop, Repeat indicator,
- * and isolated Sleep Timer countdown badge.
+ * Mochy-Inspired Floating Sanctuary Mini-Player Pill:
+ * - Adapts automatically to both Emerald Islamic and Lapis Sumerian palettes (Light & Dark)
+ * - Displays track artwork + live waveform overlay, marquee-safe title/artist, repeat & sleep badges
+ * - Supports horizontal swipe to skip Previous/Next, Play/Pause, Next, Stop, and tap to open Audio Studio
+ * - Renders an isolated thin bottom progress hairline so timeline ticks never recompose parent screens
  */
 @Composable
 fun FloatingSanctuaryAudioPill(
@@ -473,153 +483,292 @@ fun FloatingSanctuaryAudioPill(
     onTogglePauseResume: () -> Unit,
     onStop: () -> Unit,
     onOpenStudio: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    timelineFlow: StateFlow<AudioTimelineState>? = null,
+    artworkRes: Int? = null,
+    artworkUrl: String? = null,
+    onNextTrack: (() -> Unit)? = null,
+    onPreviousTrack: (() -> Unit)? = null
 ) {
     val visible = audioState.isActive
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
+    val pillStart = if (isDark) {
+        lerp(Color(0xFF0E1318), primary, 0.34f)
+    } else {
+        lerp(Color(0xFF06231B), primary, 0.72f)
+    }
+    val pillEnd = if (isDark) {
+        lerp(Color(0xFF141B22), primary, 0.50f)
+    } else {
+        primary
+    }
+    val accentTint = lerp(Color.White, secondary, 0.32f)
+    val interactionSource = remember { MutableInteractionSource() }
+    val context = LocalContext.current
+
     AnimatedVisibility(
         visible = visible,
-        enter = slideInVertically(spring(dampingRatio = 0.8f, stiffness = 360f)) { it } + fadeIn(tween(180)),
+        enter = slideInVertically(spring(dampingRatio = 0.78f, stiffness = 360f)) { it } + fadeIn(tween(180)),
         exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(140)),
         modifier = modifier
     ) {
         Surface(
             onClick = { onOpenStudio?.invoke() },
             enabled = onOpenStudio != null,
+            interactionSource = interactionSource,
             shape = RoundedCornerShape(22.dp),
             color = Color.Transparent,
+            shadowElevation = if (isDark) 8.dp else 6.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .pressBounce(interactionSource, pressedScale = 0.975f)
                 .clip(RoundedCornerShape(22.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(EmeraldDeep, EmeraldPrimary)
-                    )
+                .background(Brush.horizontalGradient(listOf(pillStart, pillEnd)))
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = 0.28f), secondary.copy(alpha = 0.32f))
+                    ),
+                    shape = RoundedCornerShape(22.dp)
                 )
-                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(22.dp))
-                .testTag("floating_audio_pill")
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (audioState.isBuffering) {
-                            CircularProgressIndicator(
-                                color = Color.White,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        } else {
-                            FluidWaveformBars(
-                                isPlaying = audioState.isPlaying,
-                                barColor = Color(0xFF8CF7D0)
+                .let { mod ->
+                    if (onNextTrack != null || onPreviousTrack != null) {
+                        mod.pointerInput(onNextTrack, onPreviousTrack) {
+                            var dragTotal = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { dragTotal = 0f },
+                                onHorizontalDrag = { _, dragAmount -> dragTotal += dragAmount },
+                                onDragEnd = {
+                                    if (dragTotal > 68f) {
+                                        onNextTrack?.invoke()
+                                    } else if (dragTotal < -68f) {
+                                        onPreviousTrack?.invoke()
+                                    }
+                                    dragTotal = 0f
+                                }
                             )
                         }
+                    } else {
+                        mod
                     }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                }
+                .testTag("floating_audio_pill")
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = when {
-                                    audioState.isBuffering -> "جاري التحميل..."
-                                    audioState.isPaused -> "متوقف مؤقتاً"
-                                    else -> "يُتلى الآن"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFA7F7DB),
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            if (audioState.repeatMode != AudioRepeatMode.OFF) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            val effectiveArt = artworkUrl?.takeIf { it.isNotBlank() } ?: artworkRes
+                            if (effectiveArt != null) {
+                                val req = remember(effectiveArt, context) {
+                                    ImageRequest.Builder(context)
+                                        .data(effectiveArt)
+                                        .crossfade(120)
+                                        .build()
+                                }
+                                AsyncImage(
+                                    model = req,
+                                    contentDescription = audioState.titleAr,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
                                     modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.16f))
-                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                        .fillMaxSize()
+                                        .background(Color.Black.copy(alpha = 0.36f)),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        Icons.Filled.Repeat,
-                                        contentDescription = null,
-                                        tint = Color(0xFFFFE599),
-                                        modifier = Modifier.size(10.dp)
-                                    )
-                                    Text(
-                                        text = audioState.repeatMode.shortBadge,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFFFFE599),
-                                        fontWeight = FontWeight.Bold
+                                    if (audioState.isBuffering) {
+                                        CircularProgressIndicator(
+                                            color = Color.White,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    } else {
+                                        FluidWaveformBars(
+                                            isPlaying = audioState.isPlaying,
+                                            barColor = accentTint
+                                        )
+                                    }
+                                }
+                            } else if (audioState.isBuffering) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                FluidWaveformBars(
+                                    isPlaying = audioState.isPlaying,
+                                    barColor = accentTint
+                                )
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = when {
+                                        audioState.isBuffering -> "جاري التحضير..."
+                                        audioState.isPaused -> "متوقف مؤقتاً"
+                                        audioState.artistAr.isNotBlank() -> audioState.artistAr
+                                        else -> "يعمل الآن"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accentTint,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (audioState.repeatMode != AudioRepeatMode.OFF) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.16f))
+                                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Repeat,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFFE599),
+                                            modifier = Modifier.size(10.dp)
+                                        )
+                                        Text(
+                                            text = audioState.repeatMode.shortBadge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFFFFE599),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                if (sleepTimerRemainingFlow != null && audioState.sleepTimerMinutes > 0) {
+                                    IsolatedSleepTimerChip(
+                                        sleepTimerRemainingFlow = sleepTimerRemainingFlow,
+                                        tint = accentTint
                                     )
                                 }
                             }
-                            if (sleepTimerRemainingFlow != null && audioState.sleepTimerMinutes > 0) {
-                                IsolatedSleepTimerChip(sleepTimerRemainingFlow = sleepTimerRemainingFlow)
+                            Text(
+                                text = audioState.titleAr.ifBlank { "استوديو رقيم الصوتي" },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        IconButton(
+                            onClick = onTogglePauseResume,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.20f))
+                                .testTag("floating_audio_play_pause_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (audioState.isPlaying) "إيقاف مؤقت" else "استئناف التشغيل",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        if (onNextTrack != null) {
+                            IconButton(
+                                onClick = onNextTrack,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.13f))
+                                    .testTag("floating_audio_next_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.SkipNext,
+                                    contentDescription = "التالي",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
-                        Text(
-                            text = audioState.titleAr.ifBlank { "التلاوة الصوتية" },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        IconButton(
+                            onClick = onStop,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.11f))
+                                .testTag("floating_audio_stop_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Stop,
+                                contentDescription = "إيقاف الصوت",
+                                tint = Color.White.copy(alpha = 0.9f),
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    IconButton(
-                        onClick = onTogglePauseResume,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.18f))
-                            .testTag("floating_audio_play_pause_btn")
-                    ) {
-                        Icon(
-                            imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (audioState.isPlaying) "إيقاف مؤقت" else "استئناف التلاوة",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onStop,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.12f))
-                            .testTag("floating_audio_stop_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Stop,
-                            contentDescription = "إيقاف الصوت",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                if (timelineFlow != null) {
+                    IsolatedMiniPillProgressBar(
+                        timelineFlow = timelineFlow,
+                        accentColor = accentTint
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun IsolatedMiniPillProgressBar(
+    timelineFlow: StateFlow<AudioTimelineState>,
+    accentColor: Color
+) {
+    val timeline by timelineFlow.collectAsStateWithLifecycle()
+    val progress = if (timeline.isLiveStream) 1f else timeline.progressFraction
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(2.5.dp)
+            .background(Color.White.copy(alpha = 0.14f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .height(2.5.dp)
+                .background(accentColor.copy(alpha = 0.92f))
+        )
     }
 }
 

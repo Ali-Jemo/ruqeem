@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.Sort
@@ -53,6 +54,7 @@ import com.example.data.seed.AdhkarAndSeasonsCatalog
 import com.example.data.seed.DuasCatalog
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.example.domain.AudioTrackItem
 import com.example.domain.DuaCategory
 import com.example.domain.UiSurfaceStyle
 import com.example.domain.toArabicDigits
@@ -64,6 +66,7 @@ import com.example.ui.theme.LocalUiSurfaceStyle
 
 private enum class FavoriteFilter(val labelAr: String) {
     ALL("الكل"),
+    AUDIO("الصوتيات"),
     QURAN("القرآن الكريم"),
     DUAS("الأدعية"),
     ZIYARAT("الزيارات"),
@@ -73,6 +76,11 @@ private enum class FavoriteFilter(val labelAr: String) {
 private sealed interface UnifiedFavoriteRow {
     val key: String
     val sortTitle: String
+
+    data class AudioRow(val track: AudioTrackItem) : UnifiedFavoriteRow {
+        override val key = "a_${track.id}"
+        override val sortTitle = track.titleAr
+    }
 
     data class QuranRow(val bookmark: QuranBookmarkEntity) : UnifiedFavoriteRow {
         override val key = "q_${bookmark.id}"
@@ -100,14 +108,20 @@ fun FavoritesScreen(
     onOpenDua: (String) -> Unit,
     onRemoveFavoriteDua: (String) -> Unit,
     onOpenAdhkar: () -> Unit,
-    onRemoveFavoriteDhikr: (String) -> Unit
+    onRemoveFavoriteDhikr: (String) -> Unit,
+    favoriteAudioTracks: List<AudioTrackItem> = emptyList(),
+    onPlayFavoriteAudio: (AudioTrackItem) -> Unit = {},
+    onRemoveFavoriteAudio: (String) -> Unit = {}
 ) {
     var selectedFilter by remember { mutableStateOf(FavoriteFilter.ALL) }
     var sortAlphabetical by remember { mutableStateOf(false) }
 
-    val itemsList = remember(bookmarks, favoriteDuaIds, favoriteDhikrIds, selectedFilter, sortAlphabetical) {
+    val itemsList = remember(bookmarks, favoriteDuaIds, favoriteDhikrIds, favoriteAudioTracks, selectedFilter, sortAlphabetical) {
         val raw = mutableListOf<UnifiedFavoriteRow>()
 
+        if (selectedFilter == FavoriteFilter.ALL || selectedFilter == FavoriteFilter.AUDIO) {
+            favoriteAudioTracks.forEach { raw.add(UnifiedFavoriteRow.AudioRow(it)) }
+        }
         if (selectedFilter == FavoriteFilter.ALL || selectedFilter == FavoriteFilter.QURAN) {
             bookmarks.forEach { raw.add(UnifiedFavoriteRow.QuranRow(it)) }
         }
@@ -312,6 +326,15 @@ fun FavoritesScreen(
             ) {
                 items(itemsList, key = { it.key }) { row ->
                     when (row) {
+                        is UnifiedFavoriteRow.AudioRow -> FavoriteItemCard(
+                            icon = Icons.Filled.GraphicEq,
+                            badge = "استوديو الصوت • ${row.track.category.labelAr}",
+                            title = row.track.titleAr,
+                            subtitle = "${row.track.artistAr} • ${row.track.subtitleAr}",
+                            onClick = { onPlayFavoriteAudio(row.track) },
+                            onRemove = { onRemoveFavoriteAudio(row.track.id) }
+                        )
+
                         is UnifiedFavoriteRow.QuranRow -> FavoriteItemCard(
                             icon = Icons.Filled.MenuBook,
                             badge = "القرآن الكريم",

@@ -417,7 +417,7 @@ class AdhanPlaybackService : Service() {
         val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val req = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                val req = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                     .setAudioAttributes(alarmAudioAttributes)
                     .setOnAudioFocusChangeListener(focusChangeListener)
                     .build()
@@ -428,7 +428,7 @@ class AdhanPlaybackService : Service() {
                 am.requestAudioFocus(
                     focusChangeListener,
                     AudioManager.STREAM_ALARM,
-                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
                 )
             }
         }

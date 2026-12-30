@@ -214,8 +214,9 @@ class RaqeemMediaService : Service() {
             return
         }
 
-        val artRes = queue.currentTrack?.artworkRes ?: R.drawable.img_raqeem_icon_clean
-        val artwork = loadScaledArtwork(artRes)
+        val track = queue.currentTrack
+        val artRes = track?.artworkRes ?: R.drawable.img_raqeem_icon_clean
+        val artwork = loadScaledArtwork(artRes, track?.artworkUrl)
 
         mediaSession.isActive = true
         updateMediaSessionMetadata(state, timeline, artwork)
@@ -299,6 +300,7 @@ class RaqeemMediaService : Service() {
     ): Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_OPEN_AUDIO_STUDIO, true)
         }
         val contentPending = PendingIntent.getActivity(
             this,
@@ -311,6 +313,8 @@ class RaqeemMediaService : Service() {
         val togglePending = serviceActionPendingIntent(ACTION_TOGGLE_PLAY_PAUSE, 2)
         val nextPending = serviceActionPendingIntent(ACTION_NEXT, 3)
         val stopPending = serviceActionPendingIntent(ACTION_STOP, 4)
+
+        val hasQueueControls = queue.tracks.size > 1
 
         val prevAction = Notification.Action.Builder(
             Icon.createWithResource(this, android.R.drawable.ic_media_previous),
@@ -349,7 +353,13 @@ class RaqeemMediaService : Service() {
 
         val mediaStyle = Notification.MediaStyle()
             .setMediaSession(mediaSession.sessionToken)
-            .setShowActionsInCompactView(0, 1, 2)
+            .apply {
+                if (hasQueueControls) {
+                    setShowActionsInCompactView(0, 1, 2)
+                } else {
+                    setShowActionsInCompactView(0, 1)
+                }
+            }
 
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, MEDIA_CHANNEL_ID)
@@ -368,10 +378,18 @@ class RaqeemMediaService : Service() {
             .setOngoing(state.isPlaying || state.isBuffering)
             .setOnlyAlertOnce(true)
             .setStyle(mediaStyle)
-            .addAction(prevAction)
-            .addAction(playPauseAction)
-            .addAction(nextAction)
-            .addAction(stopAction)
+
+        if (hasQueueControls) {
+            builder
+                .addAction(prevAction)
+                .addAction(playPauseAction)
+                .addAction(nextAction)
+                .addAction(stopAction)
+        } else {
+            builder
+                .addAction(playPauseAction)
+                .addAction(stopAction)
+        }
 
         if (artwork != null) {
             builder.setLargeIcon(artwork)
@@ -389,7 +407,43 @@ class RaqeemMediaService : Service() {
         )
     }
 
-    private suspend fun loadScaledArtwork(resId: Int): Bitmap? {
+    private val remoteArtworkCache = LruCache<String, Bitmap>(6)
+
+    private suspend fun loadScaledArtwork(resId: Int, artworkUrl: String? = null): Bitmap? {
+        if (!artworkUrl.isNullOrBlank()) {
+            remoteArtworkCache.get(artworkUrl)?.let { return it }
+            val fetched = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes: ByteArray? = when {
+                        artworkUrl.startsWith("file://") -> java.io.File(android.net.Uri.parse(artworkUrl).path ?: "").takeIf { it.isFile }?.readBytes()
+                        artworkUrl.startsWith("http://") || artworkUrl.startsWith("https://") -> {
+                            com.example.data.remote.NetworkClients.init(applicationContext)
+                            val req = okhttp3.Request.Builder().url(artworkUrl).get().build()
+                            com.example.data.remote.NetworkClients.okHttpClient.newCall(req).execute().use { resp ->
+                                if (resp.isSuccessful) resp.body?.bytes() else null
+                            }
+                        }
+                        else -> null
+                    }
+                    if (bytes == null || bytes.isEmpty()) return@runCatching null
+                    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                    var sample = 1
+                    while (opts.outWidth / sample > 256 || opts.outHeight / sample > 256) {
+                        sample *= 2
+                    }
+                    val decodeOpts = BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.RGB_565
+                    }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+                }.getOrNull()
+            }
+            if (fetched != null) {
+                remoteArtworkCache.put(artworkUrl, fetched)
+                return fetched
+            }
+        }
         artworkCache.get(resId)?.let { return it }
         val decoded = withContext(Dispatchers.IO) {
             runCatching {
