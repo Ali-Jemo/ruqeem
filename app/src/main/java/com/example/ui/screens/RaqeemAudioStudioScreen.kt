@@ -909,12 +909,7 @@ private fun MochyFloatingBottomChrome(
                         .width(slotWidth)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(primary.copy(alpha = if (isDark) 0.22f else 0.13f))
-                        .border(
-                            width = 0.6.dp,
-                            color = primary.copy(alpha = if (isDark) 0.28f else 0.16f),
-                            shape = CircleShape
-                        )
+                        .background(primary.copy(alpha = if (isDark) 0.24f else 0.14f))
                 )
 
                 Row(

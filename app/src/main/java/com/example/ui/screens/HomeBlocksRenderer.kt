@@ -15,6 +15,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -741,10 +742,10 @@ private fun PrayerHeroBlock(
                         interactionSource = stripInteraction,
                         shape = RoundedCornerShape(20.dp),
                         color = Color.White.copy(alpha = 0.13f),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .pressBounce(stripInteraction, 0.985f)
-                            .border(0.75.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
                             .testTag("home_all_timings_link")
                     ) {
                         Row(

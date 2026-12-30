@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -593,13 +594,9 @@ fun MushafReaderScreen(
                             onClick = { paperTheme = mode },
                             shape = RoundedCornerShape(14.dp),
                             color = mode.frameBg,
+                            border = BorderStroke(width = if (selected) 2.dp else 1.dp, color = if (selected) EmeraldPrimary else mode.accent.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .weight(1f)
-                                .border(
-                                    width = if (selected) 2.dp else 1.dp,
-                                    color = if (selected) EmeraldPrimary else mode.accent.copy(alpha = 0.35f),
-                                    shape = RoundedCornerShape(14.dp)
-                                )
                         ) {
                             Text(
                                 text = mode.labelAr,

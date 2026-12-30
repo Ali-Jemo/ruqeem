@@ -27,6 +27,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -519,12 +520,8 @@ fun QiblaScreen(
                             onClick = { selectedDest = dest },
                             shape = CircleShape,
                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background,
+                            border = if (selected) null else BorderStroke(0.85.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                             modifier = Modifier
-                                .border(
-                                    width = if (selected) 0.dp else 0.85.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                                    shape = CircleShape
-                                )
                                 .testTag("dest_chip_${dest.id}")
                         ) {
                             Text(
@@ -630,9 +627,9 @@ fun QiblaScreen(
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = alertColor.copy(alpha = 0.13f),
+                        border = BorderStroke(1.dp, alertColor.copy(alpha = 0.42f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, alertColor.copy(alpha = 0.42f), RoundedCornerShape(18.dp))
                     ) {
                         Row(
                             modifier = Modifier.padding(12.dp),

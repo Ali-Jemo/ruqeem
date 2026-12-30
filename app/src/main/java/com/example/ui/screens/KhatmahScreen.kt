@@ -4,6 +4,7 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -335,14 +336,10 @@ fun KhatmahScreen(
                                             },
                                             shape = RoundedCornerShape(16.dp),
                                             color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background,
+                                            border = BorderStroke(width = 1.dp, color = if (done) GoldLight else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .aspectRatio(1f)
-                                                .border(
-                                                    width = 1.dp,
-                                                    color = if (done) GoldLight else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                                                    shape = RoundedCornerShape(16.dp)
-                                                )
                                                 .testTag("khatmah_juz_$juz")
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {

@@ -6,6 +6,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -888,14 +889,9 @@ private fun MushafAudioStudioDock(
         tonalElevation = 0.dp,
         shadowElevation = 6.dp,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        border = BorderStroke(width = 0.9.dp, color = if (isSurahActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.32f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                width = 0.9.dp,
-                color = if (isSurahActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
-                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-            )
             .testTag("mushaf_audio_studio_dock")
     ) {
         Column(

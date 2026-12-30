@@ -5,6 +5,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -423,14 +424,10 @@ fun HomeScreen(
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.25.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
-                            .border(
-                                1.25.dp,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                                RoundedCornerShape(20.dp)
-                            )
                             .testTag("home_edit_toolbar_card")
                     ) {
                         Column(
@@ -510,14 +507,10 @@ fun HomeScreen(
                     Surface(
                         shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                                RoundedCornerShape(22.dp)
-                            )
                     ) {
                         Column(
                             modifier = Modifier
@@ -988,20 +981,10 @@ private fun EmeraldSanctuaryHeader(
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = Color.White.copy(alpha = 0.15f),
+                border = BorderStroke(width = 1.dp, brush = Brush.linearGradient( listOf( Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.14f), Color.Black.copy(alpha = 0.16f) ) )),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.linearGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.40f),
-                                Color.White.copy(alpha = 0.14f),
-                                Color.Black.copy(alpha = 0.16f)
-                            )
-                        ),
-                        shape = RoundedCornerShape(24.dp)
-                    )
                     .testTag("home_prayer_pill")
             ) {
                 Row(
@@ -1110,18 +1093,9 @@ private fun EmeraldSanctuaryHeader(
                             bottomEnd = 6.dp
                         ),
                         color = Color(0xFFF3C63B),
+                        border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.55f)),
                         modifier = Modifier
                             .size(50.dp)
-                            .border(
-                                1.2.dp,
-                                Color.White.copy(alpha = 0.55f),
-                                RoundedCornerShape(
-                                    topStart = 24.dp,
-                                    topEnd = 24.dp,
-                                    bottomStart = 24.dp,
-                                    bottomEnd = 6.dp
-                                )
-                            )
                             .testTag("home_qibla_pin")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -1140,10 +1114,10 @@ private fun EmeraldSanctuaryHeader(
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = Color.White.copy(alpha = 0.14f),
+                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.20f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .border(0.75.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(18.dp))
             ) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
@@ -1291,9 +1265,8 @@ private fun SanctuaryGlassPill(
         onClick = onClick,
         shape = CircleShape,
         color = Color.White.copy(alpha = 0.17f),
+        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
         modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape)
             .testTag(tag)
     ) {
         Text(
@@ -2187,14 +2160,10 @@ private fun HomeAudioShowcaseCard(
                     onClick = { onOpenAudioSearch("", true) },
                     shape = CircleShape,
                     color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.56f else 0.65f),
+                    border = BorderStroke(width = 0.85.dp, color = primary.copy(alpha = if (isDark) 0.24f else 0.18f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(42.dp)
-                        .border(
-                            width = 0.85.dp,
-                            color = primary.copy(alpha = if (isDark) 0.24f else 0.18f),
-                            shape = CircleShape
-                        )
                         .testTag("home_audio_search_pill")
                 ) {
                     Row(
@@ -2231,11 +2200,7 @@ private fun HomeAudioShowcaseCard(
                             onClick = { onOpenAudioSearch(topic, false) },
                             shape = CircleShape,
                             color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.55f),
-                            modifier = Modifier.border(
-                                width = 0.7.dp,
-                                color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.32f else 0.45f),
-                                shape = CircleShape
-                            )
+                            border = BorderStroke(width = 0.7.dp, color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.32f else 0.45f))
                         ) {
                             Text(
                                 text = topic,
@@ -2258,13 +2223,9 @@ private fun HomeAudioShowcaseCard(
                         onClick = onOpenAudioFullPlayer,
                         shape = RoundedCornerShape(15.dp),
                         color = primary.copy(alpha = if (isDark) 0.16f else 0.09f),
+                        border = BorderStroke(width = 0.75.dp, color = primary.copy(alpha = if (isDark) 0.32f else 0.22f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(
-                                width = 0.75.dp,
-                                color = primary.copy(alpha = if (isDark) 0.32f else 0.22f),
-                                shape = RoundedCornerShape(15.dp)
-                            )
                             .testTag("home_audio_live_strip")
                     ) {
                         Row(

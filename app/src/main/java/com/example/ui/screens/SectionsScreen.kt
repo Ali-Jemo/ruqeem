@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -583,12 +584,8 @@ fun SectionsScreen(
                                     onClick = { activeFilter = group },
                                     shape = CircleShape,
                                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                    border = if (selected) null else BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier
-                                        .border(
-                                            width = if (selected) 0.dp else 0.8.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant,
-                                            shape = CircleShape
-                                        )
                                         .testTag("sec_filter_${group.name.lowercase()}")
                                 ) {
                                     Text(
@@ -754,17 +751,11 @@ private fun MushafBentoBanner(
         shape = shape,
         color = EmeraldDeep,
         shadowElevation = 4.dp,
+        border = BorderStroke(width = 1.dp, brush = Brush.linearGradient( listOf(GoldLight.copy(alpha = 0.7f), Color.White.copy(alpha = 0.16f)) )),
         modifier = Modifier
             .fillMaxWidth()
             .height(146.dp)
             .pressBounce(interactionSource, pressedScale = 0.985f)
-            .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(
-                    listOf(GoldLight.copy(alpha = 0.7f), Color.White.copy(alpha = 0.16f))
-                ),
-                shape = shape
-            )
             .testTag("spot_quran")
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -802,7 +793,7 @@ private fun MushafBentoBanner(
                     Surface(
                         shape = CircleShape,
                         color = Color(0xAA062920),
-                        modifier = Modifier.border(0.7.dp, GoldLight.copy(alpha = 0.55f), CircleShape)
+                        border = BorderStroke(0.7.dp, GoldLight.copy(alpha = 0.55f))
                     ) {
                         Text(
                             text = "١١٤ سورة • ٦٠٤ صفحات بدون إنترنت",
@@ -868,7 +859,7 @@ private fun MushafBentoBanner(
                             onClick = onOpenQuranIndex,
                             shape = CircleShape,
                             color = Color.White.copy(alpha = 0.18f),
-                            modifier = Modifier.border(0.7.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                            border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.35f))
                         ) {
                             Text(
                                 text = "فهرس السور والبحث",
@@ -903,14 +894,10 @@ private fun BentoArtworkTile(
         shape = shape,
         color = Color(0xFF071A15),
         shadowElevation = 3.dp,
+        border = BorderStroke(width = 0.9.dp, color = GoldLight.copy(alpha = 0.38f)),
         modifier = modifier
             .height(118.dp)
             .pressBounce(interactionSource, pressedScale = 0.975f)
-            .border(
-                width = 0.9.dp,
-                color = GoldLight.copy(alpha = 0.38f),
-                shape = shape
-            )
             .testTag(tag)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -937,10 +924,10 @@ private fun BentoArtworkTile(
             Surface(
                 shape = CircleShape,
                 color = Color(0xAA06241C),
+                border = BorderStroke(0.6.dp, GoldLight.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(9.dp)
-                    .border(0.6.dp, GoldLight.copy(alpha = 0.45f), CircleShape)
             ) {
                 Text(
                     text = badgeAr,
@@ -995,15 +982,11 @@ private fun PilgrimageWideBanner(
         shape = shape,
         color = Color(0xFF071A15),
         shadowElevation = 3.dp,
+        border = BorderStroke(width = 0.9.dp, color = GoldAntique.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
             .height(104.dp)
             .pressBounce(interactionSource, pressedScale = 0.985f)
-            .border(
-                width = 0.9.dp,
-                color = GoldAntique.copy(alpha = 0.45f),
-                shape = shape
-            )
             .testTag("sec_arbaeen")
     ) {
         Box(modifier = Modifier.fillMaxSize()) {

@@ -23,6 +23,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -1450,7 +1451,7 @@ private fun MochyFloatingTopStatusPill(
                     onClick = onOpenSleepTimer,
                     shape = CircleShape,
                     color = palette.glassFill,
-                    modifier = Modifier.border(0.75.dp, palette.glassBorder, CircleShape)
+                    border = BorderStroke(0.75.dp, palette.glassBorder)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp),
@@ -1482,7 +1483,7 @@ private fun MochyFloatingTopStatusPill(
                     onClick = onOpenSpeedPitch,
                     shape = CircleShape,
                     color = palette.glassFill,
-                    modifier = Modifier.border(0.75.dp, palette.glassBorder, CircleShape)
+                    border = BorderStroke(0.75.dp, palette.glassBorder)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp),
@@ -1900,7 +1901,7 @@ private fun MochyExpandMenuOverlay(
                         shape = CircleShape,
                         color = palette.bubbleFill,
                         shadowElevation = if (palette.isLightSurface) 8.dp else 12.dp,
-                        modifier = Modifier.border(0.75.dp, palette.glassBorder, CircleShape)
+                        border = BorderStroke(0.75.dp, palette.glassBorder)
                     ) {
                         Row(
                             modifier = Modifier.padding(start = 15.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
@@ -1935,7 +1936,7 @@ private fun MochyExpandMenuOverlay(
                     shape = CircleShape,
                     color = palette.bubbleFill,
                     shadowElevation = if (palette.isLightSurface) 10.dp else 14.dp,
-                    modifier = Modifier.border(0.75.dp, palette.glassBorder, CircleShape)
+                    border = BorderStroke(0.75.dp, palette.glassBorder)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -3095,9 +3096,9 @@ private fun MochyVolumeAndActionPillsBar(
                 onClick = onOpenAudioLab,
                 shape = CircleShape,
                 color = palette.glassFill,
+                border = BorderStroke(0.75.dp, palette.glassBorder),
                 modifier = Modifier
                     .height(40.dp)
-                    .border(0.75.dp, palette.glassBorder, CircleShape)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 15.dp),
@@ -3153,9 +3154,9 @@ private fun MochySplitPagesPill(
     Surface(
         shape = CircleShape,
         color = palette.glassFill,
+        border = BorderStroke(0.75.dp, palette.glassBorder),
         modifier = modifier
             .height(40.dp)
-            .border(0.75.dp, palette.glassBorder, CircleShape)
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -3637,11 +3638,7 @@ private fun OffsetChip(
         onClick = onClick,
         shape = CircleShape,
         color = if (highlighted) palette.accent.copy(alpha = 0.22f) else palette.pillFill,
-        modifier = Modifier.border(
-            width = 0.7.dp,
-            color = if (highlighted) palette.accent else palette.glassBorder,
-            shape = CircleShape
-        )
+        border = BorderStroke(width = 0.7.dp, color = if (highlighted) palette.accent else palette.glassBorder)
     ) {
         Text(
             text = label,
@@ -4067,11 +4064,7 @@ private fun QueueActionPill(
         onClick = onClick,
         shape = CircleShape,
         color = if (active) palette.accent.copy(alpha = 0.20f) else palette.pillFill,
-        modifier = Modifier.border(
-            width = 0.75.dp,
-            color = if (active) palette.accent.copy(alpha = 0.65f) else palette.glassBorder,
-            shape = CircleShape
-        )
+        border = BorderStroke(width = 0.75.dp, color = if (active) palette.accent.copy(alpha = 0.65f) else palette.glassBorder)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.5.dp),
@@ -5081,13 +5074,9 @@ private fun MochyPlayerStudioSheet(
                         onClick = { onSelectSeekBarStyle(style) },
                         shape = RoundedCornerShape(16.dp),
                         color = if (selected) primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(width = if (selected) 1.5.dp else 0.8.dp, color = if (selected) primary else MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(
-                                width = if (selected) 1.5.dp else 0.8.dp,
-                                color = if (selected) primary else MaterialTheme.colorScheme.outlineVariant,
-                                shape = RoundedCornerShape(16.dp)
-                            )
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -5210,13 +5199,9 @@ private fun StudioOptionCard(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         color = if (selected) primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(width = if (selected) 1.5.dp else 0.8.dp, color = if (selected) primary else MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                width = if (selected) 1.5.dp else 0.8.dp,
-                color = if (selected) primary else MaterialTheme.colorScheme.outlineVariant,
-                shape = RoundedCornerShape(16.dp)
-            )
     ) {
         Row(
             modifier = Modifier

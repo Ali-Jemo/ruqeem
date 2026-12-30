@@ -16,6 +16,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -788,10 +789,10 @@ fun SanctuaryPosterSkin(
                 Surface(
                     shape = CircleShape,
                     color = deepScrim.copy(alpha = 0.68f),
+                    border = BorderStroke(0.75.dp, metallicLight.copy(alpha = 0.48f)),
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(12.dp)
-                        .border(0.75.dp, metallicLight.copy(alpha = 0.48f), CircleShape)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
@@ -1174,13 +1175,9 @@ fun SyncedTextLyricsCard(
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = Color.Black.copy(alpha = 0.28f),
+            border = BorderStroke(width = 1.dp, color = Color.White.copy(alpha = 0.14f)),
             modifier = modifier
                 .fillMaxWidth()
-                .border(
-                    width = 1.dp,
-                    color = Color.White.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(22.dp)
-                )
         ) {
             cardContent()
         }

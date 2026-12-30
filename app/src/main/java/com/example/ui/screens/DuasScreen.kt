@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -485,20 +486,10 @@ private fun ZiyaratShrinePhotoCard(
         shape = shape,
         color = Color(0xFF071B16),
         shadowElevation = if (isSelected) 8.dp else 4.dp,
+        border = BorderStroke(width = if (isSelected) 2.dp else 1.2.dp, brush = Brush.linearGradient( listOf( GoldLight.copy(alpha = if (isSelected) 0.95f else 0.55f), Color.White.copy(alpha = 0.22f), GoldLight.copy(alpha = 0.35f) ) )),
         modifier = modifier
             .height(cardHeight)
             .pressBounce(interactionSource, pressedScale = 0.978f)
-            .border(
-                width = if (isSelected) 2.dp else 1.2.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        GoldLight.copy(alpha = if (isSelected) 0.95f else 0.55f),
-                        Color.White.copy(alpha = 0.22f),
-                        GoldLight.copy(alpha = 0.35f)
-                    )
-                ),
-                shape = shape
-            )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             RaqeemAsyncImage(
@@ -536,7 +527,7 @@ private fun ZiyaratShrinePhotoCard(
                 Surface(
                     shape = CircleShape,
                     color = Color(0x9906241C),
-                    modifier = Modifier.border(0.75.dp, GoldLight.copy(alpha = 0.45f), CircleShape)
+                    border = BorderStroke(0.75.dp, GoldLight.copy(alpha = 0.45f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -621,7 +612,7 @@ private fun ZiyaratShrinePhotoCard(
                     Surface(
                         shape = CircleShape,
                         color = GoldLight.copy(alpha = 0.20f),
-                        modifier = Modifier.border(0.8.dp, GoldLight.copy(alpha = 0.65f), CircleShape)
+                        border = BorderStroke(0.8.dp, GoldLight.copy(alpha = 0.65f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),

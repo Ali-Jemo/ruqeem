@@ -12,6 +12,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -301,13 +302,9 @@ fun MochyHomeTab(
                     onClick = { onOpenSearchWithQuery("") },
                     shape = CircleShape,
                     color = if (isDark) colorScheme.surfaceVariant.copy(alpha = 0.65f) else colorScheme.surface,
+                    border = BorderStroke(width = 0.8.dp, color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.5f else 0.7f)),
                     modifier = Modifier
                         .size(40.dp)
-                        .border(
-                            width = 0.8.dp,
-                            color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.5f else 0.7f),
-                            shape = CircleShape
-                        )
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -339,11 +336,7 @@ fun MochyHomeTab(
                         } else {
                             colorScheme.surface
                         },
-                        modifier = Modifier.border(
-                            width = 0.75.dp,
-                            color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.42f else 0.62f),
-                            shape = CircleShape
-                        )
+                        border = BorderStroke(width = 0.75.dp, color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.42f else 0.62f))
                     ) {
                         Text(
                             text = chip,
@@ -558,14 +551,10 @@ fun MochyHomeTab(
                         onClick = { onOpenSearchWithQuery("") },
                         shape = RoundedCornerShape(18.dp),
                         color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.48f else 0.65f),
+                        border = BorderStroke(width = 0.8.dp, color = colorScheme.primary.copy(alpha = 0.30f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp)
-                            .border(
-                                width = 0.8.dp,
-                                color = colorScheme.primary.copy(alpha = 0.30f),
-                                shape = RoundedCornerShape(18.dp)
-                            )
                     ) {
                         Row(
                             modifier = Modifier
@@ -774,14 +763,10 @@ private fun HopInFlushTile(
         interactionSource = interactionSource,
         shape = RoundedCornerShape(16.dp),
         color = if (isDark) colorScheme.surfaceVariant.copy(alpha = 0.56f) else colorScheme.surface,
+        border = BorderStroke(width = 0.75.dp, color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.42f else 0.62f)),
         modifier = modifier
             .height(60.dp)
             .pressBounce(interactionSource, pressedScale = 0.97f)
-            .border(
-                width = 0.75.dp,
-                color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.42f else 0.62f),
-                shape = RoundedCornerShape(16.dp)
-            )
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -871,18 +856,12 @@ private fun MochyHeroMixCard(
         interactionSource = interactionSource,
         shape = RoundedCornerShape(24.dp),
         color = Color.Transparent,
+        border = BorderStroke(width = 0.9.dp, brush = Brush.linearGradient( listOf(Color.White.copy(alpha = 0.24f), colorScheme.primary.copy(alpha = 0.40f)) )),
         modifier = Modifier
             .fillMaxWidth()
             .height(228.dp)
             .pressBounce(interactionSource, pressedScale = 0.985f)
             .clip(RoundedCornerShape(24.dp))
-            .border(
-                width = 0.9.dp,
-                brush = Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = 0.24f), colorScheme.primary.copy(alpha = 0.40f))
-                ),
-                shape = RoundedCornerShape(24.dp)
-            )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Image(
@@ -997,7 +976,7 @@ private fun MochyHeroMixCard(
                             onClick = onShuffleMix,
                             shape = CircleShape,
                             color = Color.White.copy(alpha = 0.18f),
-                            modifier = Modifier.border(0.8.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                            border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.28f))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
@@ -1160,16 +1139,12 @@ private fun LiveRadioMochyCard(
         interactionSource = interactionSource,
         shape = RoundedCornerShape(20.dp),
         color = Color.Transparent,
+        border = BorderStroke(width = if (isActive) 1.5.dp else 0.8.dp, color = if (isActive) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.5f)),
         modifier = Modifier
             .width(196.dp)
             .height(120.dp)
             .pressBounce(interactionSource, pressedScale = 0.97f)
             .clip(RoundedCornerShape(20.dp))
-            .border(
-                width = if (isActive) 1.5.dp else 0.8.dp,
-                color = if (isActive) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(20.dp)
-            )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             MochyArtworkImage(
@@ -1470,14 +1445,10 @@ fun MochyLibraryTab(
                 Surface(
                     shape = CircleShape,
                     color = if (isDark) Color(0xFF141416) else colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                    border = BorderStroke(width = 0.8.dp, color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.42f else 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp)
-                        .border(
-                            width = 0.8.dp,
-                            color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.42f else 0.55f),
-                            shape = CircleShape
-                        )
                 ) {
                     Row(
                         modifier = Modifier
@@ -1997,14 +1968,10 @@ fun MochyLibraryTab(
                                 onClick = { showCreatePlaylistDialog = true },
                                 shape = RoundedCornerShape(18.dp),
                                 color = colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.10f),
+                                border = BorderStroke(width = 0.85.dp, color = colorScheme.primary.copy(alpha = 0.35f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 20.dp)
-                                    .border(
-                                        width = 0.85.dp,
-                                        color = colorScheme.primary.copy(alpha = 0.35f),
-                                        shape = RoundedCornerShape(18.dp)
-                                    )
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -2255,14 +2222,10 @@ fun MochyLibraryTab(
                             onClick = onImportLocalClicked,
                             shape = RoundedCornerShape(18.dp),
                             color = colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.10f),
+                            border = BorderStroke(width = 0.85.dp, color = colorScheme.primary.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp)
-                                .border(
-                                    width = 0.85.dp,
-                                    color = colorScheme.primary.copy(alpha = 0.35f),
-                                    shape = RoundedCornerShape(18.dp)
-                                )
                         ) {
                             Row(
                                 modifier = Modifier
@@ -2377,11 +2340,7 @@ fun MochyLibraryTab(
                                     } else {
                                         colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.65f)
                                     },
-                                    modifier = Modifier.border(
-                                        width = if (selected) 1.2.dp else 0.7.dp,
-                                        color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                        shape = CircleShape
-                                    )
+                                    border = BorderStroke(width = if (selected) 1.2.dp else 0.7.dp, color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f))
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -3302,11 +3261,7 @@ fun MochyAudioLabTab(
                                     },
                                     shape = CircleShape,
                                     color = if (selected) colorScheme.primary else colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.50f else 0.72f),
-                                    modifier = Modifier.border(
-                                        width = if (selected) 1.2.dp else 0.7.dp,
-                                        color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                        shape = CircleShape
-                                    )
+                                    border = if (selected) null else BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.5f))
                                 ) {
                                     Text(
                                         text = preset.labelAr,
@@ -3570,13 +3525,9 @@ fun MochyAudioLabTab(
                                             } else {
                                                 colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.48f else 0.60f)
                                             },
+                                            border = BorderStroke(width = if (selected) 1.3.dp else 0.7.dp, color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .border(
-                                                    width = if (selected) 1.3.dp else 0.7.dp,
-                                                    color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                                    shape = RoundedCornerShape(15.dp)
-                                                )
                                         ) {
                                             Column(
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -3748,13 +3699,9 @@ fun MochyAudioLabTab(
                                         } else {
                                             colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.48f else 0.60f)
                                         },
+                                        border = BorderStroke(width = if (selected) 1.3.dp else 0.7.dp, color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .border(
-                                                width = if (selected) 1.3.dp else 0.7.dp,
-                                                color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                                shape = RoundedCornerShape(15.dp)
-                                            )
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(11.dp),
@@ -4085,13 +4032,9 @@ fun MochyAudioLabTab(
                                             } else {
                                                 colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.48f else 0.60f)
                                             },
+                                            border = BorderStroke(width = if (isCurrent) 1.3.dp else 0.7.dp, color = if (isCurrent) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .border(
-                                                    width = if (isCurrent) 1.3.dp else 0.7.dp,
-                                                    color = if (isCurrent) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                                    shape = RoundedCornerShape(15.dp)
-                                                )
                                         ) {
                                             Column(
                                                 modifier = Modifier.padding(12.dp),
@@ -4215,13 +4158,9 @@ fun MochyAudioLabTab(
                                     } else {
                                         colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.44f else 0.55f)
                                     },
+                                    border = BorderStroke(width = if (selected) 1.3.dp else 0.7.dp, color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .border(
-                                            width = if (selected) 1.3.dp else 0.7.dp,
-                                            color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                            shape = RoundedCornerShape(15.dp)
-                                        )
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -4291,13 +4230,9 @@ fun MochyAudioLabTab(
                                     } else {
                                         colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.44f else 0.55f)
                                     },
+                                    border = BorderStroke(width = if (selected) 1.3.dp else 0.7.dp, color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .border(
-                                            width = if (selected) 1.3.dp else 0.7.dp,
-                                            color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                            shape = RoundedCornerShape(15.dp)
-                                        )
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -4359,13 +4294,9 @@ fun MochyAudioLabTab(
                                         } else {
                                             colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.44f else 0.55f)
                                         },
+                                        border = BorderStroke(width = if (selected) 1.3.dp else 0.7.dp, color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .border(
-                                                width = if (selected) 1.3.dp else 0.7.dp,
-                                                color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                                shape = RoundedCornerShape(16.dp)
-                                            )
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(14.dp),
@@ -4705,14 +4636,16 @@ private fun EditorialSurfaceCard(
             onClick = onClick,
             shape = shape,
             color = containerColor,
-            modifier = modifier.border(0.8.dp, borderColor, shape),
+            border = BorderStroke(0.8.dp, borderColor),
+            modifier = modifier,
             content = content
         )
     } else {
         Surface(
             shape = shape,
             color = containerColor,
-            modifier = modifier.border(0.8.dp, borderColor, shape),
+            border = BorderStroke(0.8.dp, borderColor),
+            modifier = modifier,
             content = content
         )
     }
@@ -4773,15 +4706,11 @@ private fun MochyLibraryCategoryTile(
         interactionSource = interactionSource,
         shape = RoundedCornerShape(16.dp),
         color = Color.Transparent,
+        border = BorderStroke(width = 0.8.dp, color = accentColor.copy(alpha = if (isDark) 0.32f else 0.24f)),
         modifier = modifier
             .height(82.dp)
             .pressBounce(interactionSource, pressedScale = 0.97f)
             .clip(RoundedCornerShape(16.dp))
-            .border(
-                width = 0.8.dp,
-                color = accentColor.copy(alpha = if (isDark) 0.32f else 0.24f),
-                shape = RoundedCornerShape(16.dp)
-            )
     ) {
         Box(
             modifier = Modifier
@@ -4859,16 +4788,12 @@ private fun MochyLibraryWideHighlightCard(
         interactionSource = interactionSource,
         shape = RoundedCornerShape(18.dp),
         color = Color.Transparent,
+        border = BorderStroke(width = 0.85.dp, color = accentColor.copy(alpha = if (isDark) 0.36f else 0.28f)),
         modifier = modifier
             .fillMaxWidth()
             .height(92.dp)
             .pressBounce(interactionSource, pressedScale = 0.985f)
             .clip(RoundedCornerShape(18.dp))
-            .border(
-                width = 0.85.dp,
-                color = accentColor.copy(alpha = if (isDark) 0.36f else 0.28f),
-                shape = RoundedCornerShape(18.dp)
-            )
     ) {
         Box(
             modifier = Modifier
@@ -5551,11 +5476,7 @@ private fun AudioLabSectionPill(
         onClick = onClick,
         shape = CircleShape,
         color = bg,
-        modifier = Modifier.border(
-            width = if (selected) 1.2.dp else 0.7.dp,
-            color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f),
-            shape = CircleShape
-        )
+        border = if (selected) null else BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),

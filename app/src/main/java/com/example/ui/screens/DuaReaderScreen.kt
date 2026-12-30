@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -257,10 +258,10 @@ fun DuaReaderPane(
                             Surface(
                                 shape = CircleShape,
                                 color = Color(0x9906241C),
+                                border = BorderStroke(0.75.dp, GoldLight.copy(alpha = 0.5f)),
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
                                     .padding(top = 14.dp)
-                                    .border(0.75.dp, GoldLight.copy(alpha = 0.5f), CircleShape)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),

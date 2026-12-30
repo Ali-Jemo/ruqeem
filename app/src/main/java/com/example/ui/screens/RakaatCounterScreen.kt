@@ -14,6 +14,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -373,12 +374,8 @@ fun RakaatCounterScreen(
                             },
                             shape = CircleShape,
                             color = bg,
+                            border = if (selected) null else BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                             modifier = Modifier
-                                .border(
-                                    width = if (selected) 0.dp else 0.9.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                                    shape = CircleShape
-                                )
                                 .testTag("rakaat_preset_${preset.id}")
                         ) {
                             Row(
@@ -418,12 +415,8 @@ fun RakaatCounterScreen(
                             onClick = { showCustomPrayerDialog = true },
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            border = BorderStroke(width = 1.dp, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                             modifier = Modifier
-                                .border(
-                                    width = 1.dp,
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                                    shape = CircleShape
-                                )
                                 .testTag("add_custom_prayer_btn")
                         ) {
                             Row(
@@ -565,7 +558,7 @@ fun RakaatCounterScreen(
                             Surface(
                                 shape = CircleShape,
                                 color = GoldLight.copy(alpha = 0.18f),
-                                modifier = Modifier.border(0.75.dp, GoldLight.copy(alpha = 0.45f), CircleShape)
+                                border = BorderStroke(0.75.dp, GoldLight.copy(alpha = 0.45f))
                             ) {
                                 Text(
                                     text = milestoneBadge,
@@ -635,11 +628,7 @@ fun RakaatCounterScreen(
                                 Surface(
                                     shape = CircleShape,
                                     color = if (lit) GoldLight else Color.White.copy(alpha = 0.14f),
-                                    modifier = Modifier.border(
-                                        width = 1.dp,
-                                        color = if (lit) Color.White else GoldLight.copy(alpha = 0.35f),
-                                        shape = CircleShape
-                                    )
+                                    border = BorderStroke(width = 1.dp, color = if (lit) Color.White else GoldLight.copy(alpha = 0.35f))
                                 ) {
                                     Text(
                                         text = if (i == 1) "السجدة ١" else "السجدة ٢",
@@ -669,6 +658,7 @@ fun RakaatCounterScreen(
                                 interactionSource = orbInteraction,
                                 shape = CircleShape,
                                 color = Color.Transparent,
+                                border = BorderStroke(width = 2.dp, color = GoldLight.copy(alpha = 0.85f)),
                                 modifier = Modifier
                                     .size(126.dp)
                                     .pressBounce(orbInteraction, pressedScale = 0.92f)
@@ -681,11 +671,6 @@ fun RakaatCounterScreen(
                                                 listOf(Color(0xFF149E76), Color(0xFF095944))
                                             }
                                         )
-                                    )
-                                    .border(
-                                        width = 2.dp,
-                                        color = GoldLight.copy(alpha = 0.85f),
-                                        shape = CircleShape
                                     )
                                     .testTag("manual_sajdah_btn")
                             ) {
@@ -770,9 +755,9 @@ fun RakaatCounterScreen(
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = Color(0xFFF59E0B).copy(alpha = 0.22f),
+                                border = BorderStroke(0.9.dp, Color(0xFFFBBF24).copy(alpha = 0.55f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(0.9.dp, Color(0xFFFBBF24).copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1027,11 +1012,8 @@ private fun RakaatStepperPill(
     Surface(
         shape = RoundedCornerShape(13.dp),
         color = pillBg,
-        modifier = modifier.border(
-            width = if (isCurrent) 1.5.dp else 0.dp,
-            color = if (isCurrent) GoldAntique else Color.Transparent,
-            shape = RoundedCornerShape(13.dp)
-        )
+        border = if (isCurrent) BorderStroke(1.5.dp, GoldAntique) else null,
+        modifier = modifier
     ) {
         Row(
             modifier = Modifier.padding(vertical = 9.dp, horizontal = 4.dp),

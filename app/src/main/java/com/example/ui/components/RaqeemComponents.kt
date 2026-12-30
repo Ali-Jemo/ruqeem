@@ -374,22 +374,21 @@ fun QuickToolTile(
             .testTag(testTagName),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    accentColor.copy(alpha = 0.35f),
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                )
+            )
+        ),
         tonalElevation = 2.dp,
         shadowElevation = 2.dp
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(
-                    width = 1.dp,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            accentColor.copy(alpha = 0.35f),
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                        )
-                    ),
-                    shape = RoundedCornerShape(22.dp)
-                )
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(

@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -805,14 +806,10 @@ fun MochySearchTab(
                             },
                             shape = RoundedCornerShape(16.dp),
                             color = colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.11f),
+                            border = BorderStroke(width = 0.8.dp, color = colorScheme.primary.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp, vertical = 12.dp)
-                                .border(
-                                    width = 0.8.dp,
-                                    color = colorScheme.primary.copy(alpha = 0.35f),
-                                    shape = RoundedCornerShape(16.dp)
-                                )
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1012,14 +1009,10 @@ fun MochySearchTab(
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),
                                     color = colorScheme.errorContainer.copy(alpha = if (isDark) 0.28f else 0.60f),
+                                    border = BorderStroke(width = 0.8.dp, color = colorScheme.error.copy(alpha = 0.35f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 20.dp, vertical = 8.dp)
-                                        .border(
-                                            width = 0.8.dp,
-                                            color = colorScheme.error.copy(alpha = 0.35f),
-                                            shape = RoundedCornerShape(16.dp)
-                                        )
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -1275,14 +1268,10 @@ fun MochySearchTab(
                                 Surface(
                                     shape = RoundedCornerShape(22.dp),
                                     color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.42f else 0.55f),
+                                    border = BorderStroke(width = 0.7.dp, color = colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 20.dp, vertical = 20.dp)
-                                        .border(
-                                            width = 0.7.dp,
-                                            color = colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                            shape = RoundedCornerShape(22.dp)
-                                        )
                                 ) {
                                     Column(
                                         modifier = Modifier
@@ -1422,13 +1411,9 @@ internal fun MochyCircleBackButton(
         onClick = onClick,
         shape = CircleShape,
         color = if (isDark) colorScheme.surfaceVariant.copy(alpha = 0.65f) else colorScheme.surface,
+        border = BorderStroke(width = 0.8.dp, color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.5f else 0.7f)),
         modifier = modifier
             .size(40.dp)
-            .border(
-                width = 0.8.dp,
-                color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.5f else 0.7f),
-                shape = CircleShape
-            )
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -2126,11 +2111,7 @@ private fun MochyOnlineCollectionSheet(
                     onClick = { onSearchMore(target.title) },
                     shape = CircleShape,
                     color = colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.10f),
-                    modifier = Modifier.border(
-                        width = 0.8.dp,
-                        color = colorScheme.primary.copy(alpha = 0.35f),
-                        shape = CircleShape
-                    )
+                    border = BorderStroke(width = 0.8.dp, color = colorScheme.primary.copy(alpha = 0.35f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
@@ -2340,13 +2321,9 @@ private fun MochySearchPillField(
         shape = CircleShape,
         color = bgColor,
         tonalElevation = 0.dp,
+        border = BorderStroke(width = if (isFocused) 1.4.dp else 0.8.dp, color = borderColor),
         modifier = modifier
             .height(48.dp)
-            .border(
-                width = if (isFocused) 1.4.dp else 0.8.dp,
-                color = borderColor,
-                shape = CircleShape
-            )
     ) {
         Row(
             modifier = Modifier
@@ -2429,11 +2406,8 @@ private fun DirectLinkDetectedCard(
         onClick = onPlay,
         shape = RoundedCornerShape(16.dp),
         color = colorScheme.primaryContainer.copy(alpha = if (isDark) 0.55f else 0.85f),
-        modifier = modifier.border(
-            width = 0.9.dp,
-            color = colorScheme.primary.copy(alpha = 0.45f),
-            shape = RoundedCornerShape(16.dp)
-        )
+        border = BorderStroke(width = 0.9.dp, color = colorScheme.primary.copy(alpha = 0.45f)),
+        modifier = modifier
     ) {
         Row(
             modifier = Modifier
@@ -2497,9 +2471,9 @@ private fun SearchHistoryChip(
     Surface(
         shape = CircleShape,
         color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.72f),
+        border = BorderStroke(0.7.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier
             .clip(CircleShape)
-            .border(0.7.dp, colorScheme.outlineVariant.copy(alpha = 0.45f), CircleShape)
             .clickable(onClick = onSelect)
     ) {
         Row(
@@ -2550,11 +2524,7 @@ private fun UniversalTopicChip(
         onClick = onClick,
         shape = CircleShape,
         color = if (isDark) colorScheme.surfaceVariant.copy(alpha = 0.58f) else colorScheme.surface,
-        modifier = Modifier.border(
-            width = 0.75.dp,
-            color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.45f else 0.65f),
-            shape = CircleShape
-        )
+        border = BorderStroke(width = 0.75.dp, color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.45f else 0.65f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
@@ -2608,15 +2578,11 @@ private fun MochyMoodCategoryTile(
         interactionSource = interactionSource,
         shape = RoundedCornerShape(16.dp),
         color = Color.Transparent,
+        border = BorderStroke(width = 0.75.dp, color = accent.copy(alpha = if (isDark) 0.36f else 0.26f)),
         modifier = modifier
             .height(78.dp)
             .pressBounce(interactionSource, pressedScale = 0.97f)
             .clip(RoundedCornerShape(16.dp))
-            .border(
-                width = 0.75.dp,
-                color = accent.copy(alpha = if (isDark) 0.36f else 0.26f),
-                shape = RoundedCornerShape(16.dp)
-            )
     ) {
         Box(
             modifier = Modifier
@@ -2822,13 +2788,9 @@ private fun MochyCompactFilterPill(
         onClick = onClick,
         shape = CircleShape,
         color = bgColor,
+        border = BorderStroke(width = if (selected) 1.1.dp else 0.75.dp, color = borderColor),
         modifier = Modifier
             .height(32.dp)
-            .border(
-                width = if (selected) 1.1.dp else 0.75.dp,
-                color = borderColor,
-                shape = CircleShape
-            )
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -2867,15 +2829,11 @@ private fun MochyTopResultCard(
         interactionSource = interactionSource,
         shape = RoundedCornerShape(22.dp),
         color = Color.Transparent,
+        border = BorderStroke(width = 0.9.dp, color = colorScheme.primary.copy(alpha = 0.35f)),
         modifier = modifier
             .heightIn(min = 148.dp)
             .pressBounce(interactionSource, pressedScale = 0.985f)
             .clip(RoundedCornerShape(22.dp))
-            .border(
-                width = 0.9.dp,
-                color = colorScheme.primary.copy(alpha = 0.35f),
-                shape = RoundedCornerShape(22.dp)
-            )
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             // Blurred Cover Art Backdrop

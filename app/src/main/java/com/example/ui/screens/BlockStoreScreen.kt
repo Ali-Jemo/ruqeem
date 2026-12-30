@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -192,11 +193,11 @@ fun BlockStoreScreen(
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 760.dp)
                     .padding(horizontal = 20.dp, vertical = 10.dp)
-                    .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f), CircleShape)
             ) {
                 Row(
                     modifier = Modifier
@@ -387,12 +388,8 @@ private fun DesktopWidgetsStudioTab(
                         shape = CircleShape,
                         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                         shadowElevation = if (isSelected) 2.dp else 0.5.dp,
+                        border = if (isSelected) null else BorderStroke(0.75.dp, if (isSelected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)),
                         modifier = Modifier
-                            .border(
-                                width = if (isSelected) 0.dp else 0.75.dp,
-                                color = if (isSelected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f),
-                                shape = CircleShape
-                            )
                             .testTag("desktop_widget_item_${widget.id}")
                     ) {
                         Row(
@@ -424,9 +421,9 @@ private fun DesktopWidgetsStudioTab(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 1.dp,
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f), RoundedCornerShape(24.dp))
                     .testTag("desktop_pin_cta")
             ) {
                 Column(
@@ -546,12 +543,8 @@ private fun DesktopWidgetsStudioTab(
                             onClick = { onSelectTheme(theme) },
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(width = if (selected) 1.5.dp else 0.75.dp, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                             modifier = Modifier
-                                .border(
-                                    width = if (selected) 1.5.dp else 0.75.dp,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                                    shape = CircleShape
-                                )
                                 .testTag("desktop_theme_${theme.id}")
                         ) {
                             Row(
@@ -870,11 +863,7 @@ private fun DesktopStyleBottomSheet(
                             onClick = { onSelectTheme(theme) },
                             shape = CircleShape,
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            modifier = Modifier.border(
-                                width = if (selected) 1.5.dp else 0.dp,
-                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                shape = CircleShape
-                            )
+                            border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -989,9 +978,9 @@ private fun VisualBlockGalleryTab(
                         onClick = onOpenImport,
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
                         modifier = Modifier
                             .weight(1f)
-                            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f), CircleShape)
                             .testTag("store_import_block_btn")
                     ) {
                         Row(
@@ -1026,9 +1015,9 @@ private fun VisualBlockGalleryTab(
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
                     ) {
                         Text(
                             text = "لا توجد إضافات خاصة بعد. اضغط «صمّم بلوكك الخاص» لإنشاء بلوك تفاعلي ومشاركته مع المجتمع.",
@@ -1044,9 +1033,9 @@ private fun VisualBlockGalleryTab(
                     Surface(
                         shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f), RoundedCornerShape(22.dp))
                     ) {
                         Column {
                             CustomBlockVisualHeader(plugin)
@@ -1121,13 +1110,9 @@ private fun VisualShowcaseBlockCard(
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(width = if (isActive) 1.2.dp else 0.75.dp, color = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)),
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                width = if (isActive) 1.2.dp else 0.75.dp,
-                color = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f),
-                shape = RoundedCornerShape(22.dp)
-            )
             .testTag("store_block_${meta.id}")
     ) {
         Column {

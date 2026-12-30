@@ -133,26 +133,25 @@ fun Modifier.softNeumorphBevel(
             )
         }
     } else {
-        val strokePx = 1.25.dp.toPx()
-        val outerShadowOffset = 2.dp.toPx()
+        val strokePx = 1.dp.toPx()
 
-        val topLight = if (isDark) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.94f)
-        val bottomShadow = if (isDark) Color.Black.copy(alpha = 0.52f) else Color(0xFF0A4736).copy(alpha = 0.10f)
-        val midBevel = accentRim?.copy(alpha = if (isDark) 0.22f else 0.16f)
-            ?: if (isDark) Color.White.copy(alpha = 0.04f) else Color(0xFF0D7A5F).copy(alpha = 0.06f)
+        val topLight = if (isDark) Color.White.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.92f)
+        val bottomShadow = if (isDark) Color.Black.copy(alpha = 0.42f) else Color(0xFF0A4736).copy(alpha = 0.12f)
+        val midBevel = accentRim?.copy(alpha = if (isDark) 0.24f else 0.18f)
+            ?: if (isDark) Color.White.copy(alpha = 0.05f) else Color(0xFF0D7A5F).copy(alpha = 0.07f)
 
         val sheenBrush = Brush.linearGradient(
             colors = if (isDark) {
                 listOf(
-                    Color.White.copy(alpha = 0.04f),
+                    Color.White.copy(alpha = 0.035f),
                     Color.Transparent,
-                    Color.Black.copy(alpha = 0.14f)
+                    Color.Black.copy(alpha = 0.10f)
                 )
             } else {
                 listOf(
-                    Color.White.copy(alpha = 0.72f),
+                    Color.White.copy(alpha = 0.60f),
                     surfaceColor.copy(alpha = 0.0f),
-                    Color(0xFF0A5C44).copy(alpha = 0.025f)
+                    Color(0xFF0A5C44).copy(alpha = 0.02f)
                 )
             },
             start = Offset.Zero,
@@ -165,15 +164,7 @@ fun Modifier.softNeumorphBevel(
             end = Offset(size.width, size.height)
         )
 
-        val castShadowColor = if (isDark) Color.Black.copy(alpha = 0.34f) else Color(0xFF083E2E).copy(alpha = 0.06f)
-
         onDrawBehind {
-            drawRoundRect(
-                color = castShadowColor,
-                topLeft = Offset(0f, outerShadowOffset),
-                size = Size(size.width, size.height),
-                cornerRadius = corner
-            )
             drawRoundRect(
                 color = surfaceColor,
                 cornerRadius = corner
@@ -219,15 +210,15 @@ fun Modifier.softNeumorphInset(
             )
         }
     } else {
-        val strokePx = 1.15.dp.toPx()
-        val innerTopShadow = if (isDark) Color.Black.copy(alpha = 0.50f) else Color(0xFF0A4736).copy(alpha = 0.11f)
-        val innerBottomLight = if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.90f)
+        val strokePx = 1.dp.toPx()
+        val innerTopShadow = if (isDark) Color.Black.copy(alpha = 0.45f) else Color(0xFF0A4736).copy(alpha = 0.11f)
+        val innerBottomLight = if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.88f)
 
         val depthGradient = Brush.verticalGradient(
             colors = if (isDark) {
-                listOf(Color.Black.copy(alpha = 0.24f), Color.Transparent)
+                listOf(Color.Black.copy(alpha = 0.20f), Color.Transparent)
             } else {
-                listOf(Color(0xFF0A4736).copy(alpha = 0.045f), Color.Transparent)
+                listOf(Color(0xFF0A4736).copy(alpha = 0.04f), Color.Transparent)
             },
             startY = 0f,
             endY = size.height * 0.45f
@@ -278,16 +269,14 @@ fun Modifier.softNeumorphCircle(
             )
         }
     } else {
-        val strokePx = 1.35.dp.toPx()
-        val shadowOffset = 2.5.dp.toPx()
-        val topLight = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.95f)
-        val bottomShadow = if (isDark) Color.Black.copy(alpha = 0.55f) else Color(0xFF084232).copy(alpha = 0.12f)
-        val castShadow = if (isDark) Color.Black.copy(alpha = 0.36f) else Color(0xFF084232).copy(alpha = 0.08f)
+        val strokePx = 1.1.dp.toPx()
+        val topLight = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.92f)
+        val bottomShadow = if (isDark) Color.Black.copy(alpha = 0.45f) else Color(0xFF084232).copy(alpha = 0.14f)
 
         val rimBrush = Brush.linearGradient(
             colors = listOf(
                 topLight,
-                accentRim?.copy(alpha = if (isDark) 0.25f else 0.18f) ?: Color.Transparent,
+                accentRim?.copy(alpha = if (isDark) 0.24f else 0.18f) ?: Color.Transparent,
                 bottomShadow
             ),
             start = Offset.Zero,
@@ -296,7 +285,7 @@ fun Modifier.softNeumorphCircle(
 
         val highlightSheen = Brush.radialGradient(
             colors = listOf(
-                Color.White.copy(alpha = if (isDark) 0.09f else 0.55f),
+                Color.White.copy(alpha = if (isDark) 0.08f else 0.48f),
                 Color.Transparent
             ),
             center = Offset(size.width * 0.30f, size.height * 0.26f),
@@ -306,11 +295,6 @@ fun Modifier.softNeumorphCircle(
         onDrawBehind {
             val radius = size.minDimension / 2f
             val center = Offset(size.width / 2f, size.height / 2f)
-            drawCircle(
-                color = castShadow,
-                radius = radius,
-                center = Offset(center.x, center.y + shadowOffset)
-            )
             drawCircle(color = fillColor, radius = radius, center = center)
             drawCircle(brush = highlightSheen, radius = radius, center = center)
             drawCircle(
@@ -355,20 +339,24 @@ fun SoftNeumorphCard(
             color = Color.Transparent,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
-            modifier = modifier
-                .pressBounce(interactionSource, pressedScale = 0.982f)
-                .then(bevelMod),
-            content = content
-        )
+            modifier = modifier.pressBounce(interactionSource, pressedScale = 0.982f)
+        ) {
+            Box(modifier = bevelMod) {
+                content()
+            }
+        }
     } else {
         Surface(
             shape = shape,
             color = Color.Transparent,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
-            modifier = modifier.then(bevelMod),
-            content = content
-        )
+            modifier = modifier
+        ) {
+            Box(modifier = bevelMod) {
+                content()
+            }
+        }
     }
 }
 
