@@ -208,7 +208,11 @@ fun RaqeemAudioStudioScreen(
     onRenamePlaylist: (String, String) -> Unit = { _, _ -> },
     onDeletePlaylist: (String) -> Unit = {},
     onAddTrackToPlaylist: (String, AudioTrackItem) -> Unit = { _, _ -> },
-    onRemoveTrackFromPlaylist: (String, String) -> Unit = { _, _ -> }
+    onRemoveTrackFromPlaylist: (String, String) -> Unit = { _, _ -> },
+    initialTabIndex: Int = 0,
+    initialSearchQuery: String = "",
+    autoFocusSearch: Boolean = false,
+    startPlayerExpanded: Boolean = false
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -223,13 +227,29 @@ fun RaqeemAudioStudioScreen(
         withContext(Dispatchers.IO) { OfflineAudioDownloadManager.refreshState(context) }
     }
 
-    var activeTab by remember { mutableStateOf(MochyStudioTab.HOME) }
-    var isPlayerExpanded by remember { mutableStateOf(false) }
-    var searchInitialQuery by remember { mutableStateOf("") }
-    var focusSearchNonce by remember { mutableIntStateOf(0) }
+    val resolvedInitialTab = remember(initialTabIndex) {
+        MochyStudioTab.entries.getOrElse(initialTabIndex) { MochyStudioTab.HOME }
+    }
+    var activeTab by remember { mutableStateOf(resolvedInitialTab) }
+    var isPlayerExpanded by remember { mutableStateOf(startPlayerExpanded) }
+    var searchInitialQuery by remember { mutableStateOf(initialSearchQuery) }
+    var focusSearchNonce by remember { mutableIntStateOf(if (autoFocusSearch) 1 else 0) }
     var libraryInitialSubTab by remember { mutableIntStateOf(0) }
     var librarySubTabNonce by remember { mutableIntStateOf(0) }
     var playlistPickerTrack by remember { mutableStateOf<AudioTrackItem?>(null) }
+
+    LaunchedEffect(initialTabIndex, initialSearchQuery, autoFocusSearch, startPlayerExpanded) {
+        activeTab = MochyStudioTab.entries.getOrElse(initialTabIndex) { MochyStudioTab.HOME }
+        if (initialSearchQuery.isNotBlank()) {
+            searchInitialQuery = initialSearchQuery
+        }
+        if (autoFocusSearch) {
+            focusSearchNonce++
+        }
+        if (startPlayerExpanded) {
+            isPlayerExpanded = true
+        }
+    }
 
     val currentTrack = queue.currentTrack ?: RaqeemAudioCatalog.quranSurahTracks.first()
     val isCurrentFavorite = studioPrefs.favoriteTrackIds.contains(currentTrack.id)
@@ -250,8 +270,14 @@ fun RaqeemAudioStudioScreen(
     BackHandler {
         when {
             playlistPickerTrack != null -> playlistPickerTrack = null
-            isPlayerExpanded -> isPlayerExpanded = false
-            activeTab != MochyStudioTab.HOME -> activeTab = MochyStudioTab.HOME
+            isPlayerExpanded -> {
+                if (startPlayerExpanded && activeTab == MochyStudioTab.HOME) {
+                    isPlayerExpanded = false
+                } else {
+                    isPlayerExpanded = false
+                }
+            }
+            activeTab != MochyStudioTab.HOME && initialTabIndex == 0 -> activeTab = MochyStudioTab.HOME
             else -> onBack()
         }
     }

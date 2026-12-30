@@ -1,22 +1,32 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,42 +41,52 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.testTag
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -75,8 +95,12 @@ import com.example.domain.toArabicDigits
 import com.example.service.AudioPlaybackState
 import com.example.service.AudioRepeatMode
 import com.example.service.AudioTimelineState
+import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.LocalUiSurfaceStyle
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * GPU-cached Adaptive Surface Bevel:
@@ -470,11 +494,13 @@ fun formatSleepTimerMmSsAr(totalSec: Int): String {
 }
 
 /**
- * Mochy-Inspired Floating Sanctuary Mini-Player Pill:
- * - Adapts automatically to both Emerald Islamic and Lapis Sumerian palettes (Light & Dark)
- * - Displays track artwork + live waveform overlay, marquee-safe title/artist, repeat & sleep badges
- * - Supports horizontal swipe to skip Previous/Next, Play/Pause, Next, Stop, and tap to open Audio Studio
- * - Renders an isolated thin bottom progress hairline so timeline ticks never recompose parent screens
+ * Mochy-Grade Floating Sanctuary Mini-Player Pill:
+ * - Adapts automatically to Emerald Islamic & Lapis Sumerian palettes (Light & Dark)
+ * - Clean single-clip 20.dp glass surface with 0.8.dp specular hairline rim
+ * - Unobscured 46.dp squircle artwork with tiny corner live-equalizer badge
+ * - Zero-overlap frameless LTR controls (Play/Pause, Next, Close) leaving full width for Arabic titles
+ * - Cleanly inset LTR rounded-cap hairline progress bar (never cuts into curved corners)
+ * - Supports inner-content horizontal swipe-to-skip and vertical swipe-up to open Full Player
  */
 @Composable
 fun FloatingSanctuaryAudioPill(
@@ -491,22 +517,46 @@ fun FloatingSanctuaryAudioPill(
     onPreviousTrack: (() -> Unit)? = null
 ) {
     val visible = audioState.isActive
-    val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
+    val colorScheme = MaterialTheme.colorScheme
+    val primary = colorScheme.primary
+    val secondary = colorScheme.secondary
+    val isDark = colorScheme.background.luminance() < 0.3f
+
+    val pillShape = remember { RoundedCornerShape(20.dp) }
     val pillStart = if (isDark) {
-        lerp(Color(0xFF0E1318), primary, 0.34f)
+        lerp(Color(0xFF0E1418), primary, 0.24f).copy(alpha = 0.94f)
     } else {
-        lerp(Color(0xFF06231B), primary, 0.72f)
+        lerp(Color(0xFF062A20), primary, 0.68f).copy(alpha = 0.96f)
     }
     val pillEnd = if (isDark) {
-        lerp(Color(0xFF141B22), primary, 0.50f)
+        lerp(Color(0xFF141E22), primary, 0.40f).copy(alpha = 0.95f)
     } else {
-        primary
+        lerp(primary, Color(0xFF0A4736), 0.25f).copy(alpha = 0.96f)
     }
-    val accentTint = lerp(Color.White, secondary, 0.32f)
-    val interactionSource = remember { MutableInteractionSource() }
+    val accentTint = lerp(Color.White, secondary, 0.30f)
+    val rimBrush = remember(secondary) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.26f),
+                secondary.copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.06f)
+            )
+        )
+    }
+
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val swipeThresholdPx = with(density) { 64.dp.toPx() }
+    val swipeUpThresholdPx = with(density) { 36.dp.toPx() }
+    val dragX = remember { Animatable(0f) }
+    val dragUpY = remember { Animatable(0f) }
+
+    val latestNext by rememberUpdatedState(onNextTrack)
+    val latestPrev by rememberUpdatedState(onPreviousTrack)
+    val latestOpen by rememberUpdatedState(onOpenStudio)
+    val pillInteraction = remember { MutableInteractionSource() }
 
     AnimatedVisibility(
         visible = visible,
@@ -514,235 +564,384 @@ fun FloatingSanctuaryAudioPill(
         exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(140)),
         modifier = modifier
     ) {
-        Surface(
-            onClick = { onOpenStudio?.invoke() },
-            enabled = onOpenStudio != null,
-            interactionSource = interactionSource,
-            shape = RoundedCornerShape(22.dp),
-            color = Color.Transparent,
-            shadowElevation = if (isDark) 8.dp else 6.dp,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 6.dp)
-                .pressBounce(interactionSource, pressedScale = 0.975f)
-                .clip(RoundedCornerShape(22.dp))
-                .background(Brush.horizontalGradient(listOf(pillStart, pillEnd)))
-                .border(
-                    width = 1.dp,
-                    brush = Brush.linearGradient(
-                        listOf(Color.White.copy(alpha = 0.28f), secondary.copy(alpha = 0.32f))
-                    ),
-                    shape = RoundedCornerShape(22.dp)
-                )
-                .let { mod ->
-                    if (onNextTrack != null || onPreviousTrack != null) {
-                        mod.pointerInput(onNextTrack, onPreviousTrack) {
-                            var dragTotal = 0f
-                            detectHorizontalDragGestures(
-                                onDragStart = { dragTotal = 0f },
-                                onHorizontalDrag = { _, dragAmount -> dragTotal += dragAmount },
-                                onDragEnd = {
-                                    if (dragTotal > 68f) {
-                                        onNextTrack?.invoke()
-                                    } else if (dragTotal < -68f) {
-                                        onPreviousTrack?.invoke()
-                                    }
-                                    dragTotal = 0f
-                                }
-                            )
-                        }
-                    } else {
-                        mod
-                    }
-                }
-                .testTag("floating_audio_pill")
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .graphicsLayer {
+                        translationY = dragUpY.value * 0.45f
+                    }
+                    .pressBounce(pillInteraction, pressedScale = 0.98f)
+                    .shadow(
+                        elevation = if (isDark) 12.dp else 8.dp,
+                        shape = pillShape,
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.24f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.24f)
+                    )
+                    .clip(pillShape)
+                    .background(Brush.horizontalGradient(listOf(pillStart, pillEnd)))
+                    .border(0.85.dp, rimBrush, pillShape)
+                    .clickable(
+                        enabled = onOpenStudio != null,
+                        interactionSource = pillInteraction,
+                        indication = null,
+                        onClick = { onOpenStudio?.invoke() }
+                    )
+                    .let { mod ->
+                        if (onNextTrack != null || onPreviousTrack != null) {
+                            mod.pointerInput(swipeThresholdPx) {
+                                detectHorizontalDragGestures(
+                                    onDragEnd = {
+                                        val dx = dragX.value
+                                        if (abs(dx) >= swipeThresholdPx) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            if (dx < 0f) latestNext?.invoke() else latestPrev?.invoke()
+                                        }
+                                        scope.launch {
+                                            dragX.animateTo(0f, spring(dampingRatio = 0.74f, stiffness = 420f))
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        scope.launch {
+                                            dragX.animateTo(0f, spring(dampingRatio = 0.74f, stiffness = 420f))
+                                        }
+                                    },
+                                    onHorizontalDrag = { change, amount ->
+                                        change.consume()
+                                        scope.launch {
+                                            val clamped = (dragX.value + amount * 0.85f).coerceIn(
+                                                -swipeThresholdPx * 1.4f,
+                                                swipeThresholdPx * 1.4f
+                                            )
+                                            dragX.snapTo(clamped)
+                                        }
+                                    }
+                                )
+                            }
+                        } else {
+                            mod
+                        }
+                    }
+                    .let { mod ->
+                        if (onOpenStudio != null) {
+                            mod.pointerInput(swipeUpThresholdPx) {
+                                detectVerticalDragGestures(
+                                    onVerticalDrag = { change, amount ->
+                                        val next = (dragUpY.value + amount).coerceIn(-swipeUpThresholdPx * 1.8f, 0f)
+                                        if (next < 0f || amount < 0f) {
+                                            change.consume()
+                                            scope.launch { dragUpY.snapTo(next) }
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        val shouldExpand = dragUpY.value <= -swipeUpThresholdPx
+                                        scope.launch {
+                                            dragUpY.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 440f))
+                                        }
+                                        if (shouldExpand) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            latestOpen?.invoke()
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        scope.launch {
+                                            dragUpY.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 440f))
+                                        }
+                                    }
+                                )
+                            }
+                        } else {
+                            mod
+                        }
+                    }
+                    .testTag("floating_audio_pill")
+            ) {
+                // Main inner content row (shifts gently on horizontal swipe-to-skip)
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val dx = dragX.value
+                            translationX = dx
+                            alpha = (1f - (abs(dx) / (swipeThresholdPx * 2.6f)).coerceIn(0f, 0.35f))
+                        }
+                        .padding(start = 9.dp, end = 8.dp, top = 6.dp, bottom = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
+                    // Unobscured 46.dp squircle artwork + subtle corner live-equalizer indicator
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.14f))
-                                .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            val effectiveArt = artworkUrl?.takeIf { it.isNotBlank() } ?: artworkRes
-                            if (effectiveArt != null) {
-                                val req = remember(effectiveArt, context) {
-                                    ImageRequest.Builder(context)
-                                        .data(effectiveArt)
-                                        .crossfade(120)
-                                        .build()
-                                }
-                                AsyncImage(
-                                    model = req,
-                                    contentDescription = audioState.titleAr,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
+                        val effectiveArt = artworkUrl?.takeIf { it.isNotBlank() } ?: artworkRes
+                        if (effectiveArt != null) {
+                            val req = remember(effectiveArt, context) {
+                                ImageRequest.Builder(context)
+                                    .data(effectiveArt)
+                                    .crossfade(120)
+                                    .build()
+                            }
+                            AsyncImage(
+                                model = req,
+                                contentDescription = audioState.titleAr,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (audioState.isBuffering) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(Color.Black.copy(alpha = 0.36f)),
+                                        .background(Color.Black.copy(alpha = 0.38f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    if (audioState.isBuffering) {
-                                        CircularProgressIndicator(
-                                            color = Color.White,
-                                            strokeWidth = 2.dp,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    } else {
-                                        FluidWaveformBars(
-                                            isPlaying = audioState.isPlaying,
-                                            barColor = accentTint
-                                        )
-                                    }
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
-                            } else if (audioState.isBuffering) {
-                                CircularProgressIndicator(
-                                    color = Color.White,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            } else {
-                                FluidWaveformBars(
-                                    isPlaying = audioState.isPlaying,
-                                    barColor = accentTint
-                                )
-                            }
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = when {
-                                        audioState.isBuffering -> "جاري التحضير..."
-                                        audioState.isPaused -> "متوقف مؤقتاً"
-                                        audioState.artistAr.isNotBlank() -> audioState.artistAr
-                                        else -> "يعمل الآن"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = accentTint,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                if (audioState.repeatMode != AudioRepeatMode.OFF) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.16f))
-                                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.Repeat,
-                                            contentDescription = null,
-                                            tint = Color(0xFFFFE599),
-                                            modifier = Modifier.size(10.dp)
-                                        )
-                                        Text(
-                                            text = audioState.repeatMode.shortBadge,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFFFFE599),
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                                if (sleepTimerRemainingFlow != null && audioState.sleepTimerMinutes > 0) {
-                                    IsolatedSleepTimerChip(
-                                        sleepTimerRemainingFlow = sleepTimerRemainingFlow,
-                                        tint = accentTint
+                            } else if (audioState.isPlaying) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(3.dp)
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.62f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    FluidWaveformBars(
+                                        isPlaying = true,
+                                        barColor = accentTint,
+                                        modifier = Modifier.size(width = 11.dp, height = 10.dp)
                                     )
                                 }
                             }
-                            Text(
-                                text = audioState.titleAr.ifBlank { "استوديو رقيم الصوتي" },
-                                style = MaterialTheme.typography.titleSmall,
+                        } else if (audioState.isBuffering) {
+                            CircularProgressIndicator(
                                 color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
+                            FluidWaveformBars(
+                                isPlaying = audioState.isPlaying,
+                                barColor = accentTint
                             )
                         }
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    // Generous Title & Artist metadata
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
-                        IconButton(
-                            onClick = onTogglePauseResume,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.20f))
-                                .testTag("floating_audio_play_pause_btn")
+                        Text(
+                            text = audioState.titleAr.ifBlank { "استوديو رقيم الصوتي" },
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = AmiriFontFamily,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.basicMarquee(initialDelayMillis = 2800, velocity = 28.dp)
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (audioState.isPlaying) "إيقاف مؤقت" else "استئناف التشغيل",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
+                            Text(
+                                text = when {
+                                    audioState.isBuffering -> "جاري التحضير..."
+                                    audioState.isPaused -> "متوقف مؤقتاً"
+                                    audioState.artistAr.isNotBlank() -> audioState.artistAr
+                                    else -> "يعمل الآن"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = CairoFontFamily),
+                                color = Color.White.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
-                        }
-                        if (onNextTrack != null) {
-                            IconButton(
-                                onClick = onNextTrack,
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.13f))
-                                    .testTag("floating_audio_next_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.SkipNext,
-                                    contentDescription = "التالي",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
+                            if (audioState.repeatMode != AudioRepeatMode.OFF) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.14f))
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Repeat,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFFE599),
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                    Text(
+                                        text = audioState.repeatMode.shortBadge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFFFE599),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            if (sleepTimerRemainingFlow != null && audioState.sleepTimerMinutes > 0) {
+                                IsolatedSleepTimerChip(
+                                    sleepTimerRemainingFlow = sleepTimerRemainingFlow,
+                                    tint = accentTint
                                 )
                             }
                         }
-                        IconButton(
-                            onClick = onStop,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.11f))
-                                .testTag("floating_audio_stop_btn")
+                    }
+
+                    // Clean ZERO-OVERLAP Mochy Controls (LTR audio order, Box targets instead of colliding M3 IconButtons)
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Stop,
-                                contentDescription = "إيقاف الصوت",
-                                tint = Color.White.copy(alpha = 0.9f),
-                                modifier = Modifier.size(17.dp)
+                            val playInteraction = remember { MutableInteractionSource() }
+                            val playPressed by playInteraction.collectIsPressedAsState()
+                            val playScale by animateFloatAsState(
+                                targetValue = if (playPressed) 0.86f else 1f,
+                                animationSpec = spring(dampingRatio = 0.6f, stiffness = 520f),
+                                label = "floatingPillPlayScale"
                             )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.16f))
+                                    .clickable(
+                                        interactionSource = playInteraction,
+                                        indication = null,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onTogglePauseResume()
+                                        }
+                                    )
+                                    .testTag("floating_audio_play_pause_btn")
+                            ) {
+                                AnimatedContent(
+                                    targetState = audioState.isPlaying,
+                                    transitionSpec = {
+                                        (scaleIn(initialScale = 0.6f, animationSpec = spring(0.6f, 480f)) + fadeIn(tween(110))) togetherWith
+                                            (scaleOut(targetScale = 0.6f, animationSpec = tween(90)) + fadeOut(tween(90)))
+                                    },
+                                    label = "floatingPillPlaySwap"
+                                ) { playing ->
+                                    Icon(
+                                        imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                        contentDescription = if (playing) "إيقاف مؤقت" else "استئناف التشغيل",
+                                        tint = Color.White,
+                                        modifier = Modifier
+                                            .size(21.dp)
+                                            .graphicsLayer {
+                                                scaleX = playScale
+                                                scaleY = playScale
+                                            }
+                                    )
+                                }
+                            }
+
+                            if (onNextTrack != null) {
+                                val nextInteraction = remember { MutableInteractionSource() }
+                                val nextPressed by nextInteraction.collectIsPressedAsState()
+                                val nextScale by animateFloatAsState(
+                                    targetValue = if (nextPressed) 0.86f else 1f,
+                                    animationSpec = spring(dampingRatio = 0.6f, stiffness = 520f),
+                                    label = "floatingPillNextScale"
+                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            interactionSource = nextInteraction,
+                                            indication = null,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onNextTrack()
+                                            }
+                                        )
+                                        .testTag("floating_audio_next_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.SkipNext,
+                                        contentDescription = "التالي",
+                                        tint = Color.White.copy(alpha = 0.92f),
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .graphicsLayer {
+                                                scaleX = nextScale
+                                                scaleY = nextScale
+                                            }
+                                    )
+                                }
+                            }
+
+                            val closeInteraction = remember { MutableInteractionSource() }
+                            val closePressed by closeInteraction.collectIsPressedAsState()
+                            val closeScale by animateFloatAsState(
+                                targetValue = if (closePressed) 0.84f else 1f,
+                                animationSpec = spring(dampingRatio = 0.6f, stiffness = 520f),
+                                label = "floatingPillCloseScale"
+                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        interactionSource = closeInteraction,
+                                        indication = null,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onStop()
+                                        }
+                                    )
+                                    .testTag("floating_audio_stop_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "إيقاف الصوت",
+                                    tint = Color.White.copy(alpha = 0.72f),
+                                    modifier = Modifier
+                                        .size(17.dp)
+                                        .graphicsLayer {
+                                            scaleX = closeScale
+                                            scaleY = closeScale
+                                        }
+                                )
+                            }
                         }
                     }
                 }
 
+                // Cleanly inset LTR rounded-cap hairline progress bar (never cuts across rounded corners!)
                 if (timelineFlow != null) {
                     IsolatedMiniPillProgressBar(
                         timelineFlow = timelineFlow,
-                        accentColor = accentTint
+                        accentColor = accentTint,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 3.dp)
+                            .height(2.dp)
                     )
                 }
             }
@@ -753,22 +952,32 @@ fun FloatingSanctuaryAudioPill(
 @Composable
 private fun IsolatedMiniPillProgressBar(
     timelineFlow: StateFlow<AudioTimelineState>,
-    accentColor: Color
+    accentColor: Color,
+    modifier: Modifier = Modifier
 ) {
     val timeline by timelineFlow.collectAsStateWithLifecycle()
-    val progress = if (timeline.isLiveStream) 1f else timeline.progressFraction
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(2.5.dp)
-            .background(Color.White.copy(alpha = 0.14f))
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .height(2.5.dp)
-                .background(accentColor.copy(alpha = 0.92f))
-        )
+    val progress = if (timeline.isLiveStream) 1f else timeline.progressFraction.coerceIn(0f, 1f)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Canvas(modifier = modifier) {
+            val y = size.height / 2f
+            val stroke = size.height
+            drawLine(
+                color = Color.White.copy(alpha = 0.16f),
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
+            )
+            if (progress > 0.005f) {
+                drawLine(
+                    color = accentColor.copy(alpha = 0.94f),
+                    start = Offset(0f, y),
+                    end = Offset(size.width * progress, y),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
     }
 }
 

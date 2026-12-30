@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -46,11 +47,14 @@ import androidx.compose.material.icons.filled.Filter9Plus
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WbSunny
@@ -72,6 +76,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,18 +93,25 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.data.local.DailyFardLogEntity
 import com.example.data.seed.DuasCatalog
 import com.example.data.seed.QuranCatalog
 import com.example.data.seed.RaqeemStaticData
+import com.example.domain.AudioStudioPreferences
+import com.example.domain.AudioTrackItem
 import com.example.domain.BlockSize
 import com.example.domain.CityLocation
 import com.example.domain.CustomBlockPlugin
@@ -111,9 +123,12 @@ import com.example.domain.RaqeemBlockIds
 import com.example.domain.UiSurfaceStyle
 import com.example.domain.formatMinutes12hAr
 import com.example.domain.toArabicDigits
+import com.example.service.AudioPlaybackState
+import com.example.service.AudioQueueState
 import com.example.ui.LivePrayerUiState
 import com.example.ui.components.AdaptiveMetrics
 import com.example.ui.components.FluidTapHalo
+import com.example.ui.components.FluidWaveformBars
 import com.example.ui.components.HeroSanctuaryArtOverlay
 import com.example.ui.components.OfflineCityPickerDialog
 import com.example.ui.components.RaqeemAsyncImage
@@ -121,6 +136,7 @@ import com.example.ui.components.SoftNeumorphCard
 import com.example.ui.components.formatCountdownHmsAr
 import com.example.ui.components.softNeumorphBevel
 import com.example.ui.components.softNeumorphInset
+import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.LocalUiSurfaceStyle
@@ -233,7 +249,15 @@ fun HomeScreen(
     onOpenFaraidi: () -> Unit,
     onOpenMedia: () -> Unit,
     onOpenVisitorGuide: () -> Unit,
-    onOpenAudioStudio: () -> Unit = {}
+    onOpenAudioStudio: () -> Unit = {},
+    audioStateFlow: StateFlow<AudioPlaybackState>? = null,
+    audioQueueFlow: StateFlow<AudioQueueState>? = null,
+    audioStudioPrefsFlow: StateFlow<AudioStudioPreferences>? = null,
+    onOpenAudioSearch: (String, Boolean) -> Unit = { _, _ -> onOpenAudioStudio() },
+    onOpenAudioFullPlayer: () -> Unit = onOpenAudioStudio,
+    onPlayQuickAudioTrack: (AudioTrackItem, List<AudioTrackItem>) -> Unit = { _, _ -> onOpenAudioStudio() },
+    onToggleAudioPauseResume: () -> Unit = {},
+    onNextAudioTrack: () -> Unit = {}
 ) {
     var showCityPicker by remember { mutableStateOf(false) }
     var showMoreOptionsSheet by remember { mutableStateOf(false) }
@@ -369,6 +393,22 @@ fun HomeScreen(
                 CompactFivePrayersStrip(
                     prayerState = prayerState,
                     onOpenPrayerTimes = onOpenPrayerTimes,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+
+            // Smart Interactive Audio Studio & Universal Search Showcase (organic flagship discovery!)
+            item(key = "home_audio_hub_showcase") {
+                HomeAudioShowcaseCard(
+                    audioStateFlow = audioStateFlow,
+                    audioQueueFlow = audioQueueFlow,
+                    audioStudioPrefsFlow = audioStudioPrefsFlow,
+                    onOpenAudioStudio = onOpenAudioStudio,
+                    onOpenAudioSearch = onOpenAudioSearch,
+                    onOpenAudioFullPlayer = onOpenAudioFullPlayer,
+                    onPlayQuickAudioTrack = onPlayQuickAudioTrack,
+                    onToggleAudioPauseResume = onToggleAudioPauseResume,
+                    onNextAudioTrack = onNextAudioTrack,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
@@ -833,7 +873,7 @@ private fun EmeraldSanctuaryHeader(
 
     val shortcuts = remember(onOpenQuran, onOpenAudioStudio, onOpenRakaat, onOpenDuas, onOpenTasbeeh, onOpenCalendar, onOpenPrayerTimes, onOpenCustomizer) {
         listOf(
-            HeaderShortcutItem("القرآن الكريم", Icons.Filled.MenuBook, "shortcut_quran", onOpenQuran),
+            HeaderShortcutItem("القرآن الكريم", Icons.AutoMirrored.Filled.MenuBook, "shortcut_quran", onOpenQuran),
             HeaderShortcutItem("استوديو الصوت", Icons.Filled.GraphicEq, "shortcut_audio_studio", onOpenAudioStudio),
             HeaderShortcutItem("عداد الركع", Icons.Filled.Filter9Plus, "shortcut_rakaat", onOpenRakaat),
             HeaderShortcutItem("الأدعية", Icons.Filled.AutoStories, "shortcut_duas") { onOpenDuas("all") },
@@ -1975,6 +2015,434 @@ private fun StudioToolChip(
                 color = if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold
             )
+        }
+    }
+}
+
+/**
+ * Smart Flagship Audio & Universal Search Hub right on Raqeem's Main Home Screen:
+ * - Organic, utility-first showcase so every user discovers the Audio Studio immediately on launch
+ * - Embedded interactive search bar pill (1 tap -> Audio Studio Search with keyboard focused)
+ * - 1-tap universal topic chips (لطميات، مواليد، قصائد، باسم الكربلائي، سور القرآن، أدعية، بودكاست)
+ * - Adapts live between Quick-Resume recent track and Active Now-Playing controls without recomposing HomeScreen
+ */
+@Composable
+private fun HomeAudioShowcaseCard(
+    audioStateFlow: StateFlow<AudioPlaybackState>?,
+    audioQueueFlow: StateFlow<AudioQueueState>?,
+    audioStudioPrefsFlow: StateFlow<AudioStudioPreferences>?,
+    onOpenAudioStudio: () -> Unit,
+    onOpenAudioSearch: (String, Boolean) -> Unit,
+    onOpenAudioFullPlayer: () -> Unit,
+    onPlayQuickAudioTrack: (AudioTrackItem, List<AudioTrackItem>) -> Unit,
+    onToggleAudioPauseResume: () -> Unit,
+    onNextAudioTrack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val audioState = if (audioStateFlow != null) {
+        audioStateFlow.collectAsStateWithLifecycle().value
+    } else {
+        AudioPlaybackState()
+    }
+    val queue = if (audioQueueFlow != null) {
+        audioQueueFlow.collectAsStateWithLifecycle().value
+    } else {
+        AudioQueueState()
+    }
+    val studioPrefs = if (audioStudioPrefsFlow != null) {
+        audioStudioPrefsFlow.collectAsStateWithLifecycle().value
+    } else {
+        AudioStudioPreferences()
+    }
+
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = colorScheme.background.luminance() < 0.3f
+    val primary = colorScheme.primary
+    val secondary = colorScheme.secondary
+    val context = LocalContext.current
+
+    val homeTopics = remember {
+        listOf(
+            "لطميات حسينية",
+            "مواليد أهل البيت",
+            "باسم الكربلائي",
+            "قصائد حسينية",
+            "سورة الكهف",
+            "دعاء كميل",
+            "محاضرات دينية",
+            "بودكاست عربي"
+        )
+    }
+
+    val recentTrack = remember(studioPrefs.recentTracks, studioPrefs.savedOnlineTracks) {
+        studioPrefs.recentTracks.firstOrNull()?.track ?: studioPrefs.savedOnlineTracks.firstOrNull()
+    }
+
+    SoftNeumorphCard(
+        cornerRadius = 22.dp,
+        surfaceColor = colorScheme.surface,
+        accentRim = primary.copy(alpha = if (isDark) 0.36f else 0.24f),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("home_audio_showcase_card")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            primary.copy(alpha = if (isDark) 0.14f else 0.07f),
+                            Color.Transparent,
+                            secondary.copy(alpha = if (isDark) 0.08f else 0.04f)
+                        )
+                    )
+                )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Header Row: Waveform Emblem + Title + Open Studio Pill
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            primary.copy(alpha = if (isDark) 0.30f else 0.16f),
+                                            secondary.copy(alpha = if (isDark) 0.22f else 0.12f)
+                                        )
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            FluidWaveformBars(
+                                isPlaying = audioState.isPlaying,
+                                barColor = primary,
+                                modifier = Modifier.size(width = 18.dp, height = 15.dp)
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = "استوديو الصوت والبحث الشامل",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "قصائد • لطميات • مواليد • تلاوات • بودكاست",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = onOpenAudioStudio,
+                        shape = CircleShape,
+                        color = colorScheme.primaryContainer.copy(alpha = if (isDark) 0.72f else 0.92f),
+                        modifier = Modifier.testTag("home_audio_open_studio_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = "الاستوديو",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = primary
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = null,
+                                tint = primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Embedded Interactive Universal Search Bar Pill (1 tap -> Search with keyboard focused!)
+                Surface(
+                    onClick = { onOpenAudioSearch("", true) },
+                    shape = CircleShape,
+                    color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.56f else 0.65f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .border(
+                            width = 0.85.dp,
+                            color = primary.copy(alpha = if (isDark) 0.24f else 0.18f),
+                            shape = CircleShape
+                        )
+                        .testTag("home_audio_search_pill")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = "بحث صوتي شامل",
+                            tint = primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "ابحث عن قصيدة، لطمية، مولد، سورة، أو بودكاست...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                // 1-Tap Universal Discovery Topic Chips
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    contentPadding = PaddingValues(horizontal = 1.dp)
+                ) {
+                    items(homeTopics, key = { "home_audio_topic_$it" }) { topic ->
+                        Surface(
+                            onClick = { onOpenAudioSearch(topic, false) },
+                            shape = CircleShape,
+                            color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.55f),
+                            modifier = Modifier.border(
+                                width = 0.7.dp,
+                                color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.32f else 0.45f),
+                                shape = CircleShape
+                            )
+                        ) {
+                            Text(
+                                text = topic,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colorScheme.onSurface,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Smart Context Footer: Live Now-Playing Strip OR Quick-Resume Recent Track
+                val activeTrack = queue.currentTrack
+                if (audioState.isActive) {
+                    val effectiveArt = (audioState.artworkUrl ?: activeTrack?.artworkUrl)?.takeIf { it.isNotBlank() }
+                        ?: activeTrack?.artworkRes
+                    Surface(
+                        onClick = onOpenAudioFullPlayer,
+                        shape = RoundedCornerShape(15.dp),
+                        color = primary.copy(alpha = if (isDark) 0.16f else 0.09f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(
+                                width = 0.75.dp,
+                                color = primary.copy(alpha = if (isDark) 0.32f else 0.22f),
+                                shape = RoundedCornerShape(15.dp)
+                            )
+                            .testTag("home_audio_live_strip")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(colorScheme.surfaceVariant),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (effectiveArt != null) {
+                                    val req = remember(effectiveArt, context) {
+                                        ImageRequest.Builder(context)
+                                            .data(effectiveArt)
+                                            .crossfade(120)
+                                            .build()
+                                    }
+                                    AsyncImage(
+                                        model = req,
+                                        contentDescription = audioState.titleAr,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Filled.GraphicEq,
+                                        contentDescription = null,
+                                        tint = primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Text(
+                                    text = audioState.titleAr.ifBlank { activeTrack?.titleAr.orEmpty() },
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = AmiriFontFamily),
+                                    fontWeight = FontWeight.Bold,
+                                    color = colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (audioState.isPlaying) {
+                                        "يعمل الآن • ${audioState.artistAr.ifBlank { "اضغط لفتح المشغّل" }}"
+                                    } else {
+                                        "متوقف مؤقتاً • اضغط للمتابعة"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(primary)
+                                            .clickable(onClick = onToggleAudioPauseResume)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                            contentDescription = if (audioState.isPlaying) "إيقاف مؤقت" else "تشغيل",
+                                            tint = colorScheme.onPrimary,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                    if (queue.tracks.size > 1) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .clip(CircleShape)
+                                                .clickable(onClick = onNextAudioTrack)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.SkipNext,
+                                                contentDescription = "التالي",
+                                                tint = colorScheme.onSurface,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (recentTrack != null) {
+                    val resumeArt: Any = recentTrack.artworkUrl?.takeIf { it.isNotBlank() } ?: recentTrack.artworkRes
+                    Surface(
+                        onClick = {
+                            onPlayQuickAudioTrack(recentTrack, listOf(recentTrack))
+                            onOpenAudioFullPlayer()
+                        },
+                        shape = RoundedCornerShape(15.dp),
+                        color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.42f else 0.50f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colorScheme.surface)
+                            ) {
+                                val req = remember(resumeArt, context) {
+                                    ImageRequest.Builder(context)
+                                        .data(resumeArt)
+                                        .crossfade(120)
+                                        .build()
+                                }
+                                AsyncImage(
+                                    model = req,
+                                    contentDescription = recentTrack.titleAr,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Text(
+                                    text = "تابع الاستماع",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = recentTrack.titleAr,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = AmiriFontFamily),
+                                    fontWeight = FontWeight.Bold,
+                                    color = colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(primary.copy(alpha = 0.16f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PlayArrow,
+                                    contentDescription = "تشغيل",
+                                    tint = primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

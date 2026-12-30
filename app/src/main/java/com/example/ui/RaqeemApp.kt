@@ -6,6 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -17,8 +19,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
@@ -48,16 +54,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.seed.RaqeemAudioCatalog
+import com.example.service.AudioPlaybackState
 import com.example.ui.components.AdaptiveMetrics
 import com.example.ui.components.FloatingSanctuaryAudioPill
+import com.example.ui.components.FluidWaveformBars
 import com.example.ui.components.RubElHizbEmblem
 import com.example.ui.components.calculateAdaptiveMetrics
+import kotlinx.coroutines.flow.StateFlow
 import com.example.ui.screens.AdhkarScreen
 import com.example.ui.screens.BlockStoreScreen
 import com.example.ui.screens.CalendarScreen
@@ -114,14 +126,19 @@ sealed interface SubRoute {
     data object HajjPortal : SubRoute
     data object RamadanImsakiyah : SubRoute
     data object BlockStore : SubRoute
-    data object AudioStudio : SubRoute
+    data class AudioStudio(
+        val initialTab: Int = 0,
+        val initialQuery: String = "",
+        val autoFocusSearch: Boolean = false,
+        val startExpanded: Boolean = false
+    ) : SubRoute
 }
 
 /**
  * Root shell with scoped StateFlow collection:
  * Only [RaqeemViewModel.themeConfig] is observed at the root, while every tab and sub-route
  * collects strictly the Room/DataStore flows it renders. Eliminates startup SQLite storms
- * and cross-screen recompositions across all 18 sub-routes and 4 main tabs.
+ * and cross-screen recompositions across all 18 sub-routes and main navigation tabs.
  */
 @Composable
 fun RaqeemApp(
@@ -138,7 +155,6 @@ fun RaqeemApp(
             if (subStack.lastOrNull() != route) {
                 subStack.add(route)
             }
-            Unit
         }
     }
     val replaceTopSub: (SubRoute) -> Unit = remember(subStack) {
@@ -148,7 +164,6 @@ fun RaqeemApp(
             } else {
                 subStack.add(route)
             }
-            Unit
         }
     }
     val popSub: () -> Unit = remember(subStack) {
@@ -156,13 +171,12 @@ fun RaqeemApp(
             if (subStack.isNotEmpty()) {
                 subStack.removeAt(subStack.lastIndex)
             }
-            Unit
         }
     }
 
     LaunchedEffect(openAudioStudioSignal) {
-        if (openAudioStudioSignal > 0 && subStack.lastOrNull() != SubRoute.AudioStudio) {
-            subStack.add(SubRoute.AudioStudio)
+        if (openAudioStudioSignal > 0 && subStack.lastOrNull() !is SubRoute.AudioStudio) {
+            subStack.add(SubRoute.AudioStudio(startExpanded = true))
         }
     }
 
@@ -187,7 +201,7 @@ fun RaqeemApp(
                 label = "root_subscreen_transition"
             ) { sub ->
                 if (sub != null) {
-                    val showSubFloatingPill = sub != SubRoute.AudioStudio && sub !is SubRoute.SurahReader
+                    val showSubFloatingPill = sub !is SubRoute.AudioStudio && sub !is SubRoute.SurahReader
                     Box(modifier = Modifier.fillMaxSize()) {
                         SubRouteHost(
                             sub = sub,
@@ -200,7 +214,7 @@ fun RaqeemApp(
                         if (showSubFloatingPill) {
                             IsolatedFloatingAudioPillHost(
                                 viewModel = viewModel,
-                                onOpenStudio = { pushSub(SubRoute.AudioStudio) },
+                                onOpenStudio = { pushSub(SubRoute.AudioStudio(startExpanded = true)) },
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .padding(bottom = 12.dp)
@@ -445,7 +459,7 @@ private fun SubRouteHost(
                 onPlayAudio = { key, url, title ->
                     viewModel.audioController.playUrl(key, url, title)
                 },
-                onOpenAudioStudio = { pushSub(SubRoute.AudioStudio) }
+                onOpenAudioStudio = { pushSub(SubRoute.AudioStudio()) }
             )
         }
 
@@ -510,7 +524,7 @@ private fun SubRouteHost(
             )
         }
 
-        SubRoute.AudioStudio -> {
+        is SubRoute.AudioStudio -> {
             val audioState by viewModel.audioState.collectAsStateWithLifecycle()
             val audioStudioPrefs by viewModel.audioStudioPrefs.collectAsStateWithLifecycle()
             RaqeemAudioStudioScreen(
@@ -580,7 +594,11 @@ private fun SubRouteHost(
                 onRenamePlaylist = viewModel::renameAudioPlaylist,
                 onDeletePlaylist = viewModel::deleteAudioPlaylist,
                 onAddTrackToPlaylist = viewModel::addTrackToAudioPlaylist,
-                onRemoveTrackFromPlaylist = viewModel::removeTrackFromAudioPlaylist
+                onRemoveTrackFromPlaylist = viewModel::removeTrackFromAudioPlaylist,
+                initialTabIndex = sub.initialTab,
+                initialSearchQuery = sub.initialQuery,
+                autoFocusSearch = sub.autoFocusSearch,
+                startPlayerExpanded = sub.startExpanded
             )
         }
     }
@@ -620,7 +638,24 @@ private fun MainTabsShell(
                     }
                 }
             ) {
-                RaqeemTab.entries.forEach { tab ->
+                RaqeemTab.entries.forEachIndexed { idx, tab ->
+                    if (idx == 2) {
+                        NavigationRailItem(
+                            selected = false,
+                            onClick = { pushSub(SubRoute.AudioStudio()) },
+                            icon = {
+                                CenterAudioTabEmblem(audioStateFlow = viewModel.audioState)
+                            },
+                            label = {
+                                Text(
+                                    text = "الصوتيات",
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            modifier = Modifier.testTag("nav_tab_audio_studio")
+                        )
+                    }
                     val selected = currentTab == tab
                     NavigationRailItem(
                         selected = selected,
@@ -653,7 +688,7 @@ private fun MainTabsShell(
                 bottomBar = {
                     IsolatedFloatingAudioPillHost(
                         viewModel = viewModel,
-                        onOpenStudio = { pushSub(SubRoute.AudioStudio) }
+                        onOpenStudio = { pushSub(SubRoute.AudioStudio(startExpanded = true)) }
                     )
                 }
             ) { innerPadding ->
@@ -677,11 +712,13 @@ private fun MainTabsShell(
                 Column {
                     IsolatedFloatingAudioPillHost(
                         viewModel = viewModel,
-                        onOpenStudio = { pushSub(SubRoute.AudioStudio) }
+                        onOpenStudio = { pushSub(SubRoute.AudioStudio(startExpanded = true)) }
                     )
                     RaqeemBottomNavBar(
                         currentTab = currentTab,
-                        onSelectTab = onSelectTab
+                        audioStateFlow = viewModel.audioState,
+                        onSelectTab = onSelectTab,
+                        onOpenAudioStudio = { pushSub(SubRoute.AudioStudio()) }
                     )
                 }
             }
@@ -793,7 +830,31 @@ private fun TabContentHost(
                         onOpenFaraidi = { pushSub(SubRoute.Faraidi) },
                         onOpenMedia = { pushSub(SubRoute.MediaGallery) },
                         onOpenVisitorGuide = { pushSub(SubRoute.VisitorGuide) },
-                        onOpenAudioStudio = { pushSub(SubRoute.AudioStudio) }
+                        onOpenAudioStudio = { pushSub(SubRoute.AudioStudio()) },
+                        audioStateFlow = viewModel.audioState,
+                        audioQueueFlow = viewModel.audioController.queue,
+                        audioStudioPrefsFlow = viewModel.audioStudioPrefs,
+                        onOpenAudioSearch = { query, autoFocus ->
+                            pushSub(
+                                SubRoute.AudioStudio(
+                                    initialTab = 1,
+                                    initialQuery = query,
+                                    autoFocusSearch = autoFocus
+                                )
+                            )
+                        },
+                        onOpenAudioFullPlayer = {
+                            pushSub(SubRoute.AudioStudio(startExpanded = true))
+                        },
+                        onPlayQuickAudioTrack = { track, list ->
+                            viewModel.audioController.playTrack(track, list)
+                        },
+                        onToggleAudioPauseResume = {
+                            viewModel.audioController.togglePauseResume()
+                        },
+                        onNextAudioTrack = {
+                            viewModel.audioController.nextTrack()
+                        }
                     )
                 }
 
@@ -815,7 +876,7 @@ private fun TabContentHost(
                     onOpenHajj = { pushSub(SubRoute.HajjPortal) },
                     onOpenRamadan = { pushSub(SubRoute.RamadanImsakiyah) },
                     onOpenVisitorGuide = { pushSub(SubRoute.VisitorGuide) },
-                    onOpenAudioStudio = { pushSub(SubRoute.AudioStudio) }
+                    onOpenAudioStudio = { pushSub(SubRoute.AudioStudio()) }
                 )
 
                 RaqeemTab.FAVORITES -> {
@@ -847,7 +908,7 @@ private fun TabContentHost(
                         favoriteAudioTracks = favoriteAudioTracks,
                         onPlayFavoriteAudio = { track ->
                             viewModel.audioController.playTrack(track, favoriteAudioTracks)
-                            pushSub(SubRoute.AudioStudio)
+                            pushSub(SubRoute.AudioStudio(startExpanded = true))
                         },
                         onRemoveFavoriteAudio = viewModel::toggleFavoriteAudioTrack
                     )
@@ -877,9 +938,57 @@ private fun TabContentHost(
 }
 
 @Composable
+private fun CenterAudioTabEmblem(
+    audioStateFlow: StateFlow<AudioPlaybackState>
+) {
+    val audioState by audioStateFlow.collectAsStateWithLifecycle()
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val isLive = audioState.isPlaying
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(width = 48.dp, height = 30.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(
+                Brush.horizontalGradient(
+                    if (isLive) {
+                        listOf(primary, secondary.copy(alpha = 0.88f))
+                    } else {
+                        listOf(primary.copy(alpha = 0.22f), secondary.copy(alpha = 0.16f))
+                    }
+                )
+            )
+            .border(
+                width = 0.9.dp,
+                color = if (isLive) Color.White.copy(alpha = 0.35f) else primary.copy(alpha = 0.42f),
+                shape = RoundedCornerShape(15.dp)
+            )
+    ) {
+        if (isLive) {
+            FluidWaveformBars(
+                isPlaying = true,
+                barColor = Color.White,
+                modifier = Modifier.size(width = 16.dp, height = 14.dp)
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Filled.GraphicEq,
+                contentDescription = "الصوتيات",
+                tint = primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun RaqeemBottomNavBar(
     currentTab: RaqeemTab,
-    onSelectTab: (RaqeemTab) -> Unit
+    audioStateFlow: StateFlow<AudioPlaybackState>,
+    onSelectTab: (RaqeemTab) -> Unit,
+    onOpenAudioStudio: () -> Unit
 ) {
     Column {
         HorizontalDivider(
@@ -890,7 +999,35 @@ private fun RaqeemBottomNavBar(
             containerColor = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp
         ) {
-            RaqeemTab.entries.forEach { tab ->
+            RaqeemTab.entries.forEachIndexed { idx, tab ->
+                // Center flagship Audio Studio tab right in the prime thumb slot of Raqeem!
+                if (idx == 2) {
+                    NavigationBarItem(
+                        selected = false,
+                        onClick = onOpenAudioStudio,
+                        icon = {
+                            CenterAudioTabEmblem(audioStateFlow = audioStateFlow)
+                        },
+                        label = {
+                            Text(
+                                text = "الصوتيات",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            unselectedIconColor = MaterialTheme.colorScheme.primary,
+                            unselectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = Color.Transparent
+                        ),
+                        modifier = Modifier.testTag("nav_tab_audio_studio")
+                    )
+                }
+
                 val selected = currentTab == tab
                 NavigationBarItem(
                     selected = selected,
