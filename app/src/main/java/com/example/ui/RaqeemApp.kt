@@ -712,6 +712,11 @@ private fun TabContentHost(
                     metrics = metrics,
                     themeMode = themeConfig.themeMode,
                     onOpenQuran = { pushSub(SubRoute.Quran) },
+                    onOpenMushaf = {
+                        val lastSurah = viewModel.settings.value.lastReadSurah
+                        val startPage = com.example.data.seed.QuranCatalog.surahByNumber(lastSurah).startPage
+                        pushSub(SubRoute.MushafReader(startPage))
+                    },
                     onOpenDuas = { filter -> pushSub(SubRoute.Duas(filter)) },
                     onOpenAdhkar = { initialTab -> pushSub(SubRoute.Adhkar(initialTab)) },
                     onOpenTasbeeh = { pushSub(SubRoute.Tasbeeh) },
