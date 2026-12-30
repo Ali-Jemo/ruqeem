@@ -63,6 +63,14 @@ object OfflineAudioDownloadManager {
         return File(storageDir(context), "url_$digest.mp3")
     }
 
+    fun canonicalKey(trackId: String): String = sanitizeId(trackId)
+
+    fun isTrackDownloaded(trackId: String, downloadedIds: Set<String>): Boolean =
+        trackId in downloadedIds || sanitizeId(trackId) in downloadedIds
+
+    fun progressForTrack(trackId: String, progressMap: Map<String, Float>): Float? =
+        progressMap[trackId] ?: progressMap[sanitizeId(trackId)]
+
     private fun sanitizeId(trackId: String): String =
         trackId.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(80).ifEmpty { "track" }
 
@@ -146,10 +154,23 @@ object OfflineAudioDownloadManager {
 
             try {
                 NetworkClients.init(appCtx)
+                var effectiveUrl = streamUrl
+                var customUserAgent: String? = null
+                if (streamUrl.startsWith("mochy://yt/")) {
+                    val vid = streamUrl.removePrefix("mochy://yt/").trim()
+                    val resolved = com.example.data.remote.MochyOnlineSearchEngine.resolveStream(vid, forceRefresh = false)
+                        ?: return@withContext false
+                    effectiveUrl = resolved.streamUrl
+                    customUserAgent = resolved.userAgent
+                }
                 val client = NetworkClients.okHttpClient.newBuilder()
                     .readTimeout(120, TimeUnit.SECONDS)
                     .build()
-                val req = Request.Builder().url(streamUrl).get().build()
+                val reqBuilder = Request.Builder().url(effectiveUrl).get()
+                if (!customUserAgent.isNullOrBlank()) {
+                    reqBuilder.header("User-Agent", customUserAgent)
+                }
+                val req = reqBuilder.build()
                 client.newCall(req).execute().use { response ->
                     if (!response.isSuccessful) return@withContext false
                     val body = response.body ?: return@withContext false

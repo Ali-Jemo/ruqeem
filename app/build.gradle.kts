@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.raqeem.rqmzkv"
     minSdk = 24
     targetSdk = 37
-    versionCode = 3
-    versionName = "1.2.0"
+    versionCode = 4
+    versionName = "1.2.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -132,6 +132,10 @@ dependencies {
   implementation(libs.moshi)
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  implementation(libs.androidx.media3.exoplayer)
+  implementation(libs.androidx.media3.exoplayer.hls)
+  implementation(libs.androidx.media3.exoplayer.dash)
+  implementation(libs.androidx.media3.datasource.okhttp)
   implementation(libs.play.services.location)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
