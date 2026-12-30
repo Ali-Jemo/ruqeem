@@ -5,9 +5,11 @@ import android.media.AudioManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -29,19 +31,23 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -57,6 +63,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bedtime
@@ -73,7 +80,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lyrics
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -87,7 +93,6 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -98,7 +103,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -120,17 +124,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -142,6 +160,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -204,6 +223,7 @@ private data class PlayerChromePalette(
     val glassFill: Color,
     val glassBorder: Color,
     val pillFill: Color,
+    val bubbleFill: Color,
     val seekActive: Color,
     val seekInactive: Color,
     val playBtnBg: Color,
@@ -264,18 +284,94 @@ fun MochyFullPlayerOverlay(
     onSelectSeekBarStyle: (MochySeekBarStyle) -> Unit,
     onSelectTransportLayout: (MochyTransportLayout) -> Unit,
     onSelectBottomBarStyle: (MochyBottomBarStyle) -> Unit,
+    onPlayHistoryTrack: (AudioTrackItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val colorScheme = MaterialTheme.colorScheme
     val isDarkTheme = colorScheme.background.luminance() < 0.3f
 
     var activePage by remember { mutableStateOf(PlayerOverlayPage.PLAYER) }
     var activeSheet by remember { mutableStateOf(PlayerUtilitySheet.NONE) }
     var frontCard by remember { mutableStateOf(BottomStackCard.LYRICS) }
+    var handleInteractionTick by remember { mutableIntStateOf(0) }
 
-    // Preload synced lyrics once per track so both CARD_STACK preview & Full Lyrics page stay instant.
+    // Anchor coordinates for the floating MochyExpandMenuOverlay rising from the rotating chevron
+    var overlayOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+    var overlaySizePx by remember { mutableStateOf(IntSize.Zero) }
+    var chevronBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
+
+    // Interactive vertical drag-to-collapse state (handle + cover stage)
+    val dismissDragY = remember { Animatable(0f) }
+    var isDraggingDismiss by remember { mutableStateOf(false) }
+    val dismissThresholdPx = with(density) { 72.dp.toPx() }
+    val dismissFlingVelocityPx = with(density) { 760.dp.toPx() }
+    val collapseRangePx = with(density) { 260.dp.toPx() }
+    val latestOnCollapse by rememberUpdatedState(onCollapse)
+
+    val collapseGestureModifier = Modifier.pointerInput(
+        dismissThresholdPx,
+        activePage,
+        activeSheet
+    ) {
+        if (activePage != PlayerOverlayPage.PLAYER || activeSheet != PlayerUtilitySheet.NONE) {
+            return@pointerInput
+        }
+        val velocityTracker = VelocityTracker()
+        var cumulativeY = 0f
+        detectVerticalDragGestures(
+            onDragStart = {
+                cumulativeY = 0f
+                velocityTracker.resetTracking()
+                isDraggingDismiss = true
+                handleInteractionTick += 1
+            },
+            onVerticalDrag = { change, dragAmount ->
+                cumulativeY += dragAmount
+                velocityTracker.addPosition(change.uptimeMillis, Offset(0f, cumulativeY))
+                val next = (dismissDragY.value + dragAmount).coerceAtLeast(0f)
+                if (next > 0f || dragAmount > 0f) {
+                    change.consume()
+                    scope.launch { dismissDragY.snapTo(next) }
+                }
+            },
+            onDragEnd = {
+                isDraggingDismiss = false
+                val velY = velocityTracker.calculateVelocity().y
+                val shouldCollapse = dismissDragY.value >= dismissThresholdPx || velY >= dismissFlingVelocityPx
+                if (shouldCollapse) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    latestOnCollapse()
+                } else {
+                    scope.launch {
+                        dismissDragY.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
+                        )
+                    }
+                }
+            },
+            onDragCancel = {
+                isDraggingDismiss = false
+                scope.launch {
+                    dismissDragY.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
+                    )
+                }
+            }
+        )
+    }
+
+    // Wake handle gently when track changes
+    LaunchedEffect(currentTrack.id) {
+        handleInteractionTick += 1
+    }
+
+    // Preload synced lyrics once per track so both CARD_STACK ticker & Full Lyrics feed stay instant.
     var lyricsResult by remember(currentTrack.id) { mutableStateOf<MochyLyricsEngine.LyricsResult?>(null) }
     var lyricsLoading by remember(currentTrack.id) { mutableStateOf(true) }
     var lyricsOffsetMs by remember(currentTrack.id) { mutableLongStateOf(0L) }
@@ -316,11 +412,12 @@ fun MochyFullPlayerOverlay(
             fgSecondary = colorScheme.onSurfaceVariant,
             accent = colorScheme.primary,
             onAccent = colorScheme.onPrimary,
-            glassFill = colorScheme.surface.copy(alpha = 0.86f),
-            glassBorder = colorScheme.outlineVariant.copy(alpha = 0.80f),
-            pillFill = colorScheme.surfaceVariant.copy(alpha = 0.82f),
+            glassFill = colorScheme.surface.copy(alpha = 0.88f),
+            glassBorder = colorScheme.outlineVariant.copy(alpha = 0.65f),
+            pillFill = colorScheme.surfaceVariant.copy(alpha = 0.72f),
+            bubbleFill = colorScheme.surface.copy(alpha = 0.95f),
             seekActive = colorScheme.primary,
-            seekInactive = colorScheme.onBackground.copy(alpha = 0.16f),
+            seekInactive = colorScheme.onBackground.copy(alpha = 0.14f),
             playBtnBg = colorScheme.primary,
             playBtnFg = colorScheme.onPrimary,
             isLightSurface = true
@@ -328,21 +425,22 @@ fun MochyFullPlayerOverlay(
     } else {
         PlayerChromePalette(
             fgPrimary = Color.White,
-            fgSecondary = Color.White.copy(alpha = 0.72f),
+            fgSecondary = Color.White.copy(alpha = 0.68f),
             accent = dynamicAccent,
             onAccent = Color(0xFF0A0D10),
-            glassFill = Color.White.copy(alpha = 0.13f),
-            glassBorder = Color.White.copy(alpha = 0.20f),
-            pillFill = Color.White.copy(alpha = 0.14f),
+            glassFill = Color.White.copy(alpha = 0.12f),
+            glassBorder = Color.White.copy(alpha = 0.18f),
+            pillFill = Color.White.copy(alpha = 0.13f),
+            bubbleFill = lerp(Color(0xFF13171D), ambientColors.deepSurface(), 0.40f).copy(alpha = 0.92f),
             seekActive = if (isWavySeekBar) dynamicAccent else Color.White,
-            seekInactive = Color.White.copy(alpha = 0.28f),
+            seekInactive = Color.White.copy(alpha = 0.24f),
             playBtnBg = Color.White,
             playBtnFg = Color(0xFF0B0E12),
             isLightSurface = false
         )
     }
 
-    // Back press closes inner sheets -> Lyrics/Queue page -> collapses to Mini-Player
+    // Back press closes active menu/sheet -> Lyrics/Queue page -> collapses to Mini-Player
     BackHandler(enabled = true) {
         when {
             activeSheet != PlayerUtilitySheet.NONE -> activeSheet = PlayerUtilitySheet.NONE
@@ -363,8 +461,33 @@ fun MochyFullPlayerOverlay(
         fxState.bassStrength > 0 ||
         fxState.bandGainsDb.any { abs(it) > 0.25f }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        // 1. Live Full-Screen Mochy Backdrop (AGSL / Blur / Sanctuary Mesh / Obsidian / Raqeem Theme)
+    val speedModified = abs(audioState.playbackSpeed - 1.0f) > 0.01f || abs(audioState.pitchSemitones) > 0.05f
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                overlayOriginInRoot = coords.positionInRoot()
+                overlaySizePx = coords.size
+            }
+            .graphicsLayer {
+                val dy = dismissDragY.value.coerceAtLeast(0f)
+                val progress = (dy / collapseRangePx).coerceIn(0f, 1f)
+                translationY = dy
+                val scale = 1f - 0.06f * progress
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(0.5f, 0f)
+                if (dy > 0.5f) {
+                    val corner = (28f * progress).dp
+                    shape = RoundedCornerShape(topStart = corner, topEnd = corner)
+                    clip = true
+                } else {
+                    clip = false
+                }
+            }
+    ) {
+        // LAYER 0: Live Full-Screen Backdrop (always full-bleed behind system bars)
         MochyPlayerBackdrop(
             style = studioPrefs.backgroundStyle,
             colors = ambientColors,
@@ -374,125 +497,264 @@ fun MochyFullPlayerOverlay(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 2. Main Flagship Player Stage
+        // LAYER 1: Full-Bleed EDGE_TO_EDGE Cover Stage (y = 0 behind status bar -> ~62% height)
+        // + Smooth ControlsShade melting behind the bottom-anchored controls
+        AnimatedVisibility(
+            visible = studioPrefs.coverStyle == MochyCoverStyle.EDGE_TO_EDGE && activePage == PlayerOverlayPage.PLAYER,
+            enter = fadeIn(tween(260)),
+            exit = fadeOut(tween(200)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                MochyEdgeToEdgeCoverStage(
+                    track = currentTrack,
+                    isPlaying = audioState.isPlaying,
+                    ambientColors = ambientColors,
+                    isLightSolidBackdrop = palette.isLightSurface,
+                    lightSurfaceColor = colorScheme.background,
+                    onDoubleTapLike = {
+                        if (!isFavorite) onToggleFavorite(currentTrack)
+                    },
+                    onSwipeNext = onNextTrack,
+                    onSwipePrevious = onPreviousTrack,
+                    onLongPressStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.62f)
+                        .align(Alignment.TopCenter)
+                        .then(collapseGestureModifier)
+                )
+
+                // Smooth ControlsShade melting behind the bottom controls
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.54f)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.36f to if (palette.isLightSurface) {
+                                    colorScheme.background.copy(alpha = 0.72f)
+                                } else {
+                                    ambientColors.deepSurface().copy(alpha = 0.38f)
+                                },
+                                1.0f to if (palette.isLightSurface) {
+                                    colorScheme.background.copy(alpha = 0.96f)
+                                } else {
+                                    Color.Black.copy(alpha = 0.50f)
+                                }
+                            )
+                        )
+                )
+            }
+        }
+
+        // LAYER 2: Atmospheric scrim when Lyrics or Queue feed is open (backdrop breathes softly behind)
+        AnimatedVisibility(
+            visible = activePage != PlayerOverlayPage.PLAYER,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Spacer(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        if (palette.isLightSurface) {
+                            colorScheme.background.copy(alpha = 0.90f)
+                        } else {
+                            Color.Black.copy(alpha = 0.46f)
+                        }
+                    )
+            )
+        }
+
+        // LAYER 3: Unified Foreground Layout — Upper Stage (Player / Lyrics / Queue) + Shared Real SeekBar & Transport
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
+            modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top Header Bar
-            MochyPlayerHeaderBar(
-                track = currentTrack,
-                isDownloaded = isDownloaded,
-                palette = palette,
-                onCollapse = onCollapse,
-                onOpenStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO },
-                onOpenMoreMenu = { activeSheet = PlayerUtilitySheet.QUICK_MENU }
-            )
-
-            // 5-Style Cover Stage
-            Box(
+            // Upper Dynamic Area
+            AnimatedContent(
+                targetState = activePage,
+                transitionSpec = {
+                    fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                },
+                label = "mochyPlayerPageSwitch",
                 modifier = Modifier
-                    .weight(1f, fill = true)
+                    .weight(1f)
                     .fillMaxWidth()
-                    .padding(
-                        horizontal = if (studioPrefs.coverStyle == MochyCoverStyle.EDGE_TO_EDGE) 0.dp else 20.dp
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                AnimatedContent(
-                    targetState = studioPrefs.coverStyle,
-                    transitionSpec = {
-                        (fadeIn(tween(260)) + scaleIn(initialScale = 0.96f, animationSpec = tween(260))) togetherWith
-                            (fadeOut(tween(200)) + scaleOut(targetScale = 0.97f, animationSpec = tween(200)))
-                    },
-                    label = "mochyCoverStyleStage"
-                ) { coverStyle ->
-                    when (coverStyle) {
-                        MochyCoverStyle.EDGE_TO_EDGE -> {
-                            MochyEdgeToEdgeCoverStage(
+            ) { page ->
+                when (page) {
+                    PlayerOverlayPage.PLAYER -> {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            if (studioPrefs.coverStyle == MochyCoverStyle.EDGE_TO_EDGE) {
+                                // Pass-through upper window so touches hit Layer 1's full-bleed cover cleanly
+                                Spacer(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                )
+                            } else {
+                                // Non-edge Cover Stage (SQUARED, VINYL, POSTER, STUDIO_WAVE) aligned to 28.dp margins
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .then(collapseGestureModifier)
+                                        .statusBarsPadding()
+                                        .padding(
+                                            top = 46.dp,
+                                            bottom = 10.dp,
+                                            start = 28.dp,
+                                            end = 28.dp
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AnimatedContent(
+                                        targetState = studioPrefs.coverStyle,
+                                        transitionSpec = {
+                                            (fadeIn(tween(240)) + scaleIn(initialScale = 0.96f, animationSpec = tween(240))) togetherWith
+                                                (fadeOut(tween(180)) + scaleOut(targetScale = 0.97f, animationSpec = tween(180)))
+                                        },
+                                        label = "mochyCoverStyleStage"
+                                    ) { coverStyle ->
+                                        when (coverStyle) {
+                                            MochyCoverStyle.SQUARED -> {
+                                                MochySquaredCoverStage(
+                                                    track = currentTrack,
+                                                    isPlaying = audioState.isPlaying,
+                                                    accentColor = palette.accent,
+                                                    isLightSolidBackdrop = palette.isLightSurface,
+                                                    onDoubleTapLike = {
+                                                        if (!isFavorite) onToggleFavorite(currentTrack)
+                                                    },
+                                                    onSwipeNext = onNextTrack,
+                                                    onSwipePrevious = onPreviousTrack,
+                                                    onLongPressStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO }
+                                                )
+                                            }
+
+                                            MochyCoverStyle.VINYL -> {
+                                                VinylDiscPlayerSkin(
+                                                    track = currentTrack,
+                                                    isPlaying = audioState.isPlaying,
+                                                    accentColor = palette.accent,
+                                                    onDoubleTapLike = {
+                                                        if (!isFavorite) onToggleFavorite(currentTrack)
+                                                    },
+                                                    onSwipeNext = onNextTrack,
+                                                    onSwipePrevious = onPreviousTrack,
+                                                    onLongPressStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO }
+                                                )
+                                            }
+
+                                            MochyCoverStyle.POSTER -> {
+                                                SanctuaryPosterSkin(
+                                                    track = currentTrack,
+                                                    isPlaying = audioState.isPlaying,
+                                                    accentColor = palette.accent,
+                                                    onDoubleTapLike = {
+                                                        if (!isFavorite) onToggleFavorite(currentTrack)
+                                                    },
+                                                    onSwipeNext = onNextTrack,
+                                                    onSwipePrevious = onPreviousTrack,
+                                                    onLongPressStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO }
+                                                )
+                                            }
+
+                                            MochyCoverStyle.STUDIO_WAVE -> {
+                                                LiveFftWaveformCover(
+                                                    track = currentTrack,
+                                                    isPlaying = audioState.isPlaying,
+                                                    fftActive = audioState.isPlaying && activePage == PlayerOverlayPage.PLAYER,
+                                                    accentColor = palette.accent,
+                                                    onDoubleTapLike = {
+                                                        if (!isFavorite) onToggleFavorite(currentTrack)
+                                                    },
+                                                    onSwipeNext = onNextTrack,
+                                                    onSwipePrevious = onPreviousTrack,
+                                                    onLongPressStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO }
+                                                )
+                                            }
+
+                                            MochyCoverStyle.EDGE_TO_EDGE -> Unit
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Unified Song Info Row (28.dp horizontal margins, inline codec badge, borderless 36.dp circles)
+                            MochySongInfoRow(
                                 track = currentTrack,
-                                isPlaying = audioState.isPlaying,
-                                ambientColors = ambientColors,
-                                onDoubleTapLike = {
-                                    if (!isFavorite) onToggleFavorite(currentTrack)
+                                audioState = audioState,
+                                isFavorite = isFavorite,
+                                isDownloaded = isDownloaded,
+                                quickMenuOpen = activeSheet == PlayerUtilitySheet.QUICK_MENU,
+                                palette = palette,
+                                onOpenStreamInfo = { activeSheet = PlayerUtilitySheet.STREAM_INFO },
+                                onToggleFavorite = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onToggleFavorite(currentTrack)
                                 },
-                                onSwipeNext = onNextTrack,
-                                onSwipePrevious = onPreviousTrack,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-
-                        MochyCoverStyle.SQUARED -> {
-                            MochySquaredCoverStage(
-                                track = currentTrack,
-                                isPlaying = audioState.isPlaying,
-                                accentColor = palette.accent,
-                                onDoubleTapLike = {
-                                    if (!isFavorite) onToggleFavorite(currentTrack)
+                                onToggleQuickMenu = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    activeSheet = if (activeSheet == PlayerUtilitySheet.QUICK_MENU) {
+                                        PlayerUtilitySheet.NONE
+                                    } else {
+                                        PlayerUtilitySheet.QUICK_MENU
+                                    }
                                 },
-                                onSwipeNext = onNextTrack,
-                                onSwipePrevious = onPreviousTrack
+                                onChevronPositioned = { chevronBoundsInRoot = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 28.dp, vertical = 6.dp)
                             )
                         }
+                    }
 
-                        MochyCoverStyle.VINYL -> {
-                            VinylDiscPlayerSkin(
-                                track = currentTrack,
-                                isPlaying = audioState.isPlaying,
-                                accentColor = palette.accent
-                            )
-                        }
+                    PlayerOverlayPage.LYRICS -> {
+                        MochyLyricsFeedPanel(
+                            track = currentTrack,
+                            lyricsResult = lyricsResult,
+                            lyricsLoading = lyricsLoading,
+                            offsetMs = lyricsOffsetMs,
+                            timelineFlow = timelineFlow,
+                            palette = palette,
+                            onAdjustOffsetMs = { delta ->
+                                lyricsOffsetMs = (lyricsOffsetMs + delta).coerceIn(-10_000L, 10_000L)
+                            },
+                            onResetOffsetMs = { lyricsOffsetMs = 0L },
+                            onSeekTo = onSeekTo,
+                            onCollapseToPlayer = { activePage = PlayerOverlayPage.PLAYER }
+                        )
+                    }
 
-                        MochyCoverStyle.POSTER -> {
-                            SanctuaryPosterSkin(
-                                track = currentTrack,
-                                isPlaying = audioState.isPlaying,
-                                accentColor = palette.accent
-                            )
-                        }
-
-                        MochyCoverStyle.STUDIO_WAVE -> {
-                            LiveFftWaveformCover(
-                                track = currentTrack,
-                                isPlaying = audioState.isPlaying,
-                                fftActive = audioState.isPlaying && activePage == PlayerOverlayPage.PLAYER,
-                                accentColor = palette.accent
-                            )
-                        }
+                    PlayerOverlayPage.QUEUE -> {
+                        MochyQueueFeedPanel(
+                            currentTrack = currentTrack,
+                            audioState = audioState,
+                            queue = queue,
+                            palette = palette,
+                            onToggleShuffle = onToggleShuffle,
+                            onCycleRepeat = onCycleRepeat,
+                            onStartRadio = { onStartRadio(currentTrack) },
+                            onPlayQueueIndex = onPlayQueueIndex,
+                            onPlayHistoryTrack = onPlayHistoryTrack,
+                            onRemoveFromQueue = onRemoveFromQueue,
+                            onMoveQueueItem = onMoveQueueItem,
+                            onClearQueueHistory = onClearQueueHistory,
+                            onCollapseToPlayer = { activePage = PlayerOverlayPage.PLAYER }
+                        )
                     }
                 }
             }
 
-            // Song Info Row + Codec Badge + Heart + Rotating Quick-Menu Chevron
-            MochySongInfoRow(
-                track = currentTrack,
-                audioState = audioState,
-                isFavorite = isFavorite,
-                isDownloaded = isDownloaded,
-                quickMenuOpen = activeSheet == PlayerUtilitySheet.QUICK_MENU,
-                palette = palette,
-                onOpenStreamInfo = { activeSheet = PlayerUtilitySheet.STREAM_INFO },
-                onToggleFavorite = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onToggleFavorite(currentTrack)
-                },
-                onToggleQuickMenu = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    activeSheet = if (activeSheet == PlayerUtilitySheet.QUICK_MENU) {
-                        PlayerUtilitySheet.NONE
-                    } else {
-                        PlayerUtilitySheet.QUICK_MENU
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 6.dp)
-            )
-
-            // Isolated SeekBar (collects timelineFlow strictly inside leaf composable)
+            // Shared Real Isolated SeekBar across PLAYER, LYRICS, and QUEUE
             IsolatedMochySeekBar(
                 style = studioPrefs.seekBarStyle,
                 timelineFlow = timelineFlow,
@@ -503,12 +765,12 @@ fun MochyFullPlayerOverlay(
                 onSeekCommit = onSeekTo,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 28.dp)
             )
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Flagship Transport Row (LTR audio orientation + hold-to-scrub speed indicator)
+            // Shared Real Flagship Transport Row across PLAYER, LYRICS, and QUEUE
             MochyFlagshipTransportRow(
                 layout = studioPrefs.transportLayout,
                 audioState = audioState,
@@ -520,170 +782,177 @@ fun MochyFullPlayerOverlay(
                 onSeekByDeltaMs = onSeekByDeltaMs,
                 onStartHoldSpeed = onStartHoldSpeed,
                 onEndHoldSpeed = onEndHoldSpeed,
-                onOpenQueue = { activePage = PlayerOverlayPage.QUEUE },
+                onOpenQueue = {
+                    activePage = if (activePage == PlayerOverlayPage.QUEUE) {
+                        PlayerOverlayPage.PLAYER
+                    } else {
+                        PlayerOverlayPage.QUEUE
+                    }
+                },
                 onCycleRepeat = onCycleRepeat,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Compact Secondary Action Row (Shuffle, Repeat, Speed, Sleep Timer, Download, Audio Lab)
-            MochySecondaryControlsStrip(
-                transportLayout = studioPrefs.transportLayout,
-                track = currentTrack,
-                audioState = audioState,
-                shuffleEnabled = queue.shuffleEnabled,
-                isDownloaded = isDownloaded,
-                downloadProgress = downloadProgress,
-                dspActive = dspHasActiveEnhancements,
-                sleepTimerRemainingFlow = sleepTimerRemainingFlow,
-                palette = palette,
-                onToggleShuffle = onToggleShuffle,
-                onCycleRepeat = onCycleRepeat,
-                onOpenSpeedPitch = { activeSheet = PlayerUtilitySheet.SPEED_PITCH },
-                onOpenSleepTimer = { activeSheet = PlayerUtilitySheet.SLEEP_TIMER },
-                onDownloadTrack = { onDownloadTrack(currentTrack) },
-                onOpenAudioLab = onOpenAudioLab,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
+                    .padding(horizontal = 20.dp)
             )
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Dual Bottom Bar Mode (CARD_STACK peeking cards vs VOLUME_PILLS)
-            when (studioPrefs.bottomBarStyle) {
-                MochyBottomBarStyle.CARD_STACK -> {
-                    MochyBottomCardStack(
-                        frontCard = frontCard,
-                        lyricsResult = lyricsResult,
-                        lyricsLoading = lyricsLoading,
-                        timelineFlow = timelineFlow,
-                        nextTrack = nextQueueTrack,
-                        queueCount = queue.tracks.size,
+            // Flush Bottom Bar Slot (Player: CARD_STACK or VOLUME_PILLS; Lyrics/Queue: sleek PagesPill switcher)
+            AnimatedContent(
+                targetState = activePage == PlayerOverlayPage.PLAYER,
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                label = "mochyBottomBarMode"
+            ) { isPlayerPage ->
+                if (isPlayerPage) {
+                    when (studioPrefs.bottomBarStyle) {
+                        MochyBottomBarStyle.CARD_STACK -> {
+                            MochyBottomCardStack(
+                                frontCard = frontCard,
+                                lyricsResult = lyricsResult,
+                                lyricsLoading = lyricsLoading,
+                                timelineFlow = timelineFlow,
+                                nextTrack = nextQueueTrack,
+                                queueCount = queue.tracks.size,
+                                palette = palette,
+                                onFlipCard = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    frontCard = if (frontCard == BottomStackCard.LYRICS) {
+                                        BottomStackCard.QUEUE
+                                    } else {
+                                        BottomStackCard.LYRICS
+                                    }
+                                },
+                                onOpenLyrics = { activePage = PlayerOverlayPage.LYRICS },
+                                onOpenQueue = { activePage = PlayerOverlayPage.QUEUE },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                            )
+                        }
+
+                        MochyBottomBarStyle.VOLUME_PILLS -> {
+                            MochyVolumeAndActionPillsBar(
+                                dspActive = dspHasActiveEnhancements,
+                                palette = palette,
+                                onOpenLyrics = { activePage = PlayerOverlayPage.LYRICS },
+                                onOpenQueue = { activePage = PlayerOverlayPage.QUEUE },
+                                onOpenAudioLab = onOpenAudioLab,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
+                            )
+                        }
+                    }
+                } else {
+                    MochyOverlayPagesFooter(
+                        activePage = activePage,
                         palette = palette,
-                        onFlipCard = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            frontCard = if (frontCard == BottomStackCard.LYRICS) {
-                                BottomStackCard.QUEUE
+                        onSelectLyrics = {
+                            activePage = if (activePage == PlayerOverlayPage.LYRICS) {
+                                PlayerOverlayPage.PLAYER
                             } else {
-                                BottomStackCard.LYRICS
+                                PlayerOverlayPage.LYRICS
                             }
                         },
-                        onOpenLyrics = { activePage = PlayerOverlayPage.LYRICS },
-                        onOpenQueue = { activePage = PlayerOverlayPage.QUEUE },
+                        onSelectQueue = {
+                            activePage = if (activePage == PlayerOverlayPage.QUEUE) {
+                                PlayerOverlayPage.PLAYER
+                            } else {
+                                PlayerOverlayPage.QUEUE
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 6.dp)
-                    )
-                }
-
-                MochyBottomBarStyle.VOLUME_PILLS -> {
-                    MochyVolumeAndActionPillsBar(
-                        palette = palette,
-                        onOpenLyrics = { activePage = PlayerOverlayPage.LYRICS },
-                        onOpenQueue = { activePage = PlayerOverlayPage.QUEUE },
-                        onOpenSleepTimer = { activeSheet = PlayerUtilitySheet.SLEEP_TIMER },
-                        onOpenAudioLab = onOpenAudioLab,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 6.dp)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 24.dp, vertical = 10.dp)
                     )
                 }
             }
         }
 
-        // 3. Full-Screen Synced Lyrics Page Overlay
+        // LAYER 4: Sleek Floating Top Player Handle + Optional Subtle Active Status Pill (Sleep / Speed)
         AnimatedVisibility(
-            visible = activePage == PlayerOverlayPage.LYRICS,
-            enter = slideInVertically(
-                initialOffsetY = { it / 5 },
-                animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f)
-            ) + fadeIn(tween(240)),
-            exit = slideOutVertically(
-                targetOffsetY = { it / 6 },
-                animationSpec = tween(220)
-            ) + fadeOut(tween(180))
+            visible = activePage == PlayerOverlayPage.PLAYER,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(140)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
         ) {
-            MochyFullLyricsPage(
-                track = currentTrack,
-                audioState = audioState,
-                lyricsResult = lyricsResult,
-                lyricsLoading = lyricsLoading,
-                offsetMs = lyricsOffsetMs,
-                timelineFlow = timelineFlow,
-                palette = palette,
-                onAdjustOffsetMs = { delta -> lyricsOffsetMs = (lyricsOffsetMs + delta).coerceIn(-10_000L, 10_000L) },
-                onResetOffsetMs = { lyricsOffsetMs = 0L },
-                onSeekTo = onSeekTo,
-                onTogglePauseResume = onTogglePauseResume,
-                onNextTrack = onNextTrack,
-                onPreviousTrack = onPreviousTrack,
-                onClose = { activePage = PlayerOverlayPage.PLAYER }
-            )
-        }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(top = 6.dp)
+            ) {
+                MochyPlayerHandle(
+                    interactionTick = handleInteractionTick,
+                    isDragging = isDraggingDismiss,
+                    dragFraction = (dismissDragY.value / dismissThresholdPx).coerceIn(0f, 1f),
+                    tint = palette.fgPrimary,
+                    onCollapse = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onCollapse()
+                    },
+                    modifier = collapseGestureModifier
+                )
 
-        // 4. Full-Screen Structured Queue Page Overlay
-        AnimatedVisibility(
-            visible = activePage == PlayerOverlayPage.QUEUE,
-            enter = slideInVertically(
-                initialOffsetY = { it / 5 },
-                animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f)
-            ) + fadeIn(tween(240)),
-            exit = slideOutVertically(
-                targetOffsetY = { it / 6 },
-                animationSpec = tween(220)
-            ) + fadeOut(tween(180))
-        ) {
-            MochyFullQueuePage(
-                currentTrack = currentTrack,
-                audioState = audioState,
-                queue = queue,
-                palette = palette,
-                onToggleShuffle = onToggleShuffle,
-                onCycleRepeat = onCycleRepeat,
-                onStartRadio = { onStartRadio(currentTrack) },
-                onPlayQueueIndex = onPlayQueueIndex,
-                onRemoveFromQueue = onRemoveFromQueue,
-                onMoveQueueItem = onMoveQueueItem,
-                onClearQueueHistory = onClearQueueHistory,
-                onClose = { activePage = PlayerOverlayPage.PLAYER }
-            )
-        }
-
-        // 5. Utility Modal Bottom Sheets
-        when (activeSheet) {
-            PlayerUtilitySheet.NONE -> Unit
-
-            PlayerUtilitySheet.QUICK_MENU -> {
-                MochyQuickActionMenuSheet(
-                    track = currentTrack,
-                    isDownloaded = isDownloaded,
-                    onDismiss = { activeSheet = PlayerUtilitySheet.NONE },
-                    onStartRadio = {
-                        activeSheet = PlayerUtilitySheet.NONE
-                        onStartRadio(currentTrack)
-                    },
-                    onAddToPlaylist = {
-                        activeSheet = PlayerUtilitySheet.NONE
-                        onAddToPlaylistRequest(currentTrack)
-                    },
-                    onDownloadTrack = {
-                        activeSheet = PlayerUtilitySheet.NONE
-                        onDownloadTrack(currentTrack)
-                    },
-                    onOpenAudioLab = {
-                        activeSheet = PlayerUtilitySheet.NONE
-                        onOpenAudioLab()
-                    },
+                MochyFloatingTopStatusPill(
+                    sleepTimerRemainingFlow = sleepTimerRemainingFlow,
+                    sleepAtEndOfTrack = audioState.sleepAtEndOfTrack,
+                    speedModified = speedModified,
+                    playbackSpeed = audioState.playbackSpeed,
+                    palette = palette,
                     onOpenSleepTimer = { activeSheet = PlayerUtilitySheet.SLEEP_TIMER },
-                    onOpenSpeedPitch = { activeSheet = PlayerUtilitySheet.SPEED_PITCH },
-                    onOpenPlayerStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO },
-                    onOpenStreamInfo = { activeSheet = PlayerUtilitySheet.STREAM_INFO }
+                    onOpenSpeedPitch = { activeSheet = PlayerUtilitySheet.SPEED_PITCH }
                 )
             }
+        }
+
+        // LAYER 5: Anchored Floating Frosted Bubble Menu (rising upward from rotating chevron)
+        AnimatedVisibility(
+            visible = activeSheet == PlayerUtilitySheet.QUICK_MENU,
+            enter = fadeIn(tween(170)),
+            exit = fadeOut(tween(150)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            MochyExpandMenuOverlay(
+                track = currentTrack,
+                audioState = audioState,
+                shuffleEnabled = queue.shuffleEnabled,
+                isFavorite = isFavorite,
+                isDownloaded = isDownloaded,
+                downloadProgress = downloadProgress,
+                anchorBoundsInRoot = chevronBoundsInRoot,
+                overlayOriginInRoot = overlayOriginInRoot,
+                overlaySizePx = overlaySizePx,
+                palette = palette,
+                onDismiss = { activeSheet = PlayerUtilitySheet.NONE },
+                onToggleShuffle = onToggleShuffle,
+                onCycleRepeat = onCycleRepeat,
+                onToggleFavorite = { onToggleFavorite(currentTrack) },
+                onDownloadTrack = { onDownloadTrack(currentTrack) },
+                onOpenSpeedPitch = { activeSheet = PlayerUtilitySheet.SPEED_PITCH },
+                onOpenSleepTimer = { activeSheet = PlayerUtilitySheet.SLEEP_TIMER },
+                onOpenAudioLab = {
+                    activeSheet = PlayerUtilitySheet.NONE
+                    onOpenAudioLab()
+                },
+                onOpenPlayerStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO },
+                onAddToPlaylist = {
+                    activeSheet = PlayerUtilitySheet.NONE
+                    onAddToPlaylistRequest(currentTrack)
+                },
+                onStartRadio = {
+                    activeSheet = PlayerUtilitySheet.NONE
+                    onStartRadio(currentTrack)
+                },
+                onOpenStreamInfo = { activeSheet = PlayerUtilitySheet.STREAM_INFO }
+            )
+        }
+
+        // LAYER 6: Focused Utility Modal Bottom Sheets
+        when (activeSheet) {
+            PlayerUtilitySheet.NONE, PlayerUtilitySheet.QUICK_MENU -> Unit
 
             PlayerUtilitySheet.STREAM_INFO -> {
                 MochyStreamInfoSheet(
@@ -742,7 +1011,11 @@ fun MochyFullPlayerOverlay(
 }
 
 // =========================================================================
-// 2. Floating Frosted Glass Mochy Mini-Player Pill
+// 2. Refined Floating Frosted Glass Mochy Mini-Player Pill
+//    - 62.dp height, 20.dp radius, 0.75.dp specular hairline
+//    - Unobscured 46.dp squircle cover, RTL trailing fade on title/artist
+//    - Frameless Play/Pause + Next glyphs, slim 2.dp bottom progress bar
+//    - Inner-content horizontal swipe-to-skip + vertical swipe-up-to-expand
 // =========================================================================
 
 @Composable
@@ -760,22 +1033,33 @@ fun MochyMiniPlayerPill(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val swipeThresholdPx = with(density) { 64.dp.toPx() }
+    val expandThresholdPx = with(density) { 36.dp.toPx() }
+    val expandFlingVelocityPx = with(density) { 620.dp.toPx() }
     val dragX = remember { Animatable(0f) }
+    val dragUpY = remember { Animatable(0f) }
+
     val latestNext by rememberUpdatedState(onNextTrack)
     val latestPrev by rememberUpdatedState(onPreviousTrack)
+    val latestExpand by rememberUpdatedState(onExpand)
 
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.background.luminance() < 0.3f
-    val pillShape = remember { RoundedCornerShape(22.dp) }
+    val pillShape = remember { RoundedCornerShape(20.dp) }
     val pillBg = if (isDark) {
-        lerp(colorScheme.surface, colorScheme.primaryContainer, 0.22f).copy(alpha = 0.92f)
+        lerp(colorScheme.surface, colorScheme.primaryContainer, 0.16f).copy(alpha = 0.88f)
     } else {
-        colorScheme.surface.copy(alpha = 0.94f)
+        colorScheme.surface.copy(alpha = 0.90f)
     }
-    val pillBorder = if (isDark) {
-        colorScheme.primary.copy(alpha = 0.28f)
-    } else {
-        colorScheme.outlineVariant.copy(alpha = 0.85f)
+    val specularHairline = remember(isDark, colorScheme.outlineVariant) {
+        if (isDark) {
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f))
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.92f), colorScheme.outlineVariant.copy(alpha = 0.45f))
+            )
+        }
     }
 
     Box(
@@ -783,17 +1067,17 @@ fun MochyMiniPlayerPill(
             .fillMaxWidth()
             .height(62.dp)
             .graphicsLayer {
-                translationX = dragX.value
+                translationY = dragUpY.value * 0.45f
             }
             .shadow(
-                elevation = if (isDark) 14.dp else 8.dp,
+                elevation = if (isDark) 12.dp else 6.dp,
                 shape = pillShape,
-                ambientColor = colorScheme.primary,
-                spotColor = colorScheme.primary
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.18f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.18f)
             )
             .clip(pillShape)
             .background(pillBg)
-            .border(1.dp, pillBorder, pillShape)
+            .border(0.75.dp, specularHairline, pillShape)
             .clickable(onClick = onExpand)
             .pointerInput(swipeThresholdPx) {
                 detectHorizontalDragGestures(
@@ -816,51 +1100,77 @@ fun MochyMiniPlayerPill(
                         change.consume()
                         scope.launch {
                             val clamped = (dragX.value + amount * 0.85f).coerceIn(
-                                -swipeThresholdPx * 1.5f,
-                                swipeThresholdPx * 1.5f
+                                -swipeThresholdPx * 1.45f,
+                                swipeThresholdPx * 1.45f
                             )
                             dragX.snapTo(clamped)
                         }
                     }
                 )
             }
+            .pointerInput(expandThresholdPx) {
+                val velocityTracker = VelocityTracker()
+                var cumulativeY = 0f
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        cumulativeY = 0f
+                        velocityTracker.resetTracking()
+                    },
+                    onVerticalDrag = { change, dragAmount ->
+                        cumulativeY += dragAmount
+                        velocityTracker.addPosition(change.uptimeMillis, Offset(0f, cumulativeY))
+                        val next = (dragUpY.value + dragAmount).coerceIn(-expandThresholdPx * 2.0f, 0f)
+                        if (next < 0f || dragAmount < 0f) {
+                            change.consume()
+                            scope.launch { dragUpY.snapTo(next) }
+                        }
+                    },
+                    onDragEnd = {
+                        val velY = velocityTracker.calculateVelocity().y
+                        val shouldExpand = dragUpY.value <= -expandThresholdPx || velY <= -expandFlingVelocityPx
+                        scope.launch {
+                            dragUpY.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 440f))
+                        }
+                        if (shouldExpand) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            latestExpand()
+                        }
+                    },
+                    onDragCancel = {
+                        scope.launch {
+                            dragUpY.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 440f))
+                        }
+                    }
+                )
+            }
     ) {
+        // Inner-content horizontal swipe-to-skip (outer frosted glass pill remains anchored!)
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 9.dp, end = 8.dp, top = 6.dp, bottom = 8.dp),
+                .graphicsLayer {
+                    val dx = dragX.value
+                    translationX = dx
+                    alpha = (1f - (abs(dx) / (swipeThresholdPx * 2.6f)).coerceIn(0f, 0.36f))
+                }
+                .padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            // Artwork thumbnail + live tiny waveform indicator
+            // Unobscured crisp 46.dp squircle cover artwork
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .border(0.8.dp, colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(13.dp)),
-                contentAlignment = Alignment.Center
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(12.dp))
             ) {
                 MochyArtworkImage(
                     track = track,
                     contentDescription = track.titleAr,
                     modifier = Modifier.fillMaxSize()
                 )
-                if (audioState.isPlaying) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.32f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        FluidWaveformBars(
-                            isPlaying = true,
-                            barColor = Color.White
-                        )
-                    }
-                }
             }
 
-            // Title & artist metadata
+            // Title & artist with RTL-aware trailing edge fade
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(1.dp)
@@ -874,72 +1184,126 @@ fun MochyMiniPlayerPill(
                     ),
                     color = colorScheme.onSurface,
                     maxLines = 1,
-                    modifier = Modifier.basicMarquee()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .mochyTrailingFade(16.dp)
+                        .basicMarquee(initialDelayMillis = 3000, velocity = 30.dp)
                 )
                 Text(
                     text = track.artistAr,
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = CairoFontFamily),
                     color = colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .mochyTrailingFade(14.dp)
                 )
             }
 
-            // Play/Pause + Next controls in LTR audio order
+            // Frameless Play/Pause + Next glyphs (LTR audio order, 0.86f press shrink)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Surface(
-                        onClick = onTogglePauseResume,
-                        shape = CircleShape,
-                        color = colorScheme.primary,
-                        modifier = Modifier.size(38.dp)
+                    val playInteraction = remember { MutableInteractionSource() }
+                    val playPressed by playInteraction.collectIsPressedAsState()
+                    val playScale by animateFloatAsState(
+                        targetValue = if (playPressed) 0.86f else 1f,
+                        animationSpec = spring(dampingRatio = 0.60f, stiffness = 520f),
+                        label = "miniPlayScale"
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = playInteraction,
+                                indication = null,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onTogglePauseResume()
+                                }
+                            )
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            if (audioState.isBuffering) {
-                                CircularProgressIndicator(
-                                    color = colorScheme.onPrimary,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            } else {
+                        if (audioState.isBuffering) {
+                            CircularProgressIndicator(
+                                color = colorScheme.primary,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        } else {
+                            AnimatedContent(
+                                targetState = audioState.isPlaying,
+                                transitionSpec = {
+                                    (scaleIn(initialScale = 0.6f, animationSpec = spring(0.6f, 480f)) + fadeIn(tween(110))) togetherWith
+                                        (scaleOut(targetScale = 0.6f, animationSpec = tween(90)) + fadeOut(tween(90)))
+                                },
+                                label = "miniPlaySwap"
+                            ) { playing ->
                                 Icon(
-                                    imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = if (audioState.isPlaying) "إيقاف مؤقت" else "تشغيل",
-                                    tint = colorScheme.onPrimary,
-                                    modifier = Modifier.size(21.dp)
+                                    imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = if (playing) "إيقاف مؤقت" else "تشغيل",
+                                    tint = colorScheme.onSurface,
+                                    modifier = Modifier
+                                        .size(27.dp)
+                                        .graphicsLayer {
+                                            scaleX = playScale
+                                            scaleY = playScale
+                                        }
                                 )
                             }
                         }
                     }
 
-                    IconButton(
-                        onClick = onNextTrack,
-                        modifier = Modifier.size(36.dp)
+                    val nextInteraction = remember { MutableInteractionSource() }
+                    val nextPressed by nextInteraction.collectIsPressedAsState()
+                    val nextScale by animateFloatAsState(
+                        targetValue = if (nextPressed) 0.86f else 1f,
+                        animationSpec = spring(dampingRatio = 0.60f, stiffness = 520f),
+                        label = "miniNextScale"
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = nextInteraction,
+                                indication = null,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onNextTrack()
+                                }
+                            )
                     ) {
                         Icon(
                             imageVector = Icons.Filled.SkipNext,
                             contentDescription = "المقطع التالي",
-                            tint = colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp)
+                            tint = colorScheme.onSurface.copy(alpha = 0.86f),
+                            modifier = Modifier
+                                .size(24.dp)
+                                .graphicsLayer {
+                                    scaleX = nextScale
+                                    scaleY = nextScale
+                                }
                         )
                     }
                 }
             }
         }
 
-        // Isolated hairline live progress bar pinned to bottom of pill
+        // Slim 2.dp bottom accent progress bar
         MiniPlayerHairlineProgress(
             timelineFlow = timelineFlow,
             activeColor = colorScheme.primary,
-            trackColor = colorScheme.onSurface.copy(alpha = 0.10f),
+            trackColor = colorScheme.onSurface.copy(alpha = 0.08f),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .height(2.5.dp)
+                .height(2.dp)
         )
     }
 }
@@ -979,118 +1343,169 @@ private fun MiniPlayerHairlineProgress(
 }
 
 // =========================================================================
-// 3. Top Header Bar & Live FFT Cover Wrapper
+// 3. Sleek Floating Top Player Handle + Subtle Optional Active Status Pill
 // =========================================================================
 
 @Composable
-private fun MochyPlayerHeaderBar(
-    track: AudioTrackItem,
-    isDownloaded: Boolean,
-    palette: PlayerChromePalette,
+private fun MochyPlayerHandle(
+    interactionTick: Int,
+    isDragging: Boolean,
+    dragFraction: Float,
+    tint: Color,
     onCollapse: () -> Unit,
-    onOpenStudio: () -> Unit,
-    onOpenMoreMenu: () -> Unit
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    var awake by remember { mutableStateOf(true) }
+
+    LaunchedEffect(interactionTick, isPressed, isDragging) {
+        awake = true
+        if (!isPressed && !isDragging) {
+            delay(4_000L)
+            awake = false
+        }
+    }
+
+    val handleAlpha by animateFloatAsState(
+        targetValue = if (awake || isPressed || isDragging) 0.72f else 0.30f,
+        animationSpec = tween(durationMillis = 520),
+        label = "playerHandleAlpha"
+    )
+    val bendProgress by animateFloatAsState(
+        targetValue = when {
+            isDragging -> (0.35f + dragFraction * 0.65f).coerceIn(0f, 1f)
+            isPressed -> 0.55f
+            else -> 0f
+        },
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f),
+        label = "playerHandleBend"
+    )
+
+    val curvePath = remember { Path() }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .width(136.dp)
+            .height(28.dp)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onCollapse
+            )
     ) {
-        Surface(
-            onClick = onCollapse,
-            shape = CircleShape,
-            color = palette.pillFill,
+        Canvas(
             modifier = Modifier
-                .size(40.dp)
-                .border(0.8.dp, palette.glassBorder, CircleShape)
+                .width(96.dp)
+                .height(14.dp)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = "تصغير المشغّل",
-                    tint = palette.fgPrimary,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+            val strokePx = 4.5.dp.toPx()
+            val halfStroke = strokePx / 2f
+            val baseY = size.height * 0.36f
+            val dipPx = 6.5.dp.toPx() * bendProgress
+            curvePath.reset()
+            curvePath.moveTo(halfStroke, baseY)
+            curvePath.quadraticTo(
+                size.width * 0.5f,
+                baseY + dipPx,
+                size.width - halfStroke,
+                baseY
+            )
+            drawPath(
+                path = curvePath,
+                color = tint.copy(alpha = handleAlpha),
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
         }
+    }
+}
 
-        // Source / Category context pill with status indicator dot
-        Surface(
-            shape = CircleShape,
-            color = palette.pillFill,
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .padding(horizontal = 10.dp)
-                .border(0.8.dp, palette.glassBorder, CircleShape)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                val dotColor = when {
-                    track.isLiveStream -> Color(0xFFFF4D67)
-                    isDownloaded || track.isLocal -> Color(0xFF2DD49A)
-                    else -> palette.accent
-                }
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(dotColor)
-                )
-                Text(
-                    text = if (track.isLiveStream) "بث إذاعي مباشر" else track.category.labelAr,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = CairoFontFamily,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = palette.fgPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+@Composable
+private fun MochyFloatingTopStatusPill(
+    sleepTimerRemainingFlow: StateFlow<Int>,
+    sleepAtEndOfTrack: Boolean,
+    speedModified: Boolean,
+    playbackSpeed: Float,
+    palette: PlayerChromePalette,
+    onOpenSleepTimer: () -> Unit,
+    onOpenSpeedPitch: () -> Unit
+) {
+    val remainingSec by sleepTimerRemainingFlow.collectAsStateWithLifecycle()
+    val sleepActive = remainingSec > 0 || sleepAtEndOfTrack
+    val visible = sleepActive || speedModified
 
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.90f, animationSpec = tween(200)),
+        exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.90f, animationSpec = tween(160))
+    ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(top = 2.dp)
         ) {
-            Surface(
-                onClick = onOpenStudio,
-                shape = CircleShape,
-                color = palette.pillFill,
-                modifier = Modifier
-                    .size(40.dp)
-                    .border(0.8.dp, palette.glassBorder, CircleShape)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Filled.Palette,
-                        contentDescription = "تخصيص مظهر المشغّل",
-                        tint = palette.fgPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
+            if (sleepActive) {
+                Surface(
+                    onClick = onOpenSleepTimer,
+                    shape = CircleShape,
+                    color = palette.glassFill,
+                    modifier = Modifier.border(0.75.dp, palette.glassBorder, CircleShape)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Bedtime,
+                            contentDescription = "مؤقت النوم",
+                            tint = palette.accent,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = if (remainingSec > 0) formatMochyTimeAr(remainingSec * 1_000L) else "نهاية المقطع",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = CairoFontFamily,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = palette.fgPrimary,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 
-            Surface(
-                onClick = onOpenMoreMenu,
-                shape = CircleShape,
-                color = palette.pillFill,
-                modifier = Modifier
-                    .size(40.dp)
-                    .border(0.8.dp, palette.glassBorder, CircleShape)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Filled.MoreVert,
-                        contentDescription = "خيارات إضافية",
-                        tint = palette.fgPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
+            if (speedModified) {
+                Surface(
+                    onClick = onOpenSpeedPitch,
+                    shape = CircleShape,
+                    color = palette.glassFill,
+                    modifier = Modifier.border(0.75.dp, palette.glassBorder, CircleShape)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Speed,
+                            contentDescription = "سرعة التشغيل",
+                            tint = palette.accent,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = "${formatSpeedArabic(playbackSpeed)}×",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = CairoFontFamily,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = palette.fgPrimary,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -1102,7 +1517,11 @@ private fun LiveFftWaveformCover(
     track: AudioTrackItem,
     isPlaying: Boolean,
     fftActive: Boolean,
-    accentColor: Color
+    accentColor: Color,
+    onDoubleTapLike: () -> Unit,
+    onSwipeNext: () -> Unit,
+    onSwipePrevious: () -> Unit,
+    onLongPressStudio: () -> Unit
 ) {
     val analyzer = remember {
         MochySpectrumAnalyzer(MochyResponseCurve.logSpaced(28, 45.0, 14_000.0))
@@ -1144,12 +1563,20 @@ private fun LiveFftWaveformCover(
         track = track,
         isPlaying = isPlaying,
         fftLevels = normalizedBands,
-        accentColor = accentColor
+        accentColor = accentColor,
+        onDoubleTapLike = onDoubleTapLike,
+        onSwipeNext = onSwipeNext,
+        onSwipePrevious = onSwipePrevious,
+        onLongPressStudio = onLongPressStudio
     )
 }
 
 // =========================================================================
-// 4. Mochy Song Info Row + Codec Badge + Favorite + Rotating Quick Chevron
+// 4. Refined Mochy Song Info Row
+//    - Unified 28.dp margins, inline outlined codec badge beside title
+//    - RTL-aware trailing edge fade + calm marquee (3000ms delay, 30.dp/s)
+//    - Borderless 36.dp frosted Like & Chevron circles (inner-only 0.86f press)
+//    - Tapping Title / Artist opens Stream Info
 // =========================================================================
 
 @Composable
@@ -1163,6 +1590,7 @@ private fun MochySongInfoRow(
     onOpenStreamInfo: () -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleQuickMenu: () -> Unit,
+    onChevronPositioned: (Rect) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val chevronRotation by animateFloatAsState(
@@ -1170,8 +1598,8 @@ private fun MochySongInfoRow(
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
         label = "quickMenuChevronRot"
     )
-    val heartScale by animateFloatAsState(
-        targetValue = if (isFavorite) 1.12f else 1.0f,
+    val heartBeatScale by animateFloatAsState(
+        targetValue = if (isFavorite) 1.08f else 1.0f,
         animationSpec = spring(dampingRatio = 0.45f, stiffness = 480f),
         label = "favoriteHeartScale"
     )
@@ -1194,111 +1622,147 @@ private fun MochySongInfoRow(
         )
     }
 
+    val metaInteraction = remember { MutableInteractionSource() }
+
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Text(
-                text = track.titleAr,
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontFamily = AmiriFontFamily,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
+            modifier = Modifier
+                .weight(1f)
+                .clickable(
+                    interactionSource = metaInteraction,
+                    indication = null,
+                    onClick = onOpenStreamInfo
                 ),
-                color = palette.fgPrimary,
-                maxLines = 1,
-                modifier = Modifier.basicMarquee()
-            )
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Text(
-                    text = track.artistAr,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = CairoFontFamily,
-                        fontWeight = FontWeight.Medium
+                    text = track.titleAr,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontFamily = AmiriFontFamily,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
                     ),
-                    color = palette.fgSecondary,
+                    color = palette.fgPrimary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .mochyTrailingFade(18.dp)
+                        .basicMarquee(initialDelayMillis = 3000, velocity = 30.dp)
                 )
 
-                // Tappable Stream Format / Codec Badge
-                Surface(
-                    onClick = onOpenStreamInfo,
-                    shape = RoundedCornerShape(8.dp),
-                    color = palette.pillFill,
-                    modifier = Modifier.border(0.7.dp, palette.glassBorder, RoundedCornerShape(8.dp))
+                // Sleek outlined codec badge inline beside title
+                Box(
+                    modifier = Modifier
+                        .border(
+                            width = 0.75.dp,
+                            color = palette.fgSecondary.copy(alpha = 0.42f),
+                            shape = RoundedCornerShape(6.dp)
+                        )
+                        .padding(horizontal = 5.5.dp, vertical = 1.5.dp)
                 ) {
                     Text(
                         text = codecLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = CairoFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp
+                            fontSize = 9.5.sp
                         ),
-                        color = palette.fgPrimary.copy(alpha = 0.90f),
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
+                        color = palette.fgSecondary,
+                        maxLines = 1
                     )
                 }
             }
+
+            Text(
+                text = track.artistAr,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = CairoFontFamily,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = palette.fgSecondary,
+                maxLines = 1,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .mochyTrailingFade(16.dp)
+                    .basicMarquee(initialDelayMillis = 3000, velocity = 30.dp)
+            )
         }
 
-        // Circular Favorite Heart Button
-        Surface(
-            onClick = onToggleFavorite,
-            shape = CircleShape,
-            color = if (isFavorite) HeartFavoriteRed.copy(alpha = 0.18f) else palette.pillFill,
+        // Borderless 36.dp frosted Like circle (inner-only 0.86f press-shrink)
+        val likeInteraction = remember { MutableInteractionSource() }
+        val likePressed by likeInteraction.collectIsPressedAsState()
+        val likePressScale by animateFloatAsState(
+            targetValue = if (likePressed) 0.86f else 1f,
+            animationSpec = spring(dampingRatio = 0.58f, stiffness = 520f),
+            label = "likePressScale"
+        )
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(38.dp)
-                .border(
-                    width = 0.8.dp,
-                    color = if (isFavorite) HeartFavoriteRed.copy(alpha = 0.55f) else palette.glassBorder,
-                    shape = CircleShape
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(if (isFavorite) HeartFavoriteRed.copy(alpha = 0.16f) else palette.pillFill)
+                .clickable(
+                    interactionSource = likeInteraction,
+                    indication = null,
+                    onClick = onToggleFavorite
                 )
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = if (isFavorite) "إزالة من المفضلة" else "إضافة للمفضلة",
-                    tint = if (isFavorite) HeartFavoriteRed else palette.fgPrimary,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .graphicsLayer {
-                            scaleX = heartScale
-                            scaleY = heartScale
-                        }
-                )
-            }
+            Icon(
+                imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                contentDescription = if (isFavorite) "إزالة من المفضلة" else "إضافة للمفضلة",
+                tint = if (isFavorite) HeartFavoriteRed else palette.fgPrimary,
+                modifier = Modifier
+                    .size(19.dp)
+                    .graphicsLayer {
+                        val s = heartBeatScale * likePressScale
+                        scaleX = s
+                        scaleY = s
+                    }
+            )
         }
 
-        // Circular Animated Rotating Chevron -> Quick Action Menu Sheet
-        Surface(
-            onClick = onToggleQuickMenu,
-            shape = CircleShape,
-            color = palette.pillFill,
+        // Borderless 36.dp frosted Rotating Chevron circle (anchor for MochyExpandMenuOverlay)
+        val chevronInteraction = remember { MutableInteractionSource() }
+        val chevronPressed by chevronInteraction.collectIsPressedAsState()
+        val chevronPressScale by animateFloatAsState(
+            targetValue = if (chevronPressed) 0.86f else 1f,
+            animationSpec = spring(dampingRatio = 0.58f, stiffness = 520f),
+            label = "chevronPressScale"
+        )
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(38.dp)
-                .border(0.8.dp, palette.glassBorder, CircleShape)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = "قائمة الإجراءات السريعة",
-                    tint = palette.fgPrimary,
-                    modifier = Modifier
-                        .size(22.dp)
-                        .graphicsLayer { rotationZ = chevronRotation }
+                .size(36.dp)
+                .onGloballyPositioned { onChevronPositioned(it.boundsInRoot()) }
+                .clip(CircleShape)
+                .background(if (quickMenuOpen) palette.accent.copy(alpha = 0.24f) else palette.pillFill)
+                .clickable(
+                    interactionSource = chevronInteraction,
+                    indication = null,
+                    onClick = onToggleQuickMenu
                 )
-            }
+        ) {
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowDown,
+                contentDescription = "قائمة الإجراءات السريعة",
+                tint = if (quickMenuOpen) palette.accent else palette.fgPrimary,
+                modifier = Modifier
+                    .size(21.dp)
+                    .graphicsLayer {
+                        scaleX = chevronPressScale
+                        scaleY = chevronPressScale
+                        rotationZ = chevronRotation
+                    }
+            )
         }
     }
 }
@@ -1310,20 +1774,366 @@ private fun buildCodecBadgeLabel(
     isLocal: Boolean,
     isDownloaded: Boolean
 ): String {
-    if (isLiveStream) return "بث حي"
+    if (isLiveStream) return "مباشر"
     val cleanCodec = codec?.trim()?.uppercase(Locale.US)?.takeIf { it.isNotEmpty() }
     val cleanBitrate = bitrateKbps?.takeIf { it > 0 }
     return when {
-        cleanCodec != null && cleanBitrate != null -> "$cleanCodec • ${toArabicDigits(cleanBitrate)} ك"
+        cleanCodec != null && cleanBitrate != null -> "$cleanCodec ${toArabicDigits(cleanBitrate)}k"
         cleanCodec != null -> cleanCodec
-        isDownloaded -> "محفوظ ✓"
+        isDownloaded -> "محفوظ"
         isLocal -> "محلي"
         else -> "MP3"
     }
 }
 
 // =========================================================================
-// 5. Isolated Seek Bar Leaf Composable (Zero Backdrop / Cover Recompositions)
+// 5. Anchored Floating Frosted Bubble Menu (MochyExpandMenuOverlay)
+//    - Rises upward from chevron anchor (RTL-aware: labels extend inward)
+//    - Inline toggles (stay open): Shuffle, Repeat, Favorite, Download (with cancel!)
+//    - Sheet openers (close & open): Speed & Pitch, Sleep Timer, Audio Lab,
+//      Player Studio, Add to Playlist, Start Radio, Track/Stream Info
+// =========================================================================
+
+private data class ExpandBubbleAction(
+    val label: String,
+    val icon: ImageVector,
+    val highlighted: Boolean = false,
+    val onClick: () -> Unit
+)
+
+@Composable
+private fun MochyExpandMenuOverlay(
+    track: AudioTrackItem,
+    audioState: AudioPlaybackState,
+    shuffleEnabled: Boolean,
+    isFavorite: Boolean,
+    isDownloaded: Boolean,
+    downloadProgress: Float?,
+    anchorBoundsInRoot: Rect?,
+    overlayOriginInRoot: Offset,
+    overlaySizePx: IntSize,
+    palette: PlayerChromePalette,
+    onDismiss: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onDownloadTrack: () -> Unit,
+    onOpenSpeedPitch: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    onOpenAudioLab: () -> Unit,
+    onOpenPlayerStudio: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onStartRadio: () -> Unit,
+    onOpenStreamInfo: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val dismissInteraction = remember { MutableInteractionSource() }
+
+    val bottomSpaceDp = remember(anchorBoundsInRoot, overlayOriginInRoot, overlaySizePx, density) {
+        if (anchorBoundsInRoot != null && overlaySizePx.height > 0) {
+            val chevronTopLocal = (anchorBoundsInRoot.top - overlayOriginInRoot.y).coerceAtLeast(0f)
+            val fromBottomPx = (overlaySizePx.height - chevronTopLocal).coerceAtLeast(0f)
+            with(density) { fromBottomPx.toDp() } + 10.dp
+        } else {
+            210.dp
+        }
+    }
+
+    val sheetActions = listOf(
+        ExpandBubbleAction("معلومات المقطع والصوت", Icons.Filled.Info, onClick = onOpenStreamInfo),
+        ExpandBubbleAction("بدء راديو مشابه", Icons.Filled.Radio, onClick = onStartRadio),
+        ExpandBubbleAction("إضافة لقائمة تشغيل", Icons.AutoMirrored.Filled.PlaylistAdd, onClick = onAddToPlaylist),
+        ExpandBubbleAction("مختبر الصوت والمعادل", Icons.Filled.GraphicEq, onClick = onOpenAudioLab),
+        ExpandBubbleAction(
+            label = "مؤقت النوم",
+            icon = Icons.Filled.Bedtime,
+            highlighted = audioState.sleepTimerMinutes > 0 || audioState.sleepAtEndOfTrack,
+            onClick = onOpenSleepTimer
+        ),
+        ExpandBubbleAction(
+            label = "السرعة وطبقة الصوت",
+            icon = Icons.Filled.Speed,
+            highlighted = abs(audioState.playbackSpeed - 1.0f) > 0.01f || abs(audioState.pitchSemitones) > 0.05f,
+            onClick = onOpenSpeedPitch
+        ),
+        ExpandBubbleAction("تخصيص المشغّل", Icons.Filled.Palette, onClick = onOpenPlayerStudio)
+    )
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Soft backdrop dim scrim (tap anywhere outside to dismiss)
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = if (palette.isLightSurface) 0.24f else 0.46f))
+                .clickable(
+                    interactionSource = dismissInteraction,
+                    indication = null,
+                    onClick = onDismiss
+                )
+        )
+
+        // Anchored rising bubble stack aligned to chevron's End edge (left in RTL, right in LTR)
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .statusBarsPadding()
+                .padding(
+                    top = 12.dp,
+                    start = 24.dp,
+                    end = 28.dp,
+                    bottom = bottomSpaceDp
+                )
+                .verticalScroll(rememberScrollState(), reverseScrolling = true),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            // Sheet-opener bubbles rise upward from index 1..N (top item enters last)
+            sheetActions.forEachIndexed { idx, action ->
+                val staggerFromBottom = sheetActions.size - idx
+                StaggeredFloatingBubble(staggerIndex = staggerFromBottom) {
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            action.onClick()
+                        },
+                        shape = CircleShape,
+                        color = palette.bubbleFill,
+                        shadowElevation = if (palette.isLightSurface) 8.dp else 12.dp,
+                        modifier = Modifier.border(0.75.dp, palette.glassBorder, CircleShape)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 15.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            // Label extends inward toward center; icon aligns directly above the chevron
+                            Text(
+                                text = action.label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontFamily = CairoFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp
+                                ),
+                                color = if (action.highlighted) palette.accent else palette.fgPrimary,
+                                maxLines = 1
+                            )
+                            Icon(
+                                imageVector = action.icon,
+                                contentDescription = action.label,
+                                tint = if (action.highlighted) palette.accent else palette.fgPrimary.copy(alpha = 0.88f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Inline Quick-Toggle Dock (index 0 — closest to chevron & thumb; stays OPEN on tap!)
+            StaggeredFloatingBubble(staggerIndex = 0) {
+                Surface(
+                    shape = CircleShape,
+                    color = palette.bubbleFill,
+                    shadowElevation = if (palette.isLightSurface) 10.dp else 14.dp,
+                    modifier = Modifier.border(0.75.dp, palette.glassBorder, CircleShape)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        // Download / Cancel Download toggle (hidden for live/local)
+                        if (!track.isLocal && !track.isLiveStream) {
+                            ExpandInlineToggleButton(
+                                active = isDownloaded || downloadProgress != null,
+                                accentColor = palette.accent,
+                                inactiveColor = palette.fgPrimary,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onDownloadTrack()
+                                }
+                            ) {
+                                if (downloadProgress != null) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(
+                                            progress = { downloadProgress.coerceIn(0f, 1f) },
+                                            color = palette.accent,
+                                            trackColor = palette.seekInactive,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = "إلغاء التحميل",
+                                            tint = palette.accent,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                } else {
+                                    Icon(
+                                        imageVector = if (isDownloaded) Icons.Filled.CloudDone else Icons.Filled.CloudDownload,
+                                        contentDescription = if (isDownloaded) "محفوظ محلياً" else "حفظ بدون إنترنت",
+                                        tint = if (isDownloaded) palette.accent else palette.fgPrimary,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Favorite inline toggle
+                        ExpandInlineToggleButton(
+                            active = isFavorite,
+                            accentColor = HeartFavoriteRed,
+                            inactiveColor = palette.fgPrimary,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleFavorite()
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                contentDescription = if (isFavorite) "إزالة من المفضلة" else "إضافة للمفضلة",
+                                tint = if (isFavorite) HeartFavoriteRed else palette.fgPrimary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
+                        // Repeat inline toggle
+                        val repeatActive = audioState.repeatMode != AudioRepeatMode.OFF
+                        val repeatIcon = when (audioState.repeatMode) {
+                            AudioRepeatMode.INFINITE, AudioRepeatMode.THREE, AudioRepeatMode.FIVE -> Icons.Filled.RepeatOne
+                            else -> Icons.Filled.Repeat
+                        }
+                        ExpandInlineToggleButton(
+                            active = repeatActive,
+                            accentColor = palette.accent,
+                            inactiveColor = palette.fgPrimary,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onCycleRepeat()
+                            }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = repeatIcon,
+                                    contentDescription = audioState.repeatMode.labelAr,
+                                    tint = if (repeatActive) palette.accent else palette.fgPrimary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                if (audioState.repeatMode == AudioRepeatMode.THREE || audioState.repeatMode == AudioRepeatMode.FIVE) {
+                                    Text(
+                                        text = audioState.repeatMode.shortBadge,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 8.sp,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = palette.accent,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .offset(x = 4.dp, y = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Shuffle inline toggle
+                        ExpandInlineToggleButton(
+                            active = shuffleEnabled,
+                            accentColor = palette.accent,
+                            inactiveColor = palette.fgPrimary,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleShuffle()
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Shuffle,
+                                contentDescription = "تشغيل عشوائي",
+                                tint = if (shuffleEnabled) palette.accent else palette.fgPrimary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StaggeredFloatingBubble(
+    staggerIndex: Int,
+    content: @Composable () -> Unit
+) {
+    val progress = remember { Animatable(0f) }
+    val density = LocalDensity.current
+    val slideOffsetPx = with(density) { 20.dp.toPx() }
+
+    LaunchedEffect(Unit) {
+        delay(staggerIndex * 22L)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(dampingRatio = 0.74f, stiffness = 460f)
+        )
+    }
+
+    Box(
+        modifier = Modifier.graphicsLayer {
+            val p = progress.value.coerceIn(0f, 1.1f)
+            alpha = p.coerceIn(0f, 1f)
+            translationY = (1f - p) * slideOffsetPx
+            val s = 0.84f + 0.16f * p
+            scaleX = s
+            scaleY = s
+        }
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun ExpandInlineToggleButton(
+    active: Boolean,
+    accentColor: Color,
+    inactiveColor: Color,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.86f else 1f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 520f),
+        label = "inlineToggleScale"
+    )
+    val bg by animateColorAsState(
+        targetValue = if (active) accentColor.copy(alpha = 0.18f) else inactiveColor.copy(alpha = 0.0f),
+        animationSpec = tween(180),
+        label = "inlineToggleBg"
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            )
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+    ) {
+        content()
+    }
+}
+
+// =========================================================================
+// 6. Isolated Seek Bar Leaf Composable (Zero Backdrop / Cover Recompositions)
 // =========================================================================
 
 @Composable
@@ -1355,7 +2165,10 @@ private fun IsolatedMochySeekBar(
 }
 
 // =========================================================================
-// 6. Mochy Flagship Transport Row (3 Layouts + Hold-to-Scrub Speed + LTR)
+// 7. Refined Mochy Flagship Transport Row
+//    - CLASSIC_THREE: Frameless 44.dp Play/Pause glyph (NO circle bg)
+//    - TEN_SECONDS / QUEUE_REPEAT: Crisp 60.dp circle + animated ±10s / Queue & Repeat w/ 4.dp dot
+//    - Floating hold-speed ٢× / ٠٫٥× Alignment.TopCenter overlay (ZERO layout shift!)
 // =========================================================================
 
 @Composable
@@ -1375,46 +2188,23 @@ private fun MochyFlagshipTransportRow(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     var localHoldSpeed by remember { mutableStateOf<Float?>(null) }
     val activeHoldFactor = audioState.holdSpeedFactor ?: localHoldSpeed
 
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Floating glowing hold-to-scrub speed pill (٢× / ٠.٥×)
-        AnimatedVisibility(
-            visible = activeHoldFactor != null,
-            enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.85f, animationSpec = tween(150)),
-            exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.85f, animationSpec = tween(150))
-        ) {
-            val factor = activeHoldFactor ?: 1f
-            val label = if (factor >= 1.5f) {
-                "تسريع مؤقت ${toArabicDigits(formatSpeedCompact(factor))}×"
-            } else {
-                "إبطاء مؤقت ${toArabicDigits(formatSpeedCompact(factor))}×"
-            }
-            Surface(
-                shape = CircleShape,
-                color = palette.accent,
-                modifier = Modifier.padding(bottom = 6.dp)
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = CairoFontFamily,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = palette.onAccent,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                )
-            }
-        }
+    val replayNudge = remember { Animatable(0f) }
+    val forwardNudge = remember { Animatable(0f) }
 
-        // Standard LTR audio transport direction: Prev on left, Play/Pause center, Next on right
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
+    ) {
+        // Standard LTR audio transport direction: Prev left, Play/Pause center, Next right
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1423,34 +2213,50 @@ private fun MochyFlagshipTransportRow(
                     MochyTransportLayout.CLASSIC_THREE -> Unit
 
                     MochyTransportLayout.TEN_SECONDS -> {
-                        TransportIconCircle(
-                            icon = Icons.Filled.Replay10,
-                            contentDescription = "ترجيع ١٠ ثوانٍ",
-                            tint = palette.fgPrimary,
+                        PressShrinkIconSlot(
                             sizeDp = 44,
-                            iconSizeDp = 26,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSeekByDeltaMs(-10_000L)
+                                scope.launch {
+                                    replayNudge.snapTo(-28f)
+                                    replayNudge.animateTo(0f, spring(dampingRatio = 0.50f, stiffness = 420f))
+                                }
                             }
-                        )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Replay10,
+                                contentDescription = "ترجيع ١٠ ثوانٍ",
+                                tint = palette.fgPrimary,
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .graphicsLayer { rotationZ = replayNudge.value }
+                            )
+                        }
                     }
 
                     MochyTransportLayout.QUEUE_REPEAT -> {
                         Box(contentAlignment = Alignment.Center) {
-                            TransportIconCircle(
-                                icon = Icons.AutoMirrored.Filled.QueueMusic,
-                                contentDescription = "قائمة التشغيل",
-                                tint = if (hasQueueItems) palette.fgPrimary else palette.fgSecondary,
+                            PressShrinkIconSlot(
                                 sizeDp = 44,
-                                iconSizeDp = 25,
-                                onClick = onOpenQueue
-                            )
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onOpenQueue()
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                                    contentDescription = "قائمة التشغيل",
+                                    tint = if (hasQueueItems) palette.fgPrimary else palette.fgSecondary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
                             if (hasQueueItems) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
-                                        .size(5.dp)
+                                        .padding(bottom = 2.dp)
+                                        .size(4.dp)
                                         .clip(CircleShape)
                                         .background(palette.accent)
                                 )
@@ -1478,33 +2284,100 @@ private fun MochyFlagshipTransportRow(
                     }
                 )
 
-                // Hero Play / Pause Circle (68.dp)
+                // Hero Play / Pause button (CLASSIC_THREE frameless 44.dp glyph vs 60.dp circle)
                 val playInteraction = remember { MutableInteractionSource() }
-                Surface(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onTogglePauseResume()
-                    },
-                    interactionSource = playInteraction,
-                    shape = CircleShape,
-                    color = palette.playBtnBg,
-                    shadowElevation = 10.dp,
-                    modifier = Modifier.size(68.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
+                val playPressed by playInteraction.collectIsPressedAsState()
+                val playPressScale by animateFloatAsState(
+                    targetValue = if (playPressed) 0.86f else 1.0f,
+                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
+                    label = "heroPlayPressScale"
+                )
+
+                if (layout == MochyTransportLayout.CLASSIC_THREE) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = playInteraction,
+                                indication = null,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onTogglePauseResume()
+                                }
+                            )
+                    ) {
                         if (audioState.isBuffering) {
                             CircularProgressIndicator(
-                                color = palette.playBtnFg,
+                                color = palette.fgPrimary,
                                 strokeWidth = 3.dp,
                                 modifier = Modifier.size(30.dp)
                             )
                         } else {
-                            Icon(
-                                imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (audioState.isPlaying) "إيقاف مؤقت" else "تشغيل",
-                                tint = palette.playBtnFg,
-                                modifier = Modifier.size(36.dp)
-                            )
+                            AnimatedContent(
+                                targetState = audioState.isPlaying,
+                                transitionSpec = {
+                                    (scaleIn(initialScale = 0.55f, animationSpec = spring(0.56f, 460f)) + fadeIn(tween(110))) togetherWith
+                                        (scaleOut(targetScale = 0.55f, animationSpec = tween(90)) + fadeOut(tween(90)))
+                                },
+                                label = "classicPlaySwap"
+                            ) { playing ->
+                                Icon(
+                                    imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = if (playing) "إيقاف مؤقت" else "تشغيل",
+                                    tint = palette.fgPrimary,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .graphicsLayer {
+                                            scaleX = playPressScale
+                                            scaleY = playPressScale
+                                        }
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTogglePauseResume()
+                        },
+                        interactionSource = playInteraction,
+                        shape = CircleShape,
+                        color = palette.playBtnBg,
+                        shadowElevation = 8.dp,
+                        modifier = Modifier
+                            .size(60.dp)
+                            .graphicsLayer {
+                                scaleX = playPressScale
+                                scaleY = playPressScale
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (audioState.isBuffering) {
+                                CircularProgressIndicator(
+                                    color = palette.playBtnFg,
+                                    strokeWidth = 2.8.dp,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            } else {
+                                AnimatedContent(
+                                    targetState = audioState.isPlaying,
+                                    transitionSpec = {
+                                        (scaleIn(initialScale = 0.55f, animationSpec = spring(0.56f, 460f)) + fadeIn(tween(110))) togetherWith
+                                            (scaleOut(targetScale = 0.55f, animationSpec = tween(90)) + fadeOut(tween(90)))
+                                    },
+                                    label = "circlePlaySwap"
+                                ) { playing ->
+                                    Icon(
+                                        imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                        contentDescription = if (playing) "إيقاف مؤقت" else "تشغيل",
+                                        tint = palette.playBtnFg,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1533,17 +2406,26 @@ private fun MochyFlagshipTransportRow(
                     MochyTransportLayout.CLASSIC_THREE -> Unit
 
                     MochyTransportLayout.TEN_SECONDS -> {
-                        TransportIconCircle(
-                            icon = Icons.Filled.Forward10,
-                            contentDescription = "تقديم ١٠ ثوانٍ",
-                            tint = palette.fgPrimary,
+                        PressShrinkIconSlot(
                             sizeDp = 44,
-                            iconSizeDp = 26,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSeekByDeltaMs(10_000L)
+                                scope.launch {
+                                    forwardNudge.snapTo(28f)
+                                    forwardNudge.animateTo(0f, spring(dampingRatio = 0.50f, stiffness = 420f))
+                                }
                             }
-                        )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Forward10,
+                                contentDescription = "تقديم ١٠ ثوانٍ",
+                                tint = palette.fgPrimary,
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .graphicsLayer { rotationZ = forwardNudge.value }
+                            )
+                        }
                     }
 
                     MochyTransportLayout.QUEUE_REPEAT -> {
@@ -1559,6 +2441,66 @@ private fun MochyFlagshipTransportRow(
                 }
             }
         }
+
+        // Floating hold-speed overlay (Alignment.TopCenter with negative offset -> ZERO layout shift!)
+        AnimatedVisibility(
+            visible = activeHoldFactor != null,
+            enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.85f, animationSpec = tween(140)),
+            exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.85f, animationSpec = tween(140)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = (-30).dp)
+        ) {
+            val factor = activeHoldFactor ?: 1f
+            Surface(
+                shape = CircleShape,
+                color = palette.accent,
+                shadowElevation = 6.dp
+            ) {
+                Text(
+                    text = "${formatSpeedArabic(factor)}×",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = CairoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.5.sp
+                    ),
+                    color = palette.onAccent,
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 3.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PressShrinkIconSlot(
+    sizeDp: Int,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.86f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 520f),
+        label = "transportPressShrink"
+    )
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            )
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+    ) {
+        content()
     }
 }
 
@@ -1578,8 +2520,8 @@ private fun HoldSpeedTransportButton(
     var pressed by remember { mutableStateOf(false) }
 
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.88f else 1.0f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
+        targetValue = if (pressed) 0.86f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.60f, stiffness = 520f),
         label = "holdBtnScale"
     )
 
@@ -1630,31 +2572,6 @@ private fun HoldSpeedTransportButton(
 }
 
 @Composable
-private fun TransportIconCircle(
-    icon: ImageVector,
-    contentDescription: String,
-    tint: Color,
-    sizeDp: Int,
-    iconSizeDp: Int,
-    onClick: () -> Unit
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(sizeDp.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(iconSizeDp.dp)
-        )
-    }
-}
-
-@Composable
 private fun RepeatModeTransportButton(
     repeatMode: AudioRepeatMode,
     palette: PlayerChromePalette,
@@ -1665,193 +2582,20 @@ private fun RepeatModeTransportButton(
         AudioRepeatMode.INFINITE, AudioRepeatMode.THREE, AudioRepeatMode.FIVE -> Icons.Filled.RepeatOne
         else -> Icons.Filled.Repeat
     }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = repeatMode.labelAr,
-            tint = if (active) palette.accent else palette.fgSecondary,
-            modifier = Modifier.size(24.dp)
-        )
-        if (active) {
-            Surface(
-                shape = CircleShape,
-                color = palette.accent,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 2.dp, end = 2.dp)
-            ) {
-                Text(
-                    text = repeatMode.shortBadge,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = palette.onAccent,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MochySecondaryControlsStrip(
-    transportLayout: MochyTransportLayout,
-    track: AudioTrackItem,
-    audioState: AudioPlaybackState,
-    shuffleEnabled: Boolean,
-    isDownloaded: Boolean,
-    downloadProgress: Float?,
-    dspActive: Boolean,
-    sleepTimerRemainingFlow: StateFlow<Int>,
-    palette: PlayerChromePalette,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
-    onOpenSpeedPitch: () -> Unit,
-    onOpenSleepTimer: () -> Unit,
-    onDownloadTrack: () -> Unit,
-    onOpenAudioLab: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val speedModified = abs(audioState.playbackSpeed - 1.0f) > 0.01f || abs(audioState.pitchSemitones) > 0.05f
-
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // Shuffle
-        SecondaryIconPill(
-            icon = Icons.Filled.Shuffle,
-            contentDescription = "تشغيل عشوائي",
-            active = shuffleEnabled,
-            palette = palette,
-            onClick = onToggleShuffle
-        )
-
-        // Repeat (shown here when not already in Transport Row)
-        if (transportLayout != MochyTransportLayout.QUEUE_REPEAT) {
-            RepeatModeTransportButton(
-                repeatMode = audioState.repeatMode,
-                palette = palette,
-                onClick = onCycleRepeat
+    Box(contentAlignment = Alignment.Center) {
+        PressShrinkIconSlot(sizeDp = 44, onClick = onClick) {
+            Icon(
+                imageVector = icon,
+                contentDescription = repeatMode.labelAr,
+                tint = if (active) palette.accent else palette.fgSecondary,
+                modifier = Modifier.size(23.dp)
             )
         }
-
-        // Speed & Pitch pill
-        Surface(
-            onClick = onOpenSpeedPitch,
-            shape = CircleShape,
-            color = if (speedModified) palette.accent.copy(alpha = 0.22f) else palette.pillFill,
-            modifier = Modifier.border(
-                width = 0.8.dp,
-                color = if (speedModified) palette.accent.copy(alpha = 0.65f) else palette.glassBorder,
-                shape = CircleShape
-            )
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Speed,
-                    contentDescription = "السرعة والنبرة",
-                    tint = if (speedModified) palette.accent else palette.fgPrimary,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = "${toArabicDigits(formatSpeedCompact(audioState.playbackSpeed))}×",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = CairoFontFamily,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = if (speedModified) palette.accent else palette.fgPrimary
-                )
-            }
-        }
-
-        // Isolated Live Sleep Timer Badge Pill
-        IsolatedSleepTimerChip(
-            sleepTimerRemainingFlow = sleepTimerRemainingFlow,
-            sleepAtEndOfTrack = audioState.sleepAtEndOfTrack,
-            palette = palette,
-            onClick = onOpenSleepTimer
-        )
-
-        // Download / Offline Save button (hidden for local & live streams)
-        if (!track.isLocal && !track.isLiveStream) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(if (isDownloaded) palette.accent.copy(alpha = 0.18f) else Color.Transparent)
-                    .clickable(enabled = downloadProgress == null, onClick = onDownloadTrack)
-            ) {
-                if (downloadProgress != null) {
-                    CircularProgressIndicator(
-                        progress = { downloadProgress.coerceIn(0f, 1f) },
-                        color = palette.accent,
-                        trackColor = palette.seekInactive,
-                        strokeWidth = 2.4.dp,
-                        modifier = Modifier.size(20.dp)
-                    )
-                } else {
-                    Icon(
-                        imageVector = if (isDownloaded) Icons.Filled.CloudDone else Icons.Filled.CloudDownload,
-                        contentDescription = if (isDownloaded) "محفوظ محلياً" else "حفظ بدون إنترنت",
-                        tint = if (isDownloaded) palette.accent else palette.fgSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-
-        // Audio Lab EQ quick shortcut
-        SecondaryIconPill(
-            icon = Icons.Filled.GraphicEq,
-            contentDescription = "مختبر الصوت والمعادل",
-            active = dspActive,
-            palette = palette,
-            onClick = onOpenAudioLab
-        )
-    }
-}
-
-@Composable
-private fun SecondaryIconPill(
-    icon: ImageVector,
-    contentDescription: String,
-    active: Boolean,
-    palette: PlayerChromePalette,
-    onClick: () -> Unit
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(if (active) palette.accent.copy(alpha = 0.18f) else Color.Transparent)
-            .clickable(onClick = onClick)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (active) palette.accent else palette.fgSecondary,
-            modifier = Modifier.size(20.dp)
-        )
         if (active) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 3.dp)
+                    .padding(bottom = 2.dp)
                     .size(4.dp)
                     .clip(CircleShape)
                     .background(palette.accent)
@@ -1860,64 +2604,12 @@ private fun SecondaryIconPill(
     }
 }
 
-@Composable
-private fun IsolatedSleepTimerChip(
-    sleepTimerRemainingFlow: StateFlow<Int>,
-    sleepAtEndOfTrack: Boolean,
-    palette: PlayerChromePalette,
-    onClick: () -> Unit
-) {
-    val remainingSec by sleepTimerRemainingFlow.collectAsStateWithLifecycle()
-    val active = remainingSec > 0 || sleepAtEndOfTrack
-
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = if (active) palette.accent.copy(alpha = 0.22f) else palette.pillFill,
-        modifier = Modifier.border(
-            width = 0.8.dp,
-            color = if (active) palette.accent.copy(alpha = 0.65f) else palette.glassBorder,
-            shape = CircleShape
-        )
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = if (active) 10.dp else 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Bedtime,
-                contentDescription = "مؤقت النوم",
-                tint = if (active) palette.accent else palette.fgSecondary,
-                modifier = Modifier.size(15.dp)
-            )
-            if (remainingSec > 0) {
-                Text(
-                    text = formatMochyTimeAr(remainingSec * 1_000L),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = CairoFontFamily,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = palette.accent,
-                    maxLines = 1
-                )
-            } else if (sleepAtEndOfTrack) {
-                Text(
-                    text = "نهاية",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = CairoFontFamily,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = palette.accent,
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
-
 // =========================================================================
-// 7. Dual Bottom Bar Modes: Mochy Stacked Peeking Cards vs Volume + Pills
+// 8. Refined Flush Bottom Bar Modes:
+//    A) CARD_STACK: Bottom-bleeding whisper-glass peeking deck (52.dp + navBar bleed,
+//       zero bottom border, 24.dp top corners, 8.dp back peek at 0.94f, swipe-up-to-flip!)
+//    B) VOLUME_PILLS: Custom Canvas expanding rubber-band volume capsule (7.dp -> 12.dp)
+//       + compact 2-pill row (المعادل + split الكلمات | القائمة PagesPill)
 // =========================================================================
 
 @Composable
@@ -1934,103 +2626,122 @@ private fun MochyBottomCardStack(
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardShape = remember { RoundedCornerShape(22.dp) }
-    val backLabel = if (frontCard == BottomStackCard.LYRICS) {
-        nextTrack?.let { "التالي: ${it.titleAr}" } ?: "قائمة التشغيل (${toArabicDigits(queueCount)})"
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val flipThresholdPx = with(density) { 26.dp.toPx() }
+    val flipDragY = remember { Animatable(0f) }
+    val latestOnFlip by rememberUpdatedState(onFlipCard)
+
+    val topShape = remember { RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 0.dp, bottomEnd = 0.dp) }
+    val backFill = if (palette.isLightSurface) {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.56f)
     } else {
-        "النص والكلمات المتزامنة"
+        Color.White.copy(alpha = 0.08f)
+    }
+    val frontFill = if (palette.isLightSurface) {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)
+    } else {
+        Color.White.copy(alpha = 0.13f)
+    }
+    val topEdgeStroke = if (palette.isLightSurface) {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    } else {
+        Color.White.copy(alpha = 0.22f)
     }
 
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(78.dp),
+        modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.BottomCenter
     ) {
-        // Back peeking card (peeks 8.dp above front card at 0.94f width scale)
-        Surface(
-            onClick = onFlipCard,
-            shape = cardShape,
-            color = palette.glassFill.copy(alpha = if (palette.isLightSurface) 0.72f else 0.09f),
+        // Back peeking card (peeks 8.dp above front card at 0.94f width scale, dissolves smoothly behind front glass)
+        Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(64.dp)
+                .height(22.dp)
                 .graphicsLayer {
                     scaleX = 0.94f
-                    scaleY = 0.95f
-                    alpha = 0.74f
+                    alpha = 0.85f
                 }
-                .border(0.8.dp, palette.glassBorder, cardShape)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 5.dp),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Text(
-                    text = backLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = CairoFontFamily,
-                        fontSize = 10.sp
-                    ),
-                    color = palette.fgSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                .clip(topShape)
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to backFill,
+                        0.45f to backFill.copy(alpha = backFill.alpha * 0.55f),
+                        1.0f to Color.Transparent
+                    )
                 )
-            }
-        }
+                .drawTopRoundedSpecularEdge(cornerRadiusDp = 24f, color = topEdgeStroke.copy(alpha = 0.55f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onFlipCard
+                )
+        )
 
-        // Front interactive frosted glass card
-        Surface(
-            onClick = {
-                if (frontCard == BottomStackCard.LYRICS) onOpenLyrics() else onOpenQueue()
-            },
-            shape = cardShape,
-            color = palette.glassFill,
+        // Front bottom-bleeding whisper-glass card (52.dp visible + navigationBarsPadding bleed)
+        Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
+                .padding(top = 8.dp)
                 .fillMaxWidth()
-                .height(66.dp)
-                .border(1.dp, palette.glassBorder, cardShape)
+                .graphicsLayer {
+                    translationY = flipDragY.value.coerceIn(-22f, 8f)
+                }
+                .clip(topShape)
+                .background(frontFill)
+                .drawTopRoundedSpecularEdge(cornerRadiusDp = 24f, color = topEdgeStroke)
+                .clickable {
+                    if (frontCard == BottomStackCard.LYRICS) onOpenLyrics() else onOpenQueue()
+                }
+                .pointerInput(flipThresholdPx) {
+                    var totalDragY = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { totalDragY = 0f },
+                        onVerticalDrag = { change, dragAmount ->
+                            change.consume()
+                            totalDragY += dragAmount
+                            scope.launch {
+                                flipDragY.snapTo((flipDragY.value + dragAmount * 0.45f).coerceIn(-36f, 14f))
+                            }
+                        },
+                        onDragEnd = {
+                            if (totalDragY <= -flipThresholdPx) {
+                                latestOnFlip()
+                            }
+                            scope.launch {
+                                flipDragY.animateTo(0f, spring(dampingRatio = 0.70f, stiffness = 460f))
+                            }
+                        },
+                        onDragCancel = {
+                            scope.launch {
+                                flipDragY.animateTo(0f, spring(dampingRatio = 0.70f, stiffness = 460f))
+                            }
+                        }
+                    )
+                }
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (frontCard == BottomStackCard.LYRICS) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(palette.accent.copy(alpha = 0.18f)),
-                        contentAlignment = Alignment.Center
-                    ) {
+            AnimatedContent(
+                targetState = frontCard,
+                transitionSpec = {
+                    (slideInVertically(tween(220)) { it / 2 } + fadeIn(tween(200))) togetherWith
+                        (slideOutVertically(tween(180)) { -it / 2 } + fadeOut(tween(160)))
+                },
+                label = "mochyCardStackFlip"
+            ) { card ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (card == BottomStackCard.LYRICS) {
                         Icon(
                             imageVector = Icons.Filled.Lyrics,
                             contentDescription = "النص والكلمات المتزامنة",
-                            tint = palette.accent,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = "النص والكلمات المتزامنة",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = CairoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.5.sp
-                            ),
-                            color = palette.accent,
-                            maxLines = 1
+                            tint = palette.fgSecondary,
+                            modifier = Modifier.size(18.dp)
                         )
                         LivePeekingLyricLine(
                             lines = lyricsResult?.lines.orEmpty(),
@@ -2038,88 +2749,86 @@ private fun MochyBottomCardStack(
                             isLoading = lyricsLoading,
                             timelineFlow = timelineFlow,
                             textColor = palette.fgPrimary,
-                            mutedColor = palette.fgSecondary
+                            mutedColor = palette.fgSecondary,
+                            modifier = Modifier.weight(1f)
                         )
-                    }
-                } else {
-                    // Queue card
-                    if (nextTrack != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .border(0.8.dp, palette.glassBorder, RoundedCornerShape(10.dp))
-                        ) {
-                            MochyArtworkImage(
-                                track = nextTrack,
-                                contentDescription = nextTrack.titleAr,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
                     } else {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(palette.accent.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        if (nextTrack != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                            ) {
+                                MochyArtworkImage(
+                                    track = nextTrack,
+                                    contentDescription = nextTrack.titleAr,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        } else {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                                 contentDescription = "قائمة التشغيل",
-                                tint = palette.accent,
-                                modifier = Modifier.size(20.dp)
+                                tint = palette.fgSecondary,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                    }
 
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
+                        val queueTicker = remember(nextTrack, queueCount, palette.fgPrimary, palette.fgSecondary) {
+                            buildAnnotatedString {
+                                if (nextTrack != null) {
+                                    withStyle(SpanStyle(color = palette.fgSecondary, fontWeight = FontWeight.Medium)) {
+                                        append("التالي • ")
+                                    }
+                                    withStyle(SpanStyle(color = palette.fgPrimary, fontWeight = FontWeight.SemiBold)) {
+                                        append(nextTrack.titleAr)
+                                    }
+                                } else {
+                                    withStyle(SpanStyle(color = palette.fgSecondary, fontWeight = FontWeight.Medium)) {
+                                        append("قائمة التشغيل • ${toArabicDigits(queueCount)} مقطع")
+                                    }
+                                }
+                            }
+                        }
                         Text(
-                            text = if (nextTrack != null) "التالي في القائمة" else "قائمة التشغيل",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = CairoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.5.sp
-                            ),
-                            color = palette.accent,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = nextTrack?.let { "${it.titleAr} • ${it.artistAr}" }
-                                ?: "${toArabicDigits(queueCount)} مقطع في القائمة",
+                            text = queueTicker,
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontFamily = CairoFontFamily,
-                                fontWeight = FontWeight.SemiBold
+                                fontSize = 13.5.sp
                             ),
-                            color = palette.fgPrimary,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                // Quick Flip Swap Button
-                Surface(
-                    onClick = onFlipCard,
-                    shape = CircleShape,
-                    color = palette.pillFill,
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.SwapVert,
-                            contentDescription = "تبديل البطاقة",
-                            tint = palette.fgPrimary,
-                            modifier = Modifier.size(18.dp)
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
             }
+
+            // Bottom-bleed spacer inside whisper-glass container so glass flows cleanly behind gesture nav bar
+            Spacer(modifier = Modifier.navigationBarsPadding())
         }
     }
+}
+
+private fun Modifier.drawTopRoundedSpecularEdge(
+    cornerRadiusDp: Float,
+    color: Color
+): Modifier = this.drawWithContent {
+    drawContent()
+    val r = cornerRadiusDp.dp.toPx()
+    val strokePx = 0.75.dp.toPx()
+    val half = strokePx / 2f
+    val path = Path().apply {
+        moveTo(half, r)
+        quadraticTo(half, half, r, half)
+        lineTo(size.width - r, half)
+        quadraticTo(size.width - half, half, size.width - half, r)
+    }
+    drawPath(
+        path = path,
+        color = color,
+        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+    )
 }
 
 @Composable
@@ -2129,25 +2838,28 @@ private fun LivePeekingLyricLine(
     isLoading: Boolean,
     timelineFlow: StateFlow<AudioTimelineState>,
     textColor: Color,
-    mutedColor: Color
+    mutedColor: Color,
+    modifier: Modifier = Modifier
 ) {
     if (isLoading) {
         Text(
-            text = "جاري البحث عن النص المتزامن…",
+            text = "جاري جلب النص المتزامن…",
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = CairoFontFamily),
             color = mutedColor,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier
         )
         return
     }
     if (lines.isEmpty()) {
         Text(
-            text = "اضغط لعرض النص أو تفاصيل التلاوة",
+            text = "اضغط لعرض النص أو تفاصيل المقطع",
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = CairoFontFamily),
             color = mutedColor,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier
         )
         return
     }
@@ -2162,29 +2874,43 @@ private fun LivePeekingLyricLine(
     )
     val activeText = lines.getOrNull(activeIdx)?.textAr ?: lines.first().textAr
 
-    Text(
-        text = activeText,
-        style = MaterialTheme.typography.bodyMedium.copy(
-            fontFamily = AmiriFontFamily,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
-        ),
-        color = textColor,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-    )
+    AnimatedContent(
+        targetState = activeText,
+        transitionSpec = {
+            (slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(220))) togetherWith
+                (slideOutVertically(tween(180)) { -it / 2 } + fadeOut(tween(160)))
+        },
+        label = "rollingLyricTicker",
+        modifier = modifier
+    ) { lineText ->
+        Text(
+            text = lineText,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontFamily = AmiriFontFamily,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            ),
+            color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 @Composable
 private fun MochyVolumeAndActionPillsBar(
+    dspActive: Boolean,
     palette: PlayerChromePalette,
     onOpenLyrics: () -> Unit,
     onOpenQueue: () -> Unit,
-    onOpenSleepTimer: () -> Unit,
     onOpenAudioLab: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+
     val audioManager = remember(context) {
         context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     }
@@ -2196,6 +2922,9 @@ private fun MochyVolumeAndActionPillsBar(
         mutableFloatStateOf((current.toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f))
     }
     var isAdjustingVolume by remember { mutableStateOf(false) }
+    var trackWidthPx by remember { mutableFloatStateOf(1f) }
+    val stretchPx = remember { Animatable(0f) }
+    val maxStretchPx = with(density) { 10.dp.toPx() }
 
     LaunchedEffect(audioManager, maxVolume) {
         while (isActive) {
@@ -2207,11 +2936,27 @@ private fun MochyVolumeAndActionPillsBar(
         }
     }
 
+    val capsuleHeight by animateDpAsState(
+        targetValue = if (isAdjustingVolume) 12.dp else 7.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f),
+        label = "volumeCapsuleHeight"
+    )
+    val lowIconScale by animateFloatAsState(
+        targetValue = if (isAdjustingVolume && volumeFraction < 0.25f) 1.18f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 460f),
+        label = "volLowIconScale"
+    )
+    val highIconScale by animateFloatAsState(
+        targetValue = if (isAdjustingVolume && volumeFraction > 0.75f) 1.18f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 460f),
+        label = "volHighIconScale"
+    )
+
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Media volume slider (LTR so sliding right always raises volume)
+        // Custom Canvas Expanding Rubber-Band Volume Capsule (LTR so right always increases volume)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2219,71 +2964,178 @@ private fun MochyVolumeAndActionPillsBar(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.VolumeDown,
-                    contentDescription = "خفض الصوت",
-                    tint = palette.fgSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Slider(
-                    value = volumeFraction,
-                    onValueChange = { next ->
-                        isAdjustingVolume = true
-                        volumeFraction = next
-                        val targetVol = (next * maxVolume).roundToInt().coerceIn(0, maxVolume)
-                        runCatching {
-                            audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
-                        }
+                    imageVector = if (volumeFraction <= 0.01f) {
+                        Icons.AutoMirrored.Filled.VolumeOff
+                    } else {
+                        Icons.AutoMirrored.Filled.VolumeDown
                     },
-                    onValueChangeFinished = { isAdjustingVolume = false },
-                    colors = SliderDefaults.colors(
-                        thumbColor = palette.fgPrimary,
-                        activeTrackColor = palette.fgPrimary,
-                        inactiveTrackColor = palette.seekInactive
-                    ),
+                    contentDescription = "خفض الصوت",
+                    tint = if (isAdjustingVolume) palette.fgPrimary else palette.fgSecondary,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer {
+                            scaleX = lowIconScale
+                            scaleY = lowIconScale
+                        }
+                )
+
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
-                        .height(26.dp)
-                )
+                        .height(28.dp)
+                        .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                        .pointerInput(audioManager, maxVolume) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                isAdjustingVolume = true
+                                var lastStep = -1
+
+                                fun applyAtX(x: Float) {
+                                    val w = trackWidthPx.coerceAtLeast(1f)
+                                    val raw = x / w
+                                    val clamped = raw.coerceIn(0f, 1f)
+                                    volumeFraction = clamped
+                                    val over = when {
+                                        raw < 0f -> raw * w * 0.28f
+                                        raw > 1f -> (raw - 1f) * w * 0.28f
+                                        else -> 0f
+                                    }.coerceIn(-maxStretchPx, maxStretchPx)
+                                    scope.launch { stretchPx.snapTo(over) }
+
+                                    val step = (clamped * maxVolume).roundToInt().coerceIn(0, maxVolume)
+                                    if (step != lastStep) {
+                                        lastStep = step
+                                        runCatching {
+                                            audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
+                                        }
+                                        if (step == 0 || step == maxVolume) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    }
+                                }
+
+                                applyAtX(down.position.x)
+                                down.consume()
+
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (change.changedToUpIgnoreConsumed()) {
+                                            break
+                                        }
+                                        if (change.positionChanged()) {
+                                            applyAtX(change.position.x)
+                                            change.consume()
+                                        }
+                                    }
+                                } finally {
+                                    isAdjustingVolume = false
+                                    scope.launch {
+                                        stretchPx.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(dampingRatio = 0.46f, stiffness = 420f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                ) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(capsuleHeight)
+                            .graphicsLayer {
+                                val st = stretchPx.value
+                                translationX = st * 0.48f
+                                scaleX = 1f + (abs(st) / trackWidthPx.coerceAtLeast(1f)) * 0.14f
+                            }
+                            .clip(CircleShape)
+                    ) {
+                        val radius = CornerRadius(size.height / 2f, size.height / 2f)
+                        drawRoundRect(
+                            color = palette.seekInactive,
+                            size = size,
+                            cornerRadius = radius
+                        )
+                        val fillW = (size.width * volumeFraction.coerceIn(0f, 1f))
+                        if (fillW > 0.5f) {
+                            drawRoundRect(
+                                color = palette.fgPrimary,
+                                size = Size(fillW, size.height),
+                                cornerRadius = radius
+                            )
+                        }
+                    }
+                }
+
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.VolumeUp,
                     contentDescription = "رفع الصوت",
-                    tint = palette.fgSecondary,
-                    modifier = Modifier.size(18.dp)
+                    tint = if (isAdjustingVolume) palette.fgPrimary else palette.fgSecondary,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer {
+                            scaleX = highIconScale
+                            scaleY = highIconScale
+                        }
                 )
             }
         }
 
-        // Bottom 4 frosted action pills
+        // Compact 2-Pill Row: [المعادل / الصوت] + split [الكلمات | القائمة] PagesPill
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            BottomActionPill(
-                label = "الكلمات",
-                icon = Icons.Filled.Lyrics,
-                palette = palette,
-                onClick = onOpenLyrics,
-                modifier = Modifier.weight(1f)
-            )
-            BottomActionPill(
-                label = "القائمة",
-                icon = Icons.AutoMirrored.Filled.QueueMusic,
-                palette = palette,
-                onClick = onOpenQueue,
-                modifier = Modifier.weight(1f)
-            )
-            BottomActionPill(
-                label = "النوم",
-                icon = Icons.Filled.Bedtime,
-                palette = palette,
-                onClick = onOpenSleepTimer,
-                modifier = Modifier.weight(1f)
-            )
-            BottomActionPill(
-                label = "المعادل",
-                icon = Icons.Filled.Tune,
-                palette = palette,
+            // Pill 1: Audio Lab / Equalizer
+            Surface(
                 onClick = onOpenAudioLab,
+                shape = CircleShape,
+                color = palette.glassFill,
+                modifier = Modifier
+                    .height(40.dp)
+                    .border(0.75.dp, palette.glassBorder, CircleShape)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Tune,
+                        contentDescription = "المعادل والصوت",
+                        tint = if (dspActive) palette.accent else palette.fgPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "المعادل",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = CairoFontFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = palette.fgPrimary,
+                        maxLines = 1
+                    )
+                    if (dspActive) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(palette.accent)
+                        )
+                    }
+                }
+            }
+
+            // Pill 2: Split PagesPill (الكلمات | القائمة)
+            MochySplitPagesPill(
+                activePage = null,
+                palette = palette,
+                onClickLyrics = onOpenLyrics,
+                onClickQueue = onOpenQueue,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -2291,53 +3143,199 @@ private fun MochyVolumeAndActionPillsBar(
 }
 
 @Composable
-private fun BottomActionPill(
-    label: String,
-    icon: ImageVector,
+private fun MochySplitPagesPill(
+    activePage: PlayerOverlayPage?,
     palette: PlayerChromePalette,
-    onClick: () -> Unit,
+    onClickLyrics: () -> Unit,
+    onClickQueue: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = CircleShape,
         color = palette.glassFill,
-        modifier = modifier.border(0.8.dp, palette.glassBorder, RoundedCornerShape(16.dp))
+        modifier = modifier
+            .height(40.dp)
+            .border(0.75.dp, palette.glassBorder, CircleShape)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = palette.fgPrimary,
-                modifier = Modifier.size(15.dp)
+            val lyricsSelected = activePage == PlayerOverlayPage.LYRICS
+            val queueSelected = activePage == PlayerOverlayPage.QUEUE
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .background(if (lyricsSelected) palette.accent.copy(alpha = 0.20f) else Color.Transparent)
+                    .clickable(onClick = onClickLyrics)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Lyrics,
+                        contentDescription = "الكلمات",
+                        tint = if (lyricsSelected) palette.accent else palette.fgPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "الكلمات",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = CairoFontFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = if (lyricsSelected) palette.accent else palette.fgPrimary,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(0.8.dp)
+                    .height(18.dp)
+                    .background(palette.glassBorder)
             )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = CairoFontFamily,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = palette.fgPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .background(if (queueSelected) palette.accent.copy(alpha = 0.20f) else Color.Transparent)
+                    .clickable(onClick = onClickQueue)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                        contentDescription = "القائمة",
+                        tint = if (queueSelected) palette.accent else palette.fgPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "القائمة",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = CairoFontFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = if (queueSelected) palette.accent else palette.fgPrimary,
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
 }
 
+@Composable
+private fun MochyOverlayPagesFooter(
+    activePage: PlayerOverlayPage,
+    palette: PlayerChromePalette,
+    onSelectLyrics: () -> Unit,
+    onSelectQueue: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        MochySplitPagesPill(
+            activePage = activePage,
+            palette = palette,
+            onClickLyrics = onSelectLyrics,
+            onClickQueue = onSelectQueue,
+            modifier = Modifier.fillMaxWidth(0.74f)
+        )
+    }
+}
+
 // =========================================================================
-// 8. Full-Screen Mochy Lyrics Page (Auto-Scroll + Word Highlight + Offset)
+// 9. Seamless Overlay Mini Header (56.dp artwork, tap to collapse back!)
 // =========================================================================
 
 @Composable
-private fun MochyFullLyricsPage(
+private fun MochyOverlayMiniHeader(
     track: AudioTrackItem,
-    audioState: AudioPlaybackState,
+    subtitle: String,
+    palette: PlayerChromePalette,
+    onCollapseToPlayer: () -> Unit,
+    trailing: @Composable () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onCollapseToPlayer
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(14.dp))
+            ) {
+                MochyArtworkImage(
+                    track = track,
+                    contentDescription = track.titleAr,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = track.titleAr,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = AmiriFontFamily,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = palette.fgPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = CairoFontFamily),
+                    color = palette.fgSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        trailing()
+    }
+}
+
+// =========================================================================
+// 10. Seamless Synced Lyrics Feed (Shared SeekBar & Transport + DstIn Fade
+//     + Pure Typographic Focus + Collapsed Toggleable Timing-Offset Pill)
+// =========================================================================
+
+@Composable
+private fun MochyLyricsFeedPanel(
+    track: AudioTrackItem,
     lyricsResult: MochyLyricsEngine.LyricsResult?,
     lyricsLoading: Boolean,
     offsetMs: Long,
@@ -2346,16 +3344,14 @@ private fun MochyFullLyricsPage(
     onAdjustOffsetMs: (Long) -> Unit,
     onResetOffsetMs: () -> Unit,
     onSeekTo: (Long) -> Unit,
-    onTogglePauseResume: () -> Unit,
-    onNextTrack: () -> Unit,
-    onPreviousTrack: () -> Unit,
-    onClose: () -> Unit
+    onCollapseToPlayer: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
     val timeline by timelineFlow.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val isUserDragging by listState.interactionSource.collectIsDraggedAsState()
     var manualScrollPauseUntilMs by remember { mutableLongStateOf(0L) }
+    var showOffsetControls by remember { mutableStateOf(false) }
 
     LaunchedEffect(isUserDragging) {
         if (isUserDragging) {
@@ -2390,130 +3386,82 @@ private fun MochyFullLyricsPage(
         }
     }
 
-    val overlayScrim = if (palette.isLightSurface) {
-        MaterialTheme.colorScheme.background.copy(alpha = 0.94f)
+    val offsetBadgeText = if (offsetMs == 0L) {
+        "تزامن"
     } else {
-        Color.Black.copy(alpha = 0.56f)
+        val sign = if (offsetMs > 0L) "+" else "-"
+        val secVal = abs(offsetMs) / 1000f
+        "$sign${toArabicDigits(String.format(Locale.US, "%.1f", secVal)).replace('.', '٫')}ث"
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(overlayScrim)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
-        // Compact Track Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(0.8.dp, palette.glassBorder, RoundedCornerShape(14.dp))
-            ) {
-                MochyArtworkImage(
-                    track = track,
-                    contentDescription = track.titleAr,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = track.titleAr,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = AmiriFontFamily,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = palette.fgPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = track.artistAr,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = CairoFontFamily),
-                    color = palette.fgSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Surface(
-                onClick = onClose,
-                shape = CircleShape,
-                color = palette.pillFill,
-                modifier = Modifier.size(38.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "إغلاق الكلمات",
-                        tint = palette.fgPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
+    Column(modifier = Modifier.fillMaxSize()) {
+        // 56.dp mini artwork header (tap to collapse back to player)
+        MochyOverlayMiniHeader(
+            track = track,
+            subtitle = lyricsResult?.providerAr?.let { "${track.artistAr} • $it" } ?: track.artistAr,
+            palette = palette,
+            onCollapseToPlayer = onCollapseToPlayer,
+            trailing = {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Collapsed toggleable timing-offset pill
+                    if (lines.isNotEmpty()) {
+                        OffsetChip(
+                            label = offsetBadgeText,
+                            palette = palette,
+                            highlighted = offsetMs != 0L || showOffsetControls,
+                            onClick = { showOffsetControls = !showOffsetControls }
+                        )
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(palette.pillFill)
+                            .clickable(onClick = onCollapseToPlayer)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.KeyboardArrowDown,
+                            contentDescription = "العودة للمشغّل",
+                            tint = palette.fgPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
-        }
+        )
 
-        // Provider Badge + Live Timing Offset Controls (-0.5s / 0 / +0.5s)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = palette.pillFill,
-                modifier = Modifier.border(0.7.dp, palette.glassBorder, CircleShape)
-            ) {
-                Text(
-                    text = lyricsResult?.providerAr ?: "جاري البحث…",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = CairoFontFamily,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = palette.fgSecondary,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
-
+        // Expandable timing offset stepper (collapsed by default)
+        AnimatedVisibility(visible = showOffsetControls && lines.isNotEmpty()) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OffsetChip(label = "-٠.٥ث", palette = palette, onClick = { onAdjustOffsetMs(-500L) })
-                val offsetSecText = if (offsetMs == 0L) {
-                    "٠ث"
-                } else {
-                    val sign = if (offsetMs > 0L) "+" else "-"
-                    val secVal = abs(offsetMs) / 1000f
-                    "$sign${toArabicDigits(String.format(Locale.US, "%.1f", secVal))}ث"
-                }
+                OffsetChip(label = "-٠٫٥ث", palette = palette, onClick = { onAdjustOffsetMs(-500L) })
+                Spacer(Modifier.width(8.dp))
                 OffsetChip(
-                    label = offsetSecText,
+                    label = if (offsetMs == 0L) "٠ث" else offsetBadgeText,
                     palette = palette,
                     highlighted = offsetMs != 0L,
                     onClick = onResetOffsetMs
                 )
-                OffsetChip(label = "+٠.٥ث", palette = palette, onClick = { onAdjustOffsetMs(500L) })
+                Spacer(Modifier.width(8.dp))
+                OffsetChip(label = "+٠٫٥ث", palette = palette, onClick = { onAdjustOffsetMs(500L) })
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // Main Synced Lyrics Feed
+        // Scrollable Synced Lyrics Feed with DstIn top/bottom vertical fade masks
         Box(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .mochyVerticalFadeMask(topFade = 24.dp, bottomFade = 28.dp),
             contentAlignment = Alignment.Center
         ) {
             when {
@@ -2541,7 +3489,7 @@ private fun MochyFullLyricsPage(
                             imageVector = Icons.Filled.Lyrics,
                             contentDescription = null,
                             tint = palette.fgSecondary,
-                            modifier = Modifier.size(44.dp)
+                            modifier = Modifier.size(40.dp)
                         )
                         Text(
                             text = "لا تتوفر كلمات متزامنة لهذا المقطع حالياً",
@@ -2550,7 +3498,7 @@ private fun MochyFullLyricsPage(
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "تعمل التلاوات القرآنية والقصائد المسجلة تلقائياً مع النص المتزامن.",
+                            text = "تظهر الكلمات والنصوص المتزامنة تلقائياً للمقاطع الداعمة لها.",
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = CairoFontFamily),
                             color = palette.fgSecondary,
                             textAlign = TextAlign.Center
@@ -2561,8 +3509,8 @@ private fun MochyFullLyricsPage(
                 else -> {
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 28.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                        contentPadding = PaddingValues(horizontal = 26.dp, vertical = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         itemsIndexed(lines, key = { idx, line -> "${idx}_${line.timeMs ?: line.fraction}" }) { idx, line ->
@@ -2570,8 +3518,8 @@ private fun MochyFullLyricsPage(
                             val isPast = idx < activeIndex
                             val lineScale by animateFloatAsState(
                                 targetValue = when {
-                                    isActive -> 1.05f
-                                    isPast -> 0.94f
+                                    isActive -> 1.04f
+                                    isPast -> 0.95f
                                     else -> 0.97f
                                 },
                                 animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
@@ -2580,15 +3528,17 @@ private fun MochyFullLyricsPage(
                             val lineAlpha by animateFloatAsState(
                                 targetValue = when {
                                     isActive -> 1.0f
-                                    isPast -> 0.28f
-                                    else -> 0.52f
+                                    isPast -> 0.25f
+                                    else -> 0.46f
                                 },
                                 animationSpec = tween(260),
                                 label = "lyricAlpha$idx"
                             )
 
                             val canSeek = !track.isLiveStream && (line.timeMs != null || timeline.durationMs > 0L)
+                            val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
+                            // Pure Mochy typographic focus — NO tinted box behind active line!
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2596,15 +3546,18 @@ private fun MochyFullLyricsPage(
                                         scaleX = lineScale
                                         scaleY = lineScale
                                         alpha = lineAlpha
+                                        transformOrigin = TransformOrigin(if (isRtl) 1f else 0f, 0.5f)
                                     }
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(if (isActive) palette.accent.copy(alpha = 0.14f) else Color.Transparent)
-                                    .clickable(enabled = canSeek) {
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        enabled = canSeek
+                                    ) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         val targetMs = line.timeMs ?: (line.fraction * timeline.durationMs).toLong()
                                         onSeekTo(targetMs.coerceAtLeast(0L))
                                     }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    .padding(vertical = 3.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 if (isActive && line.words.isNotEmpty()) {
@@ -2616,7 +3569,7 @@ private fun MochyFullLyricsPage(
                                             val spanColor = when {
                                                 currentWord -> palette.accent
                                                 sung -> palette.fgPrimary
-                                                else -> palette.fgPrimary.copy(alpha = 0.45f)
+                                                else -> palette.fgPrimary.copy(alpha = 0.40f)
                                             }
                                             withStyle(
                                                 SpanStyle(
@@ -2632,7 +3585,7 @@ private fun MochyFullLyricsPage(
                                         text = karaokeAnnotated,
                                         style = MaterialTheme.typography.headlineSmall.copy(
                                             fontFamily = AmiriFontFamily,
-                                            fontSize = if (line.isBackgroundVocal) 19.sp else 24.sp,
+                                            fontSize = if (line.isBackgroundVocal) 19.sp else 25.sp,
                                             lineHeight = 40.sp,
                                             fontStyle = if (line.isBackgroundVocal) FontStyle.Italic else FontStyle.Normal
                                         ),
@@ -2645,14 +3598,14 @@ private fun MochyFullLyricsPage(
                                             fontFamily = AmiriFontFamily,
                                             fontSize = when {
                                                 line.isBackgroundVocal -> 16.sp
-                                                isActive -> 24.sp
-                                                else -> 19.sp
+                                                isActive -> 25.sp
+                                                else -> 20.sp
                                             },
                                             lineHeight = if (isActive) 40.sp else 34.sp,
                                             fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                                             fontStyle = if (line.isBackgroundVocal) FontStyle.Italic else FontStyle.Normal
                                         ),
-                                        color = if (isActive) palette.fgPrimary else palette.fgPrimary.copy(alpha = 0.92f),
+                                        color = palette.fgPrimary,
                                         textAlign = TextAlign.Start
                                     )
                                 }
@@ -2670,49 +3623,6 @@ private fun MochyFullLyricsPage(
                 }
             }
         }
-
-        // Compact Mini Transport Footer inside Lyrics Page
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 32.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onPreviousTrack) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipPrevious,
-                        contentDescription = "السابق",
-                        tint = palette.fgPrimary,
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
-                Surface(
-                    onClick = onTogglePauseResume,
-                    shape = CircleShape,
-                    color = palette.playBtnBg,
-                    modifier = Modifier.size(54.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (audioState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (audioState.isPlaying) "إيقاف مؤقت" else "تشغيل",
-                            tint = palette.playBtnFg,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                }
-                IconButton(onClick = onNextTrack) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipNext,
-                        contentDescription = "التالي",
-                        tint = palette.fgPrimary,
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -2726,7 +3636,7 @@ private fun OffsetChip(
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = if (highlighted) palette.accent.copy(alpha = 0.24f) else palette.pillFill,
+        color = if (highlighted) palette.accent.copy(alpha = 0.22f) else palette.pillFill,
         modifier = Modifier.border(
             width = 0.7.dp,
             color = if (highlighted) palette.accent else palette.glassBorder,
@@ -2772,11 +3682,12 @@ private fun findActiveLyricIndex(
 }
 
 // =========================================================================
-// 9. Full-Screen Structured Mochy Queue Page
+// 11. Seamless Structured Queue Feed (Shared SeekBar & Transport + DstIn Fade
+//     + Borderless 58.dp Rows + Clickable History Rows + Active Pill Highlight)
 // =========================================================================
 
 @Composable
-private fun MochyFullQueuePage(
+private fun MochyQueueFeedPanel(
     currentTrack: AudioTrackItem,
     audioState: AudioPlaybackState,
     queue: AudioQueueState,
@@ -2785,20 +3696,18 @@ private fun MochyFullQueuePage(
     onCycleRepeat: () -> Unit,
     onStartRadio: () -> Unit,
     onPlayQueueIndex: (Int) -> Unit,
+    onPlayHistoryTrack: (AudioTrackItem) -> Unit,
     onRemoveFromQueue: (Int) -> Unit,
     onMoveQueueItem: (Int, Int) -> Unit,
     onClearQueueHistory: () -> Unit,
-    onClose: () -> Unit
+    onCollapseToPlayer: () -> Unit
 ) {
-    val overlayScrim = if (palette.isLightSurface) {
-        MaterialTheme.colorScheme.background.copy(alpha = 0.94f)
-    } else {
-        Color.Black.copy(alpha = 0.56f)
-    }
-
     val currentIdx = queue.currentIndex
     val autoplayStart = if (queue.autoplayStartIndex > currentIdx) queue.autoplayStartIndex else Int.MAX_VALUE
 
+    val recentHistory = remember(queue.historyTracks, currentTrack.id) {
+        queue.historyTracks.filter { it.id != currentTrack.id }.take(6)
+    }
     val manualUpcoming = remember(queue.tracks, currentIdx, queue.manualQueueIds) {
         queue.tracks.mapIndexedNotNull { idx, item ->
             if (idx > currentIdx && item.id in queue.manualQueueIds) idx to item else null
@@ -2815,72 +3724,37 @@ private fun MochyFullQueuePage(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(overlayScrim)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
-        // Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(0.8.dp, palette.glassBorder, RoundedCornerShape(14.dp))
-            ) {
-                MochyArtworkImage(
-                    track = currentTrack,
-                    contentDescription = currentTrack.titleAr,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "قائمة التشغيل",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = CairoFontFamily,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = palette.fgPrimary
-                )
-                Text(
-                    text = "${toArabicDigits(queue.tracks.size)} مقطع • ${currentTrack.titleAr}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = CairoFontFamily),
-                    color = palette.fgSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Surface(
-                onClick = onClose,
-                shape = CircleShape,
-                color = palette.pillFill,
-                modifier = Modifier.size(38.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        // 56.dp mini artwork header (tap to collapse back to player)
+        MochyOverlayMiniHeader(
+            track = currentTrack,
+            subtitle = "قائمة التشغيل • ${toArabicDigits(queue.tracks.size)} مقطع",
+            palette = palette,
+            onCollapseToPlayer = onCollapseToPlayer,
+            trailing = {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(palette.pillFill)
+                        .clickable(onClick = onCollapseToPlayer)
+                ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "إغلاق القائمة",
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = "العودة للمشغّل",
                         tint = palette.fgPrimary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
             }
-        }
+        )
 
-        // Queue Controls Strip (Shuffle, Repeat, Start Similar Radio)
+        // Compact Queue Action Strip (Shuffle, Repeat, Similar Radio)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 4.dp),
+                .padding(horizontal = 20.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -2908,73 +3782,73 @@ private fun MochyFullQueuePage(
             )
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-
+        // Scrollable borderless transparent 58.dp rows with DstIn top/bottom vertical fade
         LazyColumn(
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .mochyVerticalFadeMask(topFade = 18.dp, bottomFade = 24.dp)
         ) {
-            // 1. History Section
-            if (queue.historyTracks.isNotEmpty()) {
+            // 1. Clickable History Section
+            if (recentHistory.isNotEmpty()) {
                 item(key = "sec_history") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "السجل السابق (${toArabicDigits(queue.historyTracks.size)})",
-                            style = MaterialTheme.typography.labelLarge.copy(
+                            text = "السجل السابق (${toArabicDigits(recentHistory.size)})",
+                            style = MaterialTheme.typography.labelMedium.copy(
                                 fontFamily = CairoFontFamily,
                                 fontWeight = FontWeight.Bold
                             ),
                             color = palette.fgSecondary
                         )
-                        Surface(
-                            onClick = onClearQueueHistory,
-                            shape = CircleShape,
-                            color = palette.pillFill
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(onClick = onClearQueueHistory)
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.DeleteOutline,
-                                    contentDescription = "مسح السجل",
-                                    tint = palette.fgSecondary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "مسح",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = CairoFontFamily),
-                                    color = palette.fgSecondary
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Filled.DeleteOutline,
+                                contentDescription = "مسح السجل",
+                                tint = palette.fgSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "مسح",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = CairoFontFamily),
+                                color = palette.fgSecondary
+                            )
                         }
                     }
                 }
 
                 itemsIndexed(
-                    items = queue.historyTracks.takeLast(5),
+                    items = recentHistory,
                     key = { idx, item -> "hist_${idx}_${item.id}" }
                 ) { _, histTrack ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(58.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(palette.glassFill.copy(alpha = if (palette.isLightSurface) 0.55f else 0.06f))
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .clickable { onPlayHistoryTrack(histTrack) }
+                            .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(44.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .graphicsLayer { alpha = 0.72f }
                         ) {
@@ -2987,7 +3861,10 @@ private fun MochyFullQueuePage(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = histTrack.titleAr,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = CairoFontFamily),
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = CairoFontFamily,
+                                    fontWeight = FontWeight.Medium
+                                ),
                                 color = palette.fgSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -3000,65 +3877,66 @@ private fun MochyFullQueuePage(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = "إعادة التشغيل",
+                            tint = palette.fgSecondary.copy(alpha = 0.65f),
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
 
-            // 2. Now Playing Slab
+            // 2. Now Playing Row (subtle pill highlight, zero heavy border)
             item(key = "sec_now_playing") {
                 QueueSectionTitle("يعمل الآن", palette)
             }
-            item(key = "now_playing_card") {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = palette.accent.copy(alpha = 0.18f),
+            item(key = "now_playing_row") {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, palette.accent.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+                        .height(60.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.accent.copy(alpha = if (palette.isLightSurface) 0.12f else 0.17f))
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(10.dp))
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                        ) {
-                            MochyArtworkImage(
-                                track = currentTrack,
-                                contentDescription = currentTrack.titleAr,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = currentTrack.titleAr,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontFamily = AmiriFontFamily,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = palette.fgPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = currentTrack.artistAr,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = CairoFontFamily),
-                                color = palette.fgSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        FluidWaveformBars(
-                            isPlaying = audioState.isPlaying,
-                            barColor = palette.accent
+                        MochyArtworkImage(
+                            track = currentTrack,
+                            contentDescription = currentTrack.titleAr,
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = currentTrack.titleAr,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = AmiriFontFamily,
+                                fontSize = 16.5.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = palette.fgPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = currentTrack.artistAr,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = CairoFontFamily),
+                            color = palette.fgSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    FluidWaveformBars(
+                        isPlaying = audioState.isPlaying,
+                        barColor = palette.accent
+                    )
                 }
             }
 
@@ -3073,7 +3951,6 @@ private fun MochyFullQueuePage(
                 ) { _, (queueIdx, item) ->
                     QueueTrackRow(
                         track = item,
-                        queueIndex = queueIdx,
                         canMoveUp = queueIdx > currentIdx + 1,
                         canMoveDown = queueIdx < queue.tracks.lastIndex,
                         palette = palette,
@@ -3096,7 +3973,6 @@ private fun MochyFullQueuePage(
                 ) { _, (queueIdx, item) ->
                     QueueTrackRow(
                         track = item,
-                        queueIndex = queueIdx,
                         canMoveUp = queueIdx > currentIdx + 1,
                         canMoveDown = queueIdx < queue.tracks.lastIndex,
                         palette = palette,
@@ -3111,7 +3987,7 @@ private fun MochyFullQueuePage(
             // 5. Autoplay Radio Section
             if (radioUpcoming.isNotEmpty()) {
                 item(key = "sec_radio") {
-                    QueueSectionTitle("التشغيل التلقائي (راديو • ${toArabicDigits(radioUpcoming.size)})", palette)
+                    QueueSectionTitle("التشغيل التلقائي (${toArabicDigits(radioUpcoming.size)})", palette)
                 }
                 itemsIndexed(
                     items = radioUpcoming,
@@ -3119,7 +3995,6 @@ private fun MochyFullQueuePage(
                 ) { _, (queueIdx, item) ->
                     QueueTrackRow(
                         track = item,
-                        queueIndex = queueIdx,
                         canMoveUp = queueIdx > currentIdx + 1,
                         canMoveDown = queueIdx < queue.tracks.lastIndex,
                         palette = palette,
@@ -3133,38 +4008,32 @@ private fun MochyFullQueuePage(
 
             if (manualUpcoming.isEmpty() && regularUpcoming.isEmpty() && radioUpcoming.isEmpty()) {
                 item(key = "empty_upcoming") {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = palette.glassFill,
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp)
+                            .padding(vertical = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        Text(
+                            text = "لا توجد مقاطع قادمة في القائمة",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = CairoFontFamily),
+                            color = palette.fgSecondary
+                        )
+                        Surface(
+                            onClick = onStartRadio,
+                            shape = CircleShape,
+                            color = palette.accent
                         ) {
                             Text(
-                                text = "لا توجد مقاطع قادمة في القائمة",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = CairoFontFamily),
-                                color = palette.fgSecondary
+                                text = "بدء راديو مشابه تلقائياً",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = CairoFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = palette.onAccent,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                             )
-                            Surface(
-                                onClick = onStartRadio,
-                                shape = CircleShape,
-                                color = palette.accent
-                            ) {
-                                Text(
-                                    text = "بدء راديو مشابه تلقائياً",
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontFamily = CairoFontFamily,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = palette.onAccent,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                )
-                            }
                         }
                     }
                 }
@@ -3177,12 +4046,12 @@ private fun MochyFullQueuePage(
 private fun QueueSectionTitle(title: String, palette: PlayerChromePalette) {
     Text(
         text = title,
-        style = MaterialTheme.typography.labelLarge.copy(
+        style = MaterialTheme.typography.labelMedium.copy(
             fontFamily = CairoFontFamily,
             fontWeight = FontWeight.Bold
         ),
         color = palette.accent,
-        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)
     )
 }
 
@@ -3197,15 +4066,15 @@ private fun QueueActionPill(
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = if (active) palette.accent.copy(alpha = 0.22f) else palette.pillFill,
+        color = if (active) palette.accent.copy(alpha = 0.20f) else palette.pillFill,
         modifier = Modifier.border(
-            width = 0.8.dp,
-            color = if (active) palette.accent else palette.glassBorder,
+            width = 0.75.dp,
+            color = if (active) palette.accent.copy(alpha = 0.65f) else palette.glassBorder,
             shape = CircleShape
         )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -3213,7 +4082,7 @@ private fun QueueActionPill(
                 imageVector = icon,
                 contentDescription = label,
                 tint = if (active) palette.accent else palette.fgPrimary,
-                modifier = Modifier.size(15.dp)
+                modifier = Modifier.size(14.dp)
             )
             Text(
                 text = label,
@@ -3230,7 +4099,6 @@ private fun QueueActionPill(
 @Composable
 private fun QueueTrackRow(
     track: AudioTrackItem,
-    queueIndex: Int,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     palette: PlayerChromePalette,
@@ -3239,93 +4107,86 @@ private fun QueueTrackRow(
     onMoveDown: () -> Unit,
     onRemove: () -> Unit
 ) {
-    Surface(
-        onClick = onPlay,
-        shape = RoundedCornerShape(16.dp),
-        color = palette.glassFill,
+    // Borderless transparent 58.dp row with 44.dp art and compact controls
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .border(0.7.dp, palette.glassBorder, RoundedCornerShape(16.dp))
+            .height(58.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onPlay)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .size(44.dp)
+                .clip(RoundedCornerShape(10.dp))
         ) {
+            MochyArtworkImage(
+                track = track,
+                contentDescription = track.titleAr,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = toArabicDigits(queueIndex + 1),
+                text = track.titleAr,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = CairoFontFamily,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = palette.fgPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = track.artistAr,
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = CairoFontFamily),
                 color = palette.fgSecondary,
-                modifier = Modifier.width(20.dp),
-                textAlign = TextAlign.Center
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(10.dp))
-            ) {
-                MochyArtworkImage(
-                    track = track,
-                    contentDescription = track.titleAr,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = track.titleAr,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = CairoFontFamily,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = palette.fgPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = track.artistAr,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = CairoFontFamily),
-                    color = palette.fgSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+        }
 
-            // Reorder Up / Down & Remove buttons
+        // Compact subtle reorder & remove controls
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(0.dp)
+        ) {
             IconButton(
                 onClick = onMoveUp,
                 enabled = canMoveUp,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(28.dp)
             ) {
                 Icon(
                     imageVector = Icons.Filled.KeyboardArrowUp,
                     contentDescription = "تحريك للأعلى",
-                    tint = if (canMoveUp) palette.fgPrimary else palette.fgSecondary.copy(alpha = 0.25f),
-                    modifier = Modifier.size(19.dp)
+                    tint = if (canMoveUp) palette.fgSecondary else palette.fgSecondary.copy(alpha = 0.22f),
+                    modifier = Modifier.size(18.dp)
                 )
             }
             IconButton(
                 onClick = onMoveDown,
                 enabled = canMoveDown,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(28.dp)
             ) {
                 Icon(
                     imageVector = Icons.Filled.KeyboardArrowDown,
                     contentDescription = "تحريك للأسفل",
-                    tint = if (canMoveDown) palette.fgPrimary else palette.fgSecondary.copy(alpha = 0.25f),
-                    modifier = Modifier.size(19.dp)
+                    tint = if (canMoveDown) palette.fgSecondary else palette.fgSecondary.copy(alpha = 0.22f),
+                    modifier = Modifier.size(18.dp)
                 )
             }
             IconButton(
                 onClick = onRemove,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(28.dp)
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
                     contentDescription = "إزالة من القائمة",
-                    tint = palette.fgSecondary,
-                    modifier = Modifier.size(17.dp)
+                    tint = palette.fgSecondary.copy(alpha = 0.78f),
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
@@ -3333,146 +4194,8 @@ private fun QueueTrackRow(
 }
 
 // =========================================================================
-// 10. Mochy Utility Modal Bottom Sheets
+// 12. Focused Utility Modal Bottom Sheets (Universal Arabic Copy)
 // =========================================================================
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun MochyQuickActionMenuSheet(
-    track: AudioTrackItem,
-    isDownloaded: Boolean,
-    onDismiss: () -> Unit,
-    onStartRadio: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-    onDownloadTrack: () -> Unit,
-    onOpenAudioLab: () -> Unit,
-    onOpenSleepTimer: () -> Unit,
-    onOpenSpeedPitch: () -> Unit,
-    onOpenPlayerStudio: () -> Unit,
-    onOpenStreamInfo: () -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(bottom = 6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                ) {
-                    MochyArtworkImage(track = track, contentDescription = track.titleAr, modifier = Modifier.fillMaxSize())
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.titleAr,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = AmiriFontFamily,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = track.artistAr,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-
-            QuickMenuSheetRow(Icons.Filled.Radio, "بدء راديو مشابه", "تشغيل مقاطع وتلاوات متقاربة تلقائياً", onStartRadio)
-            QuickMenuSheetRow(Icons.AutoMirrored.Filled.PlaylistAdd, "إضافة لقائمة تشغيل", "حفظ المقطع في قوائمك الخاصة", onAddToPlaylist)
-            if (!track.isLocal && !track.isLiveStream) {
-                QuickMenuSheetRow(
-                    icon = if (isDownloaded) Icons.Filled.CloudDone else Icons.Filled.CloudDownload,
-                    title = if (isDownloaded) "محفوظ بدون إنترنت ✓" else "حفظ بدون إنترنت",
-                    subtitle = if (isDownloaded) "متاح للاستماع الفوري بدون اتصال" else "تنزيل المقطع للاستماع دون اتصال",
-                    onClick = onDownloadTrack
-                )
-            }
-            QuickMenuSheetRow(Icons.Filled.GraphicEq, "مختبر الصوت والمعادل", "معادل ٥ نطاقات، صدى الحرم، صوت محيطي 8D", onOpenAudioLab)
-            QuickMenuSheetRow(Icons.Filled.Bedtime, "مؤقت النوم", "إيقاف تلقائي بعد مدة أو نهاية المقطع", onOpenSleepTimer)
-            QuickMenuSheetRow(Icons.Filled.Speed, "السرعة والنبرة", "تعديل سرعة التلاوة ودرجة الصوت و Slowed+Reverb", onOpenSpeedPitch)
-            QuickMenuSheetRow(Icons.Filled.Palette, "تخصيص مظهر المشغّل", "الغلاف، الخلفية السائلة، شريط التقدم، الأزرار", onOpenPlayerStudio)
-            QuickMenuSheetRow(Icons.Filled.Info, "معلومات البث ومسار الصوت", "الترميز، معدل البت، وسلسلة معالجة DSP", onOpenStreamInfo)
-        }
-    }
-}
-
-@Composable
-private fun QuickMenuSheetRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontFamily = CairoFontFamily,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = CairoFontFamily),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -3510,7 +4233,7 @@ private fun MochyStreamInfoSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "معلومات البث ومسار المعالجة الصوتية",
+                text = "تفاصيل المقطع ومسار الصوت",
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontFamily = CairoFontFamily,
                     fontWeight = FontWeight.Bold
@@ -3530,14 +4253,14 @@ private fun MochyStreamInfoSheet(
                     StreamMetaRow("الترميز", codecText)
                     StreamMetaRow("معدل البت", bitrateText)
                     StreamMetaRow(
-                        "السرعة والنبرة",
-                        "${toArabicDigits(formatSpeedCompact(audioState.playbackSpeed))}× • ${toArabicDigits(audioState.pitchSemitones.roundToInt())} نصف نغمة"
+                        "السرعة وطبقة الصوت",
+                        "${formatSpeedArabic(audioState.playbackSpeed)}× • ${toArabicDigits(audioState.pitchSemitones.roundToInt())} نصف نغمة"
                     )
                 }
             }
 
             Text(
-                text = "سلسلة معالجة Mochy DSP (64-bit Float)",
+                text = "سلسلة المعالجة الصوتية الرقمية (64-bit DSP)",
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontFamily = CairoFontFamily,
                     fontWeight = FontWeight.Bold
@@ -3546,9 +4269,9 @@ private fun MochyStreamInfoSheet(
             )
 
             val dspStages = listOf(
-                Triple("المعادل (Parametric EQ)", fxState.preset.labelAr, fxState.dspActive),
+                Triple("المعادل الترددي (Parametric EQ)", fxState.preset.labelAr, fxState.dspActive),
                 Triple(
-                    "الصدى (Freeverb)",
+                    "الصدى المحيطي (Freeverb)",
                     if (fxState.reverbPreset != MochyReverbPreset.OFF) fxState.reverbPreset.labelAr else "متوقف",
                     fxState.reverbPreset != MochyReverbPreset.OFF || fxState.reverbEnabled
                 ),
@@ -3947,7 +4670,11 @@ private fun MochySpeedPitchSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var onlyThisTrack by remember(track.id, hasSavedTrackTuning) { mutableStateOf(hasSavedTrackTuning) }
 
-    fun syncPerTrack(speed: Float = audioState.playbackSpeed, pitch: Float = audioState.pitchSemitones, preserve: Boolean = audioState.preservePitch) {
+    fun syncPerTrack(
+        speed: Float = audioState.playbackSpeed,
+        pitch: Float = audioState.pitchSemitones,
+        preserve: Boolean = audioState.preservePitch
+    ) {
         if (onlyThisTrack) {
             onSaveTrackTuning(track.id, TrackPlaybackTuning(speed, pitch, preserve))
         }
@@ -3972,7 +4699,7 @@ private fun MochySpeedPitchSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "السرعة والنبرة الصوتية",
+                    text = "السرعة وطبقة الصوت",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = CairoFontFamily,
                         fontWeight = FontWeight.Bold
@@ -4017,7 +4744,7 @@ private fun MochySpeedPitchSheet(
                     ) {
                         Text("سرعة التشغيل", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
                         Text(
-                            text = "${toArabicDigits(formatSpeedCompact(audioState.playbackSpeed))}×",
+                            text = "${formatSpeedArabic(audioState.playbackSpeed)}×",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -4033,7 +4760,7 @@ private fun MochySpeedPitchSheet(
                                 },
                                 modifier = Modifier.size(34.dp)
                             ) {
-                                Icon(Icons.Filled.Remove, contentDescription = "إبطاء ٠.٠٥")
+                                Icon(Icons.Filled.Remove, contentDescription = "إبطاء ٠٫٠٥")
                             }
                             Slider(
                                 value = audioState.playbackSpeed.coerceIn(0.25f, 2.0f),
@@ -4054,7 +4781,7 @@ private fun MochySpeedPitchSheet(
                                 },
                                 modifier = Modifier.size(34.dp)
                             ) {
-                                Icon(Icons.Filled.Add, contentDescription = "تسريع ٠.٠٥")
+                                Icon(Icons.Filled.Add, contentDescription = "تسريع ٠٫٠٥")
                             }
                         }
                     }
@@ -4079,7 +4806,7 @@ private fun MochySpeedPitchSheet(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("الحفاظ على طبقة الصوت", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
                             Text(
-                                text = "تمنع تغيّر نبرة القارئ عند تسريع أو إبطاء التشغيل",
+                                text = "تمنع تغيّر طبقة الصوت عند تسريع أو إبطاء التشغيل",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -4100,7 +4827,7 @@ private fun MochySpeedPitchSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("نبرة الصوت (Pitch)", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                        Text("طبقة الصوت (Pitch)", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
                         val semi = audioState.pitchSemitones.roundToInt()
                         val sign = if (semi > 0) "+" else ""
                         Text(
@@ -4141,7 +4868,7 @@ private fun MochySpeedPitchSheet(
                         modifier = Modifier.weight(1f)
                     )
                     SpeedPresetChip(
-                        label = "متأنٍ ٠.٨٥×",
+                        label = "متأنٍ ٠٫٨٥×",
                         selected = abs(audioState.playbackSpeed - 0.85f) < 0.02f,
                         onClick = {
                             onPlaybackSpeedChange(0.85f)
@@ -4165,7 +4892,7 @@ private fun MochySpeedPitchSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     SpeedPresetChip(
-                        label = "١.٢٥×",
+                        label = "١٫٢٥×",
                         selected = abs(audioState.playbackSpeed - 1.25f) < 0.02f,
                         onClick = {
                             onPlaybackSpeedChange(1.25f)
@@ -4174,7 +4901,7 @@ private fun MochySpeedPitchSheet(
                         modifier = Modifier.weight(1f)
                     )
                     SpeedPresetChip(
-                        label = "١.٥×",
+                        label = "١٫٥×",
                         selected = abs(audioState.playbackSpeed - 1.5f) < 0.02f,
                         onClick = {
                             onPlaybackSpeedChange(1.5f)
@@ -4213,7 +4940,7 @@ private fun MochySpeedPitchSheet(
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
                         )
                         Text(
-                            text = "يحفظ السرعة والنبرة المخصصة لهذا المقطع وحده",
+                            text = "يحفظ السرعة وطبقة الصوت المخصصة لهذا المقطع وحده",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -4310,9 +5037,14 @@ private fun MochyPlayerStudioSheet(
             StudioSectionHeader("نمط عرض الغلاف")
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MochyCoverStyle.entries.forEach { style ->
+                    val cleanSubtitle = if (style == MochyCoverStyle.EDGE_TO_EDGE) {
+                        "تغطية كاملة خلف الشريط العلوي مع تلاشي انسيابي ناعم"
+                    } else {
+                        style.subtitleAr
+                    }
                     StudioOptionCard(
                         title = style.labelAr,
-                        subtitle = style.subtitleAr,
+                        subtitle = cleanSubtitle,
                         selected = studioPrefs.coverStyle == style,
                         onClick = { onSelectCoverStyle(style) }
                     )
@@ -4539,3 +5271,6 @@ private fun formatSpeedCompact(speed: Float): String {
         else -> String.format(Locale.US, "%.2f", rounded / 100f)
     }
 }
+
+private fun formatSpeedArabic(speed: Float): String =
+    toArabicDigits(formatSpeedCompact(speed)).replace('.', '٫')

@@ -381,96 +381,133 @@ object RaqeemAudioCatalog {
     }
 
     /**
-     * Mochy-style discovery mood & genre tiles tailored for Arabic spiritual & serene listening.
+     * Universal quick-search chips tailored for Iraqi & Arabic listeners across latmiyat,
+     * Husayni qasidas, mawalid, duas, Quran, lectures, podcasts, nasheeds, and serene audio.
+     */
+    val universalQuickQueries: List<String> = listOf(
+        "باسم الكربلائي",
+        "لطميات حسينية",
+        "مواليد أهل البيت",
+        "قصائد حسينية",
+        "عمار الكناني",
+        "سيد فاقد الموسوي",
+        "دعاء كميل",
+        "سورة الكهف",
+        "محاضرات دينية",
+        "بودكاست عربي",
+        "أناشيد إسلامية",
+        "موسيقى هادئة"
+    )
+
+    /**
+     * Mochy-style universal discovery mood & genre tiles tailored for Iraqi & Arabic listening.
      */
     val browseMoods: List<MochyMoodCategory> = listOf(
         MochyMoodCategory(
-            id = "mood_quran",
-            titleAr = "القرآن الكريم",
-            subtitleAr = "المصحف المرتل الكامل لـ ٧ قراء",
-            query = "تلاوة القرآن الكريم",
-            accentHex = 0xFF0E7C66L,
-            artworkRes = R.drawable.img_wallpaper_quran_1798542812053,
-            isLocalFilter = true
-        ),
-        MochyMoodCategory(
-            id = "mood_khushu",
-            titleAr = "تلاوات خاشعة",
-            subtitleAr = "تلاوات روحانية ومؤثرة للقلب",
-            query = "تلاوة خاشعة مبكية قرآن كريم",
-            accentHex = 0xFF1D4E89L,
-            artworkRes = R.drawable.img_hero_sanctuary_1798542810713,
-            isLocalFilter = false
-        ),
-        MochyMoodCategory(
-            id = "mood_dua",
-            titleAr = "أدعية ومناجاة",
-            subtitleAr = "دعاء كميل والصباح والتوسل",
-            query = "دعاء كميل مناجاة بصوت خاشع",
-            accentHex = 0xFF6B3FA0L,
-            artworkRes = R.drawable.img_ziyarat_abbas_1798554791690,
-            isLocalFilter = false
-        ),
-        MochyMoodCategory(
             id = "mood_latmiyat",
-            titleAr = "لطميات ومجالس",
-            subtitleAr = "قصائد حسينية ومجالس عزاء",
-            query = "لطميات حسينية قصائد عزاء",
+            titleAr = "لطميات حسينية",
+            subtitleAr = "لطميات عراقية وعربية ومجالس عزاء",
+            query = "لطميات حسينية",
             accentHex = 0xFF8B1E3FL,
             artworkRes = R.drawable.img_wallpaper_shrine_1798542814551,
             isLocalFilter = false
         ),
         MochyMoodCategory(
+            id = "mood_qasidas",
+            titleAr = "قصائد ومجالس",
+            subtitleAr = "قصائد حسينية ونعي ومجالس منبرية",
+            query = "قصائد حسينية ومجالس عزاء",
+            accentHex = 0xFF6E2647L,
+            artworkRes = R.drawable.img_ziyarat_arbaeen_1798554792633,
+            isLocalFilter = false
+        ),
+        MochyMoodCategory(
+            id = "mood_mawalid",
+            titleAr = "مواليد وأفراح",
+            subtitleAr = "مواليد أهل البيت وأهازيج الأفراح",
+            query = "مواليد أهل البيت وأفراح",
+            accentHex = 0xFF0E7C66L,
+            artworkRes = R.drawable.img_ziyarat_abbas_1798554791690,
+            isLocalFilter = false
+        ),
+        MochyMoodCategory(
+            id = "mood_basim",
+            titleAr = "باسم الكربلائي",
+            subtitleAr = "أشهر القصائد واللطميات والإصدارات",
+            query = "باسم الكربلائي",
+            accentHex = 0xFF9C2B2EL,
+            artworkRes = R.drawable.img_ziyarat_najaf_1798554791110,
+            isLocalFilter = false
+        ),
+        MochyMoodCategory(
+            id = "mood_dua",
+            titleAr = "أدعية ومناجاة",
+            subtitleAr = "دعاء كميل والصباح والتوسل والندبة",
+            query = "دعاء كميل وأدعية ومناجاة بصوت خاشع",
+            accentHex = 0xFF6B3FA0L,
+            artworkRes = R.drawable.img_hero_sanctuary_1798542810713,
+            isLocalFilter = false
+        ),
+        MochyMoodCategory(
+            id = "mood_quran",
+            titleAr = "القرآن الكريم",
+            subtitleAr = "المصحف المرتل الكامل لـ ٧ قراء",
+            query = "تلاوة القرآن الكريم",
+            accentHex = 0xFF0B6E4FL,
+            artworkRes = R.drawable.img_wallpaper_quran_1798542812053,
+            isLocalFilter = true
+        ),
+        MochyMoodCategory(
             id = "mood_nasheed",
-            titleAr = "أناشيد إسلامية",
-            subtitleAr = "مدائح نبوية وأناشيد هادفة",
-            query = "أناشيد إسلامية روحانية",
+            titleAr = "أناشيد وابتهالات",
+            subtitleAr = "مدائح نبوية وابتهالات وأناشيد هادفة",
+            query = "أناشيد إسلامية وابتهالات روحانية",
             accentHex = 0xFFB87333L,
             artworkRes = R.drawable.img_wallpaper_kaaba_1798542810704,
             isLocalFilter = false
         ),
         MochyMoodCategory(
-            id = "mood_adhan",
-            titleAr = "أذان ومقامات",
-            subtitleAr = "أصوات الحرمين والعتبات المقدسة",
-            query = "أذان الحرمين والعتبات المقدسة",
-            accentHex = 0xFF0A5C5AL,
-            artworkRes = R.drawable.img_ziyarat_najaf_1798554791110,
-            isLocalFilter = true
-        ),
-        MochyMoodCategory(
-            id = "mood_radio",
-            titleAr = "إذاعات مباشرة",
-            subtitleAr = "بث قرآني وتفسير حي ٢٤/٧",
-            query = "إذاعة القرآن الكريم بث مباشر",
-            accentHex = 0xFFC0392BL,
-            artworkRes = R.drawable.img_ziyarat_samarra_1798554793819,
-            isLocalFilter = true
-        ),
-        MochyMoodCategory(
-            id = "mood_sleep",
-            titleAr = "سكينة قبل النوم",
-            subtitleAr = "سورة الملك وتلاوات هادئة لليل",
-            query = "تلاوة هادئة للنوم سورة الملك",
-            accentHex = 0xFF1F2A56L,
-            artworkRes = R.drawable.img_block_night_sky_1798548561786,
-            isLocalFilter = false
-        ),
-        MochyMoodCategory(
             id = "mood_lectures",
-            titleAr = "محاضرات دينية",
-            subtitleAr = "دروس إيمانية وتدبر ومواعظ",
-            query = "محاضرات دينية هادئة تدبر القرآن",
+            titleAr = "محاضرات وبودكاست",
+            subtitleAr = "محاضرات دينية وفكرية وبودكاست عربي",
+            query = "محاضرات دينية وبودكاست عربي",
             accentHex = 0xFF3E6B48L,
-            artworkRes = R.drawable.img_ziyarat_arbaeen_1798554792633,
+            artworkRes = R.drawable.img_ziyarat_samarra_1798554793819,
             isLocalFilter = false
+        ),
+        MochyMoodCategory(
+            id = "mood_poetry",
+            titleAr = "شعر وقصائد عربية",
+            subtitleAr = "أشعار فصحى وقصائد شعبية عراقية وعربية",
+            query = "شعر وقصائد عربية إلقاء صوتي",
+            accentHex = 0xFF7B4B2AL,
+            artworkRes = R.drawable.img_ziyarat_najaf_1798554791110,
+            isLocalFilter = false
+        ),
+        MochyMoodCategory(
+            id = "mood_adhan_radio",
+            titleAr = "أذان وإذاعات",
+            subtitleAr = "أذان العتبات والحرمين وبث مباشر ٢٤/٧",
+            query = "أذان وإذاعة القرآن الكريم بث مباشر",
+            accentHex = 0xFF0A5C5AL,
+            artworkRes = R.drawable.img_wallpaper_kaaba_1798542810704,
+            isLocalFilter = true
         ),
         MochyMoodCategory(
             id = "mood_focus",
             titleAr = "موسيقى هادئة للتركيز",
-            subtitleAr = "أصوات طبيعية هادئة للمذاكرة والتأمل",
-            query = "أصوات طبيعة وموسيقى هادئة للتركيز",
+            subtitleAr = "أصوات طبيعية وموسيقى هادئة للمذاكرة",
+            query = "موسيقى هادئة للتركيز والدراسة",
             accentHex = 0xFF2D5F7CL,
+            artworkRes = R.drawable.img_block_night_sky_1798548561786,
+            isLocalFilter = false
+        ),
+        MochyMoodCategory(
+            id = "mood_sleep",
+            titleAr = "سكينة قبل النوم",
+            subtitleAr = "سورة الملك وتلاوات هادئة لليل مطمئن",
+            query = "تلاوة هادئة للنوم سورة الملك",
+            accentHex = 0xFF1F2A56L,
             artworkRes = R.drawable.img_block_night_sky_1798548561786,
             isLocalFilter = false
         )
@@ -553,72 +590,180 @@ object RaqeemAudioCatalog {
 
     private val featuredSurahNumbersForReciter = listOf(1, 36, 55, 67, 18, 56, 19, 2, 12, 32, 78, 112)
 
-    private val normalizedReciters: List<Pair<StudioSurahReciter, String>> by lazy {
+    private val nonQuranQueryKeywords: Set<String> = setOf(
+        "لطميه", "لطميات", "لطم",
+        "قصيده", "قصايد",
+        "مولد", "مواليد", "مولود",
+        "باسم", "كربلايي", "الكربلايي", "كناني", "الكناني",
+        "حلفي", "الحلفي", "دلفي", "الدلفي", "موسوي", "الموسوي",
+        "رادود", "رواديد", "نعي", "شور", "شوري", "هوسات",
+        "مجلس", "مجالس", "عزاء", "موكب", "مواكب", "حسينيه", "حسيني",
+        "محاضره", "محاضرات", "بودكاست", "podcast", "خطبه", "خطب", "موعظه",
+        "اغنيه", "اغاني", "موسيقي", "طرب", "موال", "شعر", "ابوذيه", "song", "music", "remix",
+        "نشيد", "اناشيد", "انشوده", "ابتهال", "ابتهالات", "مديح", "مدايح", "تواشيح",
+        "دعاء", "ادعيه", "مناجاه", "زياره", "زيارات", "كميل", "ندبه", "الندبه", "توسل", "التوسل"
+    )
+
+    private val quranIntentTokens: Set<String> = setOf(
+        "سوره", "تلاوه", "تلاوات", "تجويد", "قراءه", "مصحف", "قران", "القران", "مرتل"
+    )
+
+    private val ambiguousPersonNameSurahs: Set<String> = setOf(
+        "محمد", "مريم", "ابراهيم", "يوسف", "يونس", "نوح", "لقمان", "هود", "عمران"
+    )
+
+    private val genericArabicNameTokens: Set<String> = setOf(
+        "عبد", "محمد", "علي", "احمد", "حسن", "حسين", "سيد", "شيخ", "الشيخ",
+        "ابو", "ام", "بن", "ابن", "ال", "في", "من", "الي", "عن"
+    )
+
+    private data class IndexedReciter(
+        val reciter: StudioSurahReciter,
+        val normFull: String,
+        val normTokens: List<String>,
+        val normTokensNoAl: List<String>
+    )
+
+    private val normalizedReciters: List<IndexedReciter> by lazy {
         studioReciters.map { rec ->
-            rec to OfflineQuranStore.normalizeArabicForSearch(rec.nameAr).lowercase(Locale.ROOT)
+            val normFull = OfflineQuranStore.normalizeArabicForSearch(rec.nameAr).lowercase(Locale.ROOT)
+            val tokens = normFull.split(' ').filter { it.isNotBlank() }
+            val tokensNoAl = tokens.map { if (it.startsWith("ال") && it.length > 3) it.removePrefix("ال") else it }
+            IndexedReciter(rec, normFull, tokens, tokensNoAl)
         }
     }
 
     private data class IndexedSurah(
         val number: Int,
         val normAr: String,
+        val normArNoAl: String,
         val normWithPrefix: String,
-        val normEn: String
+        val normEn: String,
+        val normEnNoAl: String,
+        val normEnCompact: String
     )
 
     private val indexedSurahs: List<IndexedSurah> by lazy {
         QuranCatalog.allSurahs.map { s ->
             val normAr = OfflineQuranStore.normalizeArabicForSearch(s.nameAr).lowercase(Locale.ROOT)
+            val normArNoAl = if (normAr.startsWith("ال") && !normAr.startsWith("ال ") && normAr.length > 3) {
+                normAr.removePrefix("ال")
+            } else {
+                normAr
+            }
+            val normEn = s.nameEn.lowercase(Locale.ROOT).replace("'", "").replace("-", " ").trim()
+            val normEnNoAl = normEn
+                .removePrefix("al ")
+                .removePrefix("an ")
+                .removePrefix("ar ")
+                .removePrefix("as ")
+                .removePrefix("ash ")
+                .removePrefix("at ")
+                .removePrefix("az ")
+                .removePrefix("ad ")
+                .removePrefix("adh ")
+                .trim()
             IndexedSurah(
                 number = s.number,
                 normAr = normAr,
+                normArNoAl = normArNoAl,
                 normWithPrefix = "سوره $normAr",
-                normEn = s.nameEn.lowercase(Locale.ROOT).replace("'", "").replace("-", " ")
+                normEn = normEn,
+                normEnNoAl = normEnNoAl,
+                normEnCompact = normEnNoAl.replace(" ", "")
             )
         }
     }
 
     /**
      * Searches across all 7 reciters × 114 Surahs (798 full recitations) with Arabic
-     * diacritic-insensitive matching, English transliteration support, and numeric Surah lookup.
+     * diacritic-insensitive matching, English transliteration support, and numeric Surah lookup,
+     * while preventing false-positive Surah flooding on non-Quran queries (latmiyat, qasidas,
+     * mawalid, lectures, podcasts, songs, etc.).
      */
     fun searchAllRecitersSurahs(normalizedQuery: String, limit: Int = 30): List<AudioTrackItem> {
         val norm = OfflineQuranStore.normalizeArabicForSearch(normalizedQuery).lowercase(Locale.ROOT)
         if (norm.isBlank()) return emptyList()
         val safeLimit = limit.coerceIn(1, 120)
 
-        val asciiDigits = toAsciiDigits(norm)
-        val numericSurah = asciiDigits.toIntOrNull()?.takeIf { it in 1..114 }
-
-        val rawTokens = norm.split(' ').filter { it.isNotBlank() && it != "سوره" && it != "سورة" }
+        val allTokens = norm.split(' ').filter { it.isNotBlank() }
+        val hasSurahPrefix = norm.startsWith("سوره ") || norm == "سوره"
+        val hasSurahWord = allTokens.any { it == "سوره" }
+        val hasQuranIntent = hasSurahWord || allTokens.any { it in quranIntentTokens }
+        val rawTokens = allTokens.filter { it != "سوره" }
         val queryWithoutSurah = rawTokens.joinToString(" ")
 
-        // Detect reciters matched by query tokens
-        val matchedReciters = normalizedReciters.filter { (rec, recNorm) ->
-            recNorm.contains(norm) ||
-                rec.id.equals(norm, ignoreCase = true) ||
-                rawTokens.any { tok -> tok.length >= 2 && recNorm.contains(tok) }
+        val hasNonQuranKeyword = rawTokens.any { tok ->
+            tok in nonQuranQueryKeywords ||
+                (tok.startsWith("ال") && tok.length > 3 && tok.removePrefix("ال") in nonQuranQueryKeywords)
+        }
+        if (hasNonQuranKeyword && !hasSurahWord) {
+            return emptyList()
         }
 
-        // Detect surahs matched by query tokens or surah number
+        val asciiDigits = toAsciiDigits(norm)
+        val numericSurah = asciiDigits.toIntOrNull()?.takeIf { it in 1..114 }
+            ?: if (hasSurahWord) toAsciiDigits(queryWithoutSurah).toIntOrNull()?.takeIf { it in 1..114 } else null
+
+        // Detect reciters matched by full name, ID, or distinctive token (>= 3 chars)
+        val matchedReciters = normalizedReciters.filter { rec ->
+            rec.reciter.id.equals(norm, ignoreCase = true) ||
+                (norm.length >= 3 && rec.normFull == norm) ||
+                (norm.length >= 3 && norm !in genericArabicNameTokens && rec.normFull.contains(norm)) ||
+                rawTokens.any { tok ->
+                    if (tok.length < 3 || tok in genericArabicNameTokens) return@any false
+                    val tokNoAl = if (tok.startsWith("ال") && tok.length > 3) tok.removePrefix("ال") else tok
+                    if (tokNoAl.length < 3 || tokNoAl in genericArabicNameTokens) return@any false
+                    rec.normTokens.any { rt -> rt == tok || (tok.length >= 4 && rt.startsWith(tok)) } ||
+                        rec.normTokensNoAl.any { rtNoAl -> rtNoAl == tokNoAl }
+                }
+        }
+
+        // Detect surahs using strict exact / prefix / numeric / whole-word matching
         val matchedSurahs = ArrayList<Pair<IndexedSurah, Int>>()
+        val compactNormEn = norm.replace(" ", "").replace("-", "")
         for (s in indexedSurahs) {
             var score = 0
             if (numericSurah != null && s.number == numericSurah) {
                 score = 120
-            } else if (s.normAr == norm || s.normWithPrefix == norm || (queryWithoutSurah.isNotEmpty() && s.normAr == queryWithoutSurah)) {
+            } else if (
+                s.normAr == norm ||
+                s.normWithPrefix == norm ||
+                (queryWithoutSurah.isNotEmpty() && (
+                    s.normAr == queryWithoutSurah ||
+                        ((hasSurahPrefix || hasSurahWord || queryWithoutSurah.length >= 3) && s.normArNoAl == queryWithoutSurah)
+                    ))
+            ) {
                 score = 110
-            } else if (s.normAr.startsWith(norm) || (queryWithoutSurah.isNotEmpty() && s.normAr.startsWith(queryWithoutSurah))) {
-                score = 85
-            } else if (s.normEn == norm || s.normEn.contains(norm)) {
-                score = 75
-            } else if (s.normAr.contains(norm) || (queryWithoutSurah.isNotEmpty() && s.normAr.contains(queryWithoutSurah))) {
-                score = 65
+            } else if (
+                queryWithoutSurah.length >= 3 &&
+                (s.normAr.startsWith(queryWithoutSurah) || (hasSurahWord && s.normArNoAl.startsWith(queryWithoutSurah)))
+            ) {
+                score = 88
+            } else if (
+                norm.length >= 3 &&
+                (
+                    s.normEn == norm ||
+                        s.normEnNoAl == norm ||
+                        s.normEnCompact == compactNormEn ||
+                        (norm.length >= 4 && (s.normEn.startsWith(norm) || s.normEnNoAl.startsWith(norm)))
+                    )
+            ) {
+                score = 78
             } else if (rawTokens.isNotEmpty()) {
+                val explicitContext = hasQuranIntent || matchedReciters.isNotEmpty()
                 val surahTokenHit = rawTokens.any { tok ->
-                    tok.length >= 2 && (s.normAr == tok || s.normAr.startsWith(tok) || s.normAr.contains(tok) || s.normEn.contains(tok))
+                    if (tok in genericArabicNameTokens && !explicitContext) return@any false
+                    if (tok in ambiguousPersonNameSurahs && !explicitContext) return@any false
+                    when {
+                        s.normAr == tok && (tok.length >= 3 || (tok.length == 2 && explicitContext) || hasSurahWord) -> true
+                        tok.length >= 3 && s.normAr.startsWith(tok) && (explicitContext || tok.length >= 4) -> true
+                        tok.length >= 3 && s.normArNoAl == tok && explicitContext -> true
+                        tok.length >= 4 && (s.normEn == tok || s.normEnNoAl == tok || s.normEnCompact == tok) -> true
+                        else -> false
+                    }
                 }
-                if (surahTokenHit) score = 55
+                if (surahTokenHit) score = 60
             }
             if (score > 0) {
                 matchedSurahs.add(s to score)
@@ -641,8 +786,8 @@ object RaqeemAudioCatalog {
             // Combined Surah + Reciter query (e.g., "المنشاوي يس" or "سورة الملك العفاسي")
             matchedSurahs.isNotEmpty() && matchedReciters.isNotEmpty() -> {
                 for ((surah, _) in matchedSurahs) {
-                    for ((rec, _) in matchedReciters) {
-                        addTrack(rec, surah.number)
+                    for (rec in matchedReciters) {
+                        addTrack(rec.reciter, surah.number)
                     }
                 }
                 // Fill remaining slots with other reciters for the top matched surah
@@ -664,13 +809,13 @@ object RaqeemAudioCatalog {
 
             // Reciter query -> expose featured Surahs first, then sequential Surahs
             matchedReciters.isNotEmpty() -> {
-                for ((rec, _) in matchedReciters) {
+                for (rec in matchedReciters) {
                     for (sNum in featuredSurahNumbersForReciter) {
-                        addTrack(rec, sNum)
+                        addTrack(rec.reciter, sNum)
                     }
                 }
                 if (results.size < safeLimit) {
-                    val primaryRec = matchedReciters.first().first
+                    val primaryRec = matchedReciters.first().reciter
                     for (sNum in 1..114) {
                         addTrack(primaryRec, sNum)
                         if (results.size >= safeLimit) break
@@ -679,7 +824,7 @@ object RaqeemAudioCatalog {
             }
 
             // Generic "سورة" or "القرآن" query -> return popular recitations across reciters
-            norm == "سوره" || norm == "سورة" || norm.contains("قران") -> {
+            norm == "سوره" || norm.contains("قران") -> {
                 for (sNum in featuredSurahNumbersForReciter) {
                     for (rec in studioReciters.take(3)) {
                         addTrack(rec, sNum)

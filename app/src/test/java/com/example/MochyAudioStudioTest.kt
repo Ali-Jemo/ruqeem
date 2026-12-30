@@ -97,6 +97,21 @@ class MochyAudioStudioTest {
             downloadedIds = emptySet()
         )
         assertTrue("Expected Al-Sudais reciter hits", sudaisHits.any { it.artistAr.contains("السديس") })
+
+        // Universal non-Quran Arabic/Iraqi queries (latmiyat, qasidas, mawalid) must NOT false-positive flood Surahs
+        assertTrue(RaqeemAudioCatalog.browseMoods.size >= 12)
+        assertTrue(RaqeemAudioCatalog.universalQuickQueries.size >= 8)
+        assertTrue(RaqeemAudioCatalog.browseMoods.any { it.titleAr.contains("لطميات") })
+        assertTrue(RaqeemAudioCatalog.browseMoods.any { it.titleAr.contains("مواليد") })
+
+        val latmiyaLocalHits = RaqeemAudioCatalog.searchAllRecitersSurahs("باسم الكربلائي يا علي")
+        assertTrue("Expected no false-positive Surah matches for latmiya query, got ${latmiyaLocalHits.size}", latmiyaLocalHits.isEmpty())
+
+        val qasidaLocalHits = RaqeemAudioCatalog.searchAllRecitersSurahs("قصيدة نور الزهراء")
+        assertTrue("Expected no false-positive Surah matches for qasida query, got ${qasidaLocalHits.size}", qasidaLocalHits.isEmpty())
+
+        val mawlidLocalHits = RaqeemAudioCatalog.searchAllRecitersSurahs("مولد الامام علي")
+        assertTrue("Expected no false-positive Surah matches for mawlid query, got ${mawlidLocalHits.size}", mawlidLocalHits.isEmpty())
     }
 
     @Test

@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -1500,7 +1501,8 @@ private const val BurstParticleCount = 8
 
 private class HeartBurstFlight(
     val id: Long,
-    val seed: Int
+    val seed: Int,
+    val origin: Offset?
 )
 
 private class HeartParticleSpec(
@@ -1517,11 +1519,13 @@ private class HeartParticleSpec(
 fun MochyLikeBurstOverlay(
     burstTrigger: Int,
     accentColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    burstOrigin: Offset? = null
 ) {
     val flights = remember { mutableStateListOf<HeartBurstFlight>() }
     val nextId = remember { longArrayOf(0L) }
     val unitHeartPath = remember { buildUnitHeartPath() }
+    val latestOrigin by rememberUpdatedState(burstOrigin)
 
     LaunchedEffect(burstTrigger) {
         if (burstTrigger <= 0) return@LaunchedEffect
@@ -1531,7 +1535,8 @@ fun MochyLikeBurstOverlay(
         nextId[0] += 1L
         flights += HeartBurstFlight(
             id = nextId[0],
-            seed = burstTrigger * 31 + nextId[0].toInt()
+            seed = burstTrigger * 31 + nextId[0].toInt(),
+            origin = latestOrigin
         )
     }
 
@@ -1603,9 +1608,12 @@ private fun HeartBurstInstance(
     }
 
     Canvas(modifier = Modifier.fillMaxSize()) {
-        val centerX = size.width * 0.5f
-        val centerY = size.height * 0.48f
-        val baseHeartPx = 88.dp.toPx()
+        val marginPx = 42.dp.toPx()
+        val rawX = flight.origin?.x ?: (size.width * 0.5f)
+        val rawY = flight.origin?.y ?: (size.height * 0.48f)
+        val centerX = rawX.coerceIn(marginPx, (size.width - marginPx).coerceAtLeast(marginPx))
+        val centerY = rawY.coerceIn(marginPx, (size.height - marginPx).coerceAtLeast(marginPx))
+        val baseHeartPx = 86.dp.toPx()
 
         val p = burstProgress.value
         val f = floatProgress.value
@@ -1711,3 +1719,61 @@ private fun buildUnitHeartPath(): Path = Path().apply {
 
 private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float =
     start + (stop - start) * fraction
+
+// =========================================================================
+// 7. Mochy Edge Fade Masks (RTL-aware Trailing Text Fade + Vertical Feed Fade)
+// =========================================================================
+
+/**
+ * RTL-aware trailing edge alpha fade mask for clean marquee / overflowing text.
+ * Fades the physical left edge in RTL and the physical right edge in LTR.
+ */
+internal fun Modifier.mochyTrailingFade(fadeWidth: Dp = 20.dp): Modifier =
+    this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val w = size.width
+            if (w <= 1f) return@drawWithContent
+            val frac = (fadeWidth.toPx() / w).coerceIn(0.02f, 0.45f)
+            val brush = if (layoutDirection == LayoutDirection.Rtl) {
+                Brush.horizontalGradient(
+                    0.0f to Color.Transparent,
+                    frac to Color.Black,
+                    1.0f to Color.Black
+                )
+            } else {
+                Brush.horizontalGradient(
+                    0.0f to Color.Black,
+                    (1f - frac) to Color.Black,
+                    1.0f to Color.Transparent
+                )
+            }
+            drawRect(brush = brush, blendMode = BlendMode.DstIn)
+        }
+
+/**
+ * Smooth top & bottom DstIn vertical fade mask for seamless Lyrics and Queue feeds.
+ */
+internal fun Modifier.mochyVerticalFadeMask(
+    topFade: Dp = 24.dp,
+    bottomFade: Dp = 28.dp
+): Modifier =
+    this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val h = size.height
+            if (h <= 1f) return@drawWithContent
+            val topFrac = (topFade.toPx() / h).coerceIn(0f, 0.25f)
+            val bottomFrac = (bottomFade.toPx() / h).coerceIn(0f, 0.25f)
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0.0f to Color.Transparent,
+                    topFrac to Color.Black,
+                    (1f - bottomFrac) to Color.Black,
+                    1.0f to Color.Transparent
+                ),
+                blendMode = BlendMode.DstIn
+            )
+        }

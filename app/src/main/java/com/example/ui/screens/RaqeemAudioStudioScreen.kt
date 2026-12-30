@@ -10,6 +10,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -20,15 +22,21 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,7 +48,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
@@ -52,11 +60,9 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,15 +76,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.seed.RaqeemAudioCatalog
@@ -102,7 +114,6 @@ import com.example.service.AudioQueueState
 import com.example.service.AudioTimelineState
 import com.example.service.OfflineAudioDownloadManager
 import com.example.service.mochy.MochyEqBand
-import com.example.ui.components.RaqeemSubScreenTopBar
 import com.example.ui.screens.mochy.MochyAudioLabTab
 import com.example.ui.screens.mochy.MochyFullPlayerOverlay
 import com.example.ui.screens.mochy.MochyHomeTab
@@ -110,6 +121,7 @@ import com.example.ui.screens.mochy.MochyLibraryTab
 import com.example.ui.screens.mochy.MochyMiniPlayerPill
 import com.example.ui.screens.mochy.MochySearchTab
 import com.example.ui.screens.mochy.extractAndCacheLocalCoverArt
+import com.example.ui.theme.CairoFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -214,7 +226,9 @@ fun RaqeemAudioStudioScreen(
     var activeTab by remember { mutableStateOf(MochyStudioTab.HOME) }
     var isPlayerExpanded by remember { mutableStateOf(false) }
     var searchInitialQuery by remember { mutableStateOf("") }
+    var focusSearchNonce by remember { mutableIntStateOf(0) }
     var libraryInitialSubTab by remember { mutableIntStateOf(0) }
+    var librarySubTabNonce by remember { mutableIntStateOf(0) }
     var playlistPickerTrack by remember { mutableStateOf<AudioTrackItem?>(null) }
 
     val currentTrack = queue.currentTrack ?: RaqeemAudioCatalog.quranSurahTracks.first()
@@ -232,7 +246,7 @@ fun RaqeemAudioStudioScreen(
         }
     }
 
-    // Back press collapses Full Player first, then returns to Home tab, then exits Studio
+    // Back press closes playlist picker -> collapses Full Player -> returns to Home tab -> exits Studio
     BackHandler {
         when {
             playlistPickerTrack != null -> playlistPickerTrack = null
@@ -312,208 +326,192 @@ fun RaqeemAudioStudioScreen(
 
     val parametricBands = remember(fxState) { parametricBandsProvider() }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                RaqeemSubScreenTopBar(
-                    title = "استوديو صوتيات رقيم",
-                    subtitle = "تجربة Mochy الكاملة • بحث شامل • معادل حي",
-                    onBack = onBack,
-                    actions = {
-                        IconButton(
-                            onClick = { activeTab = MochyStudioTab.SEARCH },
-                            modifier = Modifier.testTag("studio_topbar_search_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = "البحث الشامل",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        IconButton(
-                            onClick = { isPlayerExpanded = true },
-                            modifier = Modifier.testTag("studio_topbar_player_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.GraphicEq,
-                                contentDescription = "فتح المشغّل الكامل",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                )
-            },
-            bottomBar = {
-                MochyFloatingBottomChrome(
-                    activeTab = activeTab,
-                    currentTrack = currentTrack,
-                    audioState = audioState,
-                    timelineFlow = timelineFlow,
-                    onSelectTab = { tab -> activeTab = tab },
-                    onExpandPlayer = { isPlayerExpanded = true },
-                    onTogglePauseResume = {
-                        if (audioState.activeKey == currentTrack.id && (audioState.isPlaying || audioState.isPaused)) {
-                            onTogglePauseResume()
-                        } else {
-                            val defaultQ = if (queue.tracks.isNotEmpty()) queue.tracks else RaqeemAudioCatalog.quranSurahTracks
-                            playAndNotify(currentTrack, defaultQ, false)
-                        }
-                    },
-                    onNextTrack = onNextTrack,
-                    onPreviousTrack = onPreviousTrack
-                )
-            }
-        ) { innerPadding ->
-            Box(
+    // True Edge-to-Edge Root Shell (Zero double header, content flows cleanly beneath floating pills)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // Tab Content Layer (full-bleed edge-to-edge; each tab owns its single clean header + bottom padding)
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            AnimatedContent(
+                targetState = activeTab,
+                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(110)) },
+                label = "mochy_studio_tab_switch",
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
-                    .background(MaterialTheme.colorScheme.background),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                AnimatedContent(
-                    targetState = activeTab,
-                    transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(110)) },
-                    label = "mochy_studio_tab_switch",
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 760.dp)
-                ) { tab ->
-                    when (tab) {
-                        MochyStudioTab.HOME -> MochyHomeTab(
-                            audioState = audioState,
-                            studioPrefs = studioPrefs,
-                            downloadedIds = downloadedIds,
-                            downloadProgress = downloadProgress,
-                            onPlayTrack = { track, list -> playAndNotify(track, list, false) },
-                            onEnqueueNext = { track ->
-                                onEnqueueNext(track)
-                                Toast.makeText(context, "أُضيف «${track.titleAr}» للتشغيل التالي", Toast.LENGTH_SHORT).show()
-                            },
-                            onAddToQueueEnd = { track ->
-                                onAddToQueueEnd(track)
-                                Toast.makeText(context, "أُضيف «${track.titleAr}» لنهاية القائمة", Toast.LENGTH_SHORT).show()
-                            },
-                            onStartRadio = { track ->
-                                onStartRadio(track)
-                                isPlayerExpanded = true
-                                Toast.makeText(context, "تم تشغيل راديو مشابه لـ «${track.titleAr}»", Toast.LENGTH_SHORT).show()
-                            },
-                            onToggleFavorite = onToggleFavoriteTrackItem,
-                            onAddToPlaylistRequest = { playlistPickerTrack = it },
-                            onDownloadTrack = handleDownloadTrack,
-                            onOpenSearchWithQuery = { q ->
-                                searchInitialQuery = q
-                                activeTab = MochyStudioTab.SEARCH
-                            },
-                            onJumpToLibrarySubTab = { sub ->
-                                libraryInitialSubTab = sub
-                                activeTab = MochyStudioTab.LIBRARY
-                            },
-                            onOpenPlayerFull = { isPlayerExpanded = true }
-                        )
+                    .widthIn(max = 760.dp)
+            ) { tab ->
+                when (tab) {
+                    MochyStudioTab.HOME -> MochyHomeTab(
+                        audioState = audioState,
+                        studioPrefs = studioPrefs,
+                        downloadedIds = downloadedIds,
+                        downloadProgress = downloadProgress,
+                        onPlayTrack = { track, list -> playAndNotify(track, list, false) },
+                        onEnqueueNext = { track ->
+                            onEnqueueNext(track)
+                            Toast.makeText(context, "أُضيف «${track.titleAr}» للتشغيل التالي", Toast.LENGTH_SHORT).show()
+                        },
+                        onAddToQueueEnd = { track ->
+                            onAddToQueueEnd(track)
+                            Toast.makeText(context, "أُضيف «${track.titleAr}» لنهاية القائمة", Toast.LENGTH_SHORT).show()
+                        },
+                        onStartRadio = { track ->
+                            onStartRadio(track)
+                            isPlayerExpanded = true
+                            Toast.makeText(context, "تم تشغيل راديو مشابه لـ «${track.titleAr}»", Toast.LENGTH_SHORT).show()
+                        },
+                        onToggleFavorite = onToggleFavoriteTrackItem,
+                        onAddToPlaylistRequest = { playlistPickerTrack = it },
+                        onDownloadTrack = handleDownloadTrack,
+                        onOpenSearchWithQuery = { q ->
+                            searchInitialQuery = q
+                            activeTab = MochyStudioTab.SEARCH
+                        },
+                        onJumpToLibrarySubTab = { sub ->
+                            libraryInitialSubTab = sub
+                            librarySubTabNonce += 1
+                            activeTab = MochyStudioTab.LIBRARY
+                        },
+                        onOpenPlayerFull = { isPlayerExpanded = true },
+                        onBack = onBack
+                    )
 
-                        MochyStudioTab.SEARCH -> MochySearchTab(
-                            audioState = audioState,
-                            studioPrefs = studioPrefs,
-                            downloadedIds = downloadedIds,
-                            downloadProgress = downloadProgress,
-                            initialQuery = searchInitialQuery,
-                            onClearInitialQuery = { searchInitialQuery = "" },
-                            onPlayTrack = { track, list -> playAndNotify(track, list, true) },
-                            onEnqueueNext = { track ->
-                                onEnqueueNext(track)
-                                Toast.makeText(context, "أُضيف «${track.titleAr}» للتشغيل التالي", Toast.LENGTH_SHORT).show()
-                            },
-                            onAddToQueueEnd = { track ->
-                                onAddToQueueEnd(track)
-                                Toast.makeText(context, "أُضيف «${track.titleAr}» لنهاية القائمة", Toast.LENGTH_SHORT).show()
-                            },
-                            onStartRadio = { track ->
-                                onStartRadio(track)
-                                isPlayerExpanded = true
-                            },
-                            onToggleFavorite = onToggleFavoriteTrackItem,
-                            onAddToPlaylistRequest = { playlistPickerTrack = it },
-                            onDownloadTrack = handleDownloadTrack,
-                            onSaveSearchQuery = onSaveSearchQuery,
-                            onRemoveSearchQuery = onRemoveSearchQuery,
-                            onClearSearchHistory = onClearSearchHistory
-                        )
+                    MochyStudioTab.SEARCH -> MochySearchTab(
+                        audioState = audioState,
+                        studioPrefs = studioPrefs,
+                        downloadedIds = downloadedIds,
+                        downloadProgress = downloadProgress,
+                        initialQuery = searchInitialQuery,
+                        onClearInitialQuery = { searchInitialQuery = "" },
+                        onPlayTrack = { track, list -> playAndNotify(track, list, false) },
+                        onEnqueueNext = { track ->
+                            onEnqueueNext(track)
+                            Toast.makeText(context, "أُضيف «${track.titleAr}» للتشغيل التالي", Toast.LENGTH_SHORT).show()
+                        },
+                        onAddToQueueEnd = { track ->
+                            onAddToQueueEnd(track)
+                            Toast.makeText(context, "أُضيف «${track.titleAr}» لنهاية القائمة", Toast.LENGTH_SHORT).show()
+                        },
+                        onStartRadio = { track ->
+                            onStartRadio(track)
+                            isPlayerExpanded = true
+                        },
+                        onToggleFavorite = onToggleFavoriteTrackItem,
+                        onAddToPlaylistRequest = { playlistPickerTrack = it },
+                        onDownloadTrack = handleDownloadTrack,
+                        onSaveSearchQuery = onSaveSearchQuery,
+                        onRemoveSearchQuery = onRemoveSearchQuery,
+                        onClearSearchHistory = onClearSearchHistory,
+                        onBack = onBack,
+                        focusSearchNonce = focusSearchNonce
+                    )
 
-                        MochyStudioTab.LIBRARY -> MochyLibraryTab(
-                            audioState = audioState,
-                            studioPrefs = studioPrefs,
-                            downloadedIds = downloadedIds,
-                            downloadProgress = downloadProgress,
-                            totalDownloadedBytes = totalDownloadedBytes,
-                            initialSubTab = libraryInitialSubTab,
-                            onPlayTrack = { track, list -> playAndNotify(track, list, false) },
-                            onEnqueueNext = { track ->
-                                onEnqueueNext(track)
-                                Toast.makeText(context, "أُضيف «${track.titleAr}» للتشغيل التالي", Toast.LENGTH_SHORT).show()
-                            },
-                            onAddToQueueEnd = { track ->
-                                onAddToQueueEnd(track)
-                                Toast.makeText(context, "أُضيف «${track.titleAr}» لنهاية القائمة", Toast.LENGTH_SHORT).show()
-                            },
-                            onStartRadio = { track ->
-                                onStartRadio(track)
-                                isPlayerExpanded = true
-                            },
-                            onToggleFavorite = onToggleFavoriteTrackItem,
-                            onAddToPlaylistRequest = { playlistPickerTrack = it },
-                            onDownloadTrack = handleDownloadTrack,
-                            onDeleteDownloadedTrack = { track ->
-                                coroutineScope.launch {
-                                    OfflineAudioDownloadManager.deleteTrack(context, track.id)
-                                    Toast.makeText(context, "تم حذف النسخة المحفوظة لـ «${track.titleAr}»", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            onClearAllDownloads = {
-                                coroutineScope.launch {
-                                    OfflineAudioDownloadManager.clearAll(context)
-                                    Toast.makeText(context, "تم مسح جميع الملفات الصوتية المحفوظة", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            onImportLocalClicked = { audioPickerLauncher.launch(arrayOf("audio/*")) },
-                            onRemoveLocalTrack = onRemoveLocalTrack,
-                            onCreatePlaylist = onCreatePlaylist,
-                            onRenamePlaylist = onRenamePlaylist,
-                            onDeletePlaylist = onDeletePlaylist,
-                            onRemoveTrackFromPlaylist = onRemoveTrackFromPlaylist,
-                            onClearHistory = onClearListeningHistory
-                        )
+                    MochyStudioTab.LIBRARY -> MochyLibraryTab(
+                        audioState = audioState,
+                        studioPrefs = studioPrefs,
+                        downloadedIds = downloadedIds,
+                        downloadProgress = downloadProgress,
+                        totalDownloadedBytes = totalDownloadedBytes,
+                        initialSubTab = libraryInitialSubTab,
+                        onPlayTrack = { track, list -> playAndNotify(track, list, false) },
+                        onEnqueueNext = { track ->
+                            onEnqueueNext(track)
+                            Toast.makeText(context, "أُضيف «${track.titleAr}» للتشغيل التالي", Toast.LENGTH_SHORT).show()
+                        },
+                        onAddToQueueEnd = { track ->
+                            onAddToQueueEnd(track)
+                            Toast.makeText(context, "أُضيف «${track.titleAr}» لنهاية القائمة", Toast.LENGTH_SHORT).show()
+                        },
+                        onStartRadio = { track ->
+                            onStartRadio(track)
+                            isPlayerExpanded = true
+                        },
+                        onToggleFavorite = onToggleFavoriteTrackItem,
+                        onAddToPlaylistRequest = { playlistPickerTrack = it },
+                        onDownloadTrack = handleDownloadTrack,
+                        onDeleteDownloadedTrack = { track ->
+                            coroutineScope.launch {
+                                OfflineAudioDownloadManager.deleteTrack(context, track.id)
+                                Toast.makeText(context, "تم حذف النسخة المحفوظة لـ «${track.titleAr}»", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onClearAllDownloads = {
+                            coroutineScope.launch {
+                                OfflineAudioDownloadManager.clearAll(context)
+                                Toast.makeText(context, "تم مسح جميع الملفات الصوتية المحفوظة", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onImportLocalClicked = { audioPickerLauncher.launch(arrayOf("audio/*")) },
+                        onRemoveLocalTrack = onRemoveLocalTrack,
+                        onCreatePlaylist = onCreatePlaylist,
+                        onRenamePlaylist = onRenamePlaylist,
+                        onDeletePlaylist = onDeletePlaylist,
+                        onRemoveTrackFromPlaylist = onRemoveTrackFromPlaylist,
+                        onClearHistory = onClearListeningHistory,
+                        onBack = onBack,
+                        librarySubTabNonce = librarySubTabNonce
+                    )
 
-                        MochyStudioTab.AUDIO_LAB -> MochyAudioLabTab(
-                            audioState = audioState,
-                            fxState = fxState,
-                            studioPrefs = studioPrefs,
-                            parametricBands = parametricBands,
-                            onSelectEqPreset = onSelectEqPreset,
-                            onBandGainChange = onBandGainChange,
-                            onBassChange = onBassChange,
-                            onPreampChange = onPreampChange,
-                            onSelectReverbPreset = onSelectReverbPreset,
-                            onLoudnessChange = onLoudnessChange,
-                            onSpatialChange = onSpatialChange,
-                            onEightDToggle = onEightDToggle,
-                            onSkipSilenceToggle = onSkipSilenceToggle,
-                            onNormalizeToggle = onNormalizeToggle,
-                            onPlaybackSpeedChange = onPlaybackSpeedChange,
-                            onPitchSemitonesChange = onPitchSemitonesChange,
-                            onPreservePitchToggle = onPreservePitchToggle,
-                            onSelectCoverStyle = onSelectCoverStyle,
-                            onSelectBackgroundStyle = onSelectBackgroundStyle,
-                            onSelectSeekBarStyle = onSelectSeekBarStyle,
-                            onSelectTransportLayout = onSelectTransportLayout,
-                            onSelectBottomBarStyle = onSelectBottomBarStyle
-                        )
-                    }
+                    MochyStudioTab.AUDIO_LAB -> MochyAudioLabTab(
+                        audioState = audioState,
+                        fxState = fxState,
+                        studioPrefs = studioPrefs,
+                        parametricBands = parametricBands,
+                        onSelectEqPreset = onSelectEqPreset,
+                        onBandGainChange = onBandGainChange,
+                        onBassChange = onBassChange,
+                        onPreampChange = onPreampChange,
+                        onSelectReverbPreset = onSelectReverbPreset,
+                        onLoudnessChange = onLoudnessChange,
+                        onSpatialChange = onSpatialChange,
+                        onEightDToggle = onEightDToggle,
+                        onSkipSilenceToggle = onSkipSilenceToggle,
+                        onNormalizeToggle = onNormalizeToggle,
+                        onPlaybackSpeedChange = onPlaybackSpeedChange,
+                        onPitchSemitonesChange = onPitchSemitonesChange,
+                        onPreservePitchToggle = onPreservePitchToggle,
+                        onSelectCoverStyle = onSelectCoverStyle,
+                        onSelectBackgroundStyle = onSelectBackgroundStyle,
+                        onSelectSeekBarStyle = onSelectSeekBarStyle,
+                        onSelectTransportLayout = onSelectTransportLayout,
+                        onSelectBottomBarStyle = onSelectBottomBarStyle,
+                        onBack = onBack
+                    )
                 }
             }
         }
+
+        // True Floating Bottom Chrome Overlay (content scrolls smoothly behind twin frosted pills)
+        MochyFloatingBottomChrome(
+            activeTab = activeTab,
+            currentTrack = currentTrack,
+            audioState = audioState,
+            timelineFlow = timelineFlow,
+            onSelectTab = { tab ->
+                if (tab == MochyStudioTab.SEARCH && activeTab == MochyStudioTab.SEARCH) {
+                    focusSearchNonce += 1
+                } else {
+                    activeTab = tab
+                }
+            },
+            onExpandPlayer = { isPlayerExpanded = true },
+            onTogglePauseResume = {
+                if (audioState.activeKey == currentTrack.id && (audioState.isPlaying || audioState.isPaused)) {
+                    onTogglePauseResume()
+                } else {
+                    val defaultQ = if (queue.tracks.isNotEmpty()) queue.tracks else RaqeemAudioCatalog.quranSurahTracks
+                    playAndNotify(currentTrack, defaultQ, false)
+                }
+            },
+            onNextTrack = onNextTrack,
+            onPreviousTrack = onPreviousTrack,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
 
         // Full-Screen Mochy Flagship Player Overlay (slides smoothly from Mini-Player Pill)
         AnimatedVisibility(
@@ -551,6 +549,19 @@ fun RaqeemAudioStudioScreen(
                 onToggleShuffle = onToggleShuffle,
                 onCycleRepeat = onCycleRepeat,
                 onPlayQueueIndex = onPlayQueueIndex,
+                onPlayHistoryTrack = { track ->
+                    val existingIdx = queue.tracks.indexOfFirst { it.id == track.id }
+                    if (existingIdx >= 0) {
+                        onPlayQueueIndex(existingIdx)
+                    } else {
+                        val nextQueue = if (queue.tracks.isNotEmpty()) {
+                            listOf(track) + queue.tracks.filterNot { it.id == track.id }
+                        } else {
+                            listOf(track)
+                        }
+                        playAndNotify(track, nextQueue, false)
+                    }
+                },
                 onRemoveFromQueue = onRemoveFromQueue,
                 onMoveQueueItem = onMoveQueueItem,
                 onClearQueueHistory = onClearQueueHistory,
@@ -582,7 +593,30 @@ fun RaqeemAudioStudioScreen(
 
         // Global Add-to-Playlist Sheet (accessible from Home, Search, Library, and Full Player)
         playlistPickerTrack?.let { targetTrack ->
+            val isDarkSheet = MaterialTheme.colorScheme.background.luminance() < 0.3f
+            val addedBadgeGreen = if (isDarkSheet) Color(0xFF34D399) else Color(0xFF15803D)
             var newPlaylistName by remember(targetTrack.id) { mutableStateOf("") }
+            var pendingPlaylistName by remember(targetTrack.id) { mutableStateOf<String?>(null) }
+            var pendingPrevIds by remember(targetTrack.id) { mutableStateOf<Set<String>>(emptySet()) }
+
+            // Auto-add targetTrack to the newly created playlist as soon as it persists, then close cleanly
+            LaunchedEffect(studioPrefs.customPlaylists, pendingPlaylistName) {
+                val wanted = pendingPlaylistName ?: return@LaunchedEffect
+                val newlyCreated = studioPrefs.customPlaylists.firstOrNull {
+                    it.id !in pendingPrevIds && it.nameAr == wanted
+                } ?: studioPrefs.customPlaylists.lastOrNull { it.id !in pendingPrevIds }
+                if (newlyCreated != null) {
+                    onAddTrackToPlaylist(newlyCreated.id, targetTrack)
+                    Toast.makeText(
+                        context,
+                        "تم إنشاء «${newlyCreated.nameAr}» وإضافة «${targetTrack.titleAr}»",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    pendingPlaylistName = null
+                    playlistPickerTrack = null
+                }
+            }
+
             ModalBottomSheet(onDismissRequest = { playlistPickerTrack = null }) {
                 Column(
                     modifier = Modifier
@@ -632,12 +666,13 @@ fun RaqeemAudioStudioScreen(
                             onClick = {
                                 val trimmed = newPlaylistName.trim()
                                 if (trimmed.isNotEmpty()) {
+                                    pendingPrevIds = studioPrefs.customPlaylists.map { it.id }.toSet()
+                                    pendingPlaylistName = trimmed
                                     onCreatePlaylist(trimmed, "قائمة تشغيل مخصصة")
                                     newPlaylistName = ""
-                                    Toast.makeText(context, "تم إنشاء قائمة «$trimmed»", Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            enabled = newPlaylistName.isNotBlank(),
+                            enabled = newPlaylistName.isNotBlank() && pendingPlaylistName == null,
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -648,30 +683,45 @@ fun RaqeemAudioStudioScreen(
 
                     if (studioPrefs.customPlaylists.isEmpty()) {
                         Text(
-                            text = "أنشئ أول قائمة تشغيل أعلاه ثم اضغط عليها لحفظ المقطع بداخلها.",
+                            text = "أنشئ أول قائمة تشغيل أعلاه ليُحفظ المقطع بداخلها مباشرة.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 8.dp)
                         )
                     } else {
                         LazyColumn(
-                            modifier = Modifier.height(220.dp),
+                            modifier = Modifier.heightIn(max = 300.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(studioPrefs.customPlaylists, key = { it.id }) { pl ->
+                                val alreadyContains = pl.trackIds.contains(targetTrack.id) ||
+                                    pl.tracks.any { it.id == targetTrack.id }
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    color = if (alreadyContains) {
+                                        addedBadgeGreen.copy(alpha = if (isDarkSheet) 0.14f else 0.10f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                    },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
-                                            onAddTrackToPlaylist(pl.id, targetTrack)
-                                            Toast.makeText(
-                                                context,
-                                                "أُضيف «${targetTrack.titleAr}» إلى «${pl.nameAr}»",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                            playlistPickerTrack = null
+                                            if (alreadyContains) {
+                                                Toast.makeText(
+                                                    context,
+                                                    "«${targetTrack.titleAr}» موجود بالفعل في «${pl.nameAr}» ✓",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                                playlistPickerTrack = null
+                                            } else {
+                                                onAddTrackToPlaylist(pl.id, targetTrack)
+                                                Toast.makeText(
+                                                    context,
+                                                    "أُضيف «${targetTrack.titleAr}» إلى «${pl.nameAr}»",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                                playlistPickerTrack = null
+                                            }
                                         }
                                 ) {
                                     Row(
@@ -691,11 +741,35 @@ fun RaqeemAudioStudioScreen(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        Icon(
-                                            imageVector = Icons.Filled.Add,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
+                                        if (alreadyContains) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(addedBadgeGreen.copy(alpha = 0.16f))
+                                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.CheckCircle,
+                                                    contentDescription = "مُضاف بالفعل",
+                                                    tint = addedBadgeGreen,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Text(
+                                                    text = "مُضاف",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = addedBadgeGreen
+                                                )
+                                            }
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Filled.Add,
+                                                contentDescription = "إضافة",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -718,30 +792,48 @@ private fun MochyFloatingBottomChrome(
     onExpandPlayer: () -> Unit,
     onTogglePauseResume: () -> Unit,
     onNextTrack: () -> Unit,
-    onPreviousTrack: () -> Unit
+    onPreviousTrack: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val primary = MaterialTheme.colorScheme.primary
-    val navBg = if (isDark) Color(0xEC111519) else Color(0xF4FFFFFF)
-    val navBorder = if (isDark) Color.White.copy(alpha = 0.12f) else primary.copy(alpha = 0.16f)
+    val haptic = LocalHapticFeedback.current
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = colorScheme.background.luminance() < 0.3f
+    val primary = colorScheme.primary
 
+    val navBg = if (isDark) {
+        lerp(colorScheme.surface, colorScheme.primaryContainer, 0.14f).copy(alpha = 0.86f)
+    } else {
+        colorScheme.surface.copy(alpha = 0.88f)
+    }
+    val navSpecularHairline = remember(isDark, colorScheme.outlineVariant) {
+        if (isDark) {
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f))
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.92f), colorScheme.outlineVariant.copy(alpha = 0.45f))
+            )
+        }
+    }
+
+    // Light translucent bottom fade scrim behind the twin floating frosted glass pills
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    listOf(
-                        Color.Transparent,
-                        MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
-                        MaterialTheme.colorScheme.background
-                    )
+                    0.0f to Color.Transparent,
+                    0.48f to colorScheme.background.copy(alpha = if (isDark) 0.42f else 0.48f),
+                    1.0f to colorScheme.background.copy(alpha = if (isDark) 0.78f else 0.84f)
                 )
             )
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(top = 12.dp, bottom = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
+        // Floating Mini-Player Pill
         MochyMiniPlayerPill(
             track = currentTrack,
             audioState = audioState,
@@ -753,53 +845,107 @@ private fun MochyFloatingBottomChrome(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 680.dp)
+                .padding(horizontal = 16.dp)
         )
 
-        // Mochy Signature Floating Rounded Translucent Navigation Pill
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = navBg,
-            shadowElevation = if (isDark) 10.dp else 5.dp,
+        // Floating Stadium Navigation Bar (60.dp height, CircleShape, 20.dp horizontal padding,
+        // 0.75.dp specular hairline, translucent frosted glass + ONE animated sliding highlight pill)
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 680.dp)
-                .border(1.dp, navBorder, RoundedCornerShape(26.dp))
+                .padding(horizontal = 20.dp)
+                .height(60.dp)
+                .shadow(
+                    elevation = if (isDark) 12.dp else 6.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.16f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.16f)
+                )
+                .clip(CircleShape)
+                .background(navBg)
+                .border(0.75.dp, navSpecularHairline, CircleShape)
+                .padding(4.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MochyStudioTab.entries.forEach { tab ->
-                    val selected = activeTab == tab
-                    Surface(
-                        onClick = { onSelectTab(tab) },
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (selected) primary.copy(alpha = if (isDark) 0.22f else 0.14f) else Color.Transparent,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("studio_tab_${tab.name.lowercase(Locale.US)}")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+            val tabs = MochyStudioTab.entries
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val slotWidth = maxWidth / tabs.size
+                val indicatorOffset by animateDpAsState(
+                    targetValue = slotWidth * activeTab.ordinal,
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+                    label = "stadium_nav_indicator_slide"
+                )
+
+                // ONE animated sliding highlight pill gliding smoothly behind active tab (RTL-aware offset!)
+                Box(
+                    modifier = Modifier
+                        .offset(x = indicatorOffset)
+                        .width(slotWidth)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(primary.copy(alpha = if (isDark) 0.22f else 0.13f))
+                        .border(
+                            width = 0.6.dp,
+                            color = primary.copy(alpha = if (isDark) 0.28f else 0.16f),
+                            shape = CircleShape
+                        )
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tabs.forEach { tab ->
+                        val selected = activeTab == tab
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val pressed by interactionSource.collectIsPressedAsState()
+                        val pressScale by animateFloatAsState(
+                            targetValue = if (pressed) 0.90f else 1f,
+                            animationSpec = spring(dampingRatio = 0.58f, stiffness = 520f),
+                            label = "stadium_tab_press_${tab.name}"
+                        )
+
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelectTab(tab)
+                                    }
+                                )
+                                .graphicsLayer {
+                                    scaleX = pressScale
+                                    scaleY = pressScale
+                                }
+                                .testTag("studio_tab_${tab.name.lowercase(Locale.US)}")
                         ) {
-                            Icon(
-                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                contentDescription = tab.labelAr,
-                                tint = if (selected) primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(21.dp)
-                            )
-                            Text(
-                                text = tab.labelAr,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                    contentDescription = tab.labelAr,
+                                    tint = if (selected) primary else colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = tab.labelAr,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = CairoFontFamily,
+                                        fontSize = 10.5.sp
+                                    ),
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) primary else colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }

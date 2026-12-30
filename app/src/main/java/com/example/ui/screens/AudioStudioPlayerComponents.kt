@@ -24,17 +24,17 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -58,6 +58,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -91,7 +92,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.AudioEqPreset
@@ -126,58 +126,50 @@ private const val VinylDegreesPerSecond = 30f // 1 full revolution every 12 seco
 private const val MeltStepCount = 12
 
 // =========================================================================
-// Mochy Flagship Cover Stage 1: Full-Bleed Edge-to-Edge Cover with Melt
+// Shared Interactive Cover Gesture Container (All 5 Cover Styles)
+//   - Horizontal swipe-to-skip (Next / Previous)
+//   - Double-tap-to-like with exact finger tap Offset heart burst
+//   - Long-press -> Player Studio
 // =========================================================================
 
-/**
- * Mochy Flagship Edge-to-Edge Cover Stage:
- * - Scales gently (`1.04f` playing / `1.0f` paused) and subtly desaturates (`0.82f`) when paused.
- * - Melts seamlessly at the bottom into [ambientColors] via a 12-step cubic S-curve veil + alpha dissolve.
- * - Horizontal swipe skips Previous / Next with live drag translation & subtle artwork parallax.
- * - Double-tap launches [MochyLikeBurstOverlay] and invokes [onDoubleTapLike].
- */
 @Composable
-fun MochyEdgeToEdgeCoverStage(
-    track: AudioTrackItem,
-    isPlaying: Boolean,
-    ambientColors: MochyAmbientColors,
+private fun MochyCoverGestureContainer(
+    accentColor: Color,
     onDoubleTapLike: () -> Unit,
     onSwipeNext: () -> Unit,
     onSwipePrevious: () -> Unit,
-    modifier: Modifier = Modifier
+    onLongPressStudio: () -> Unit,
+    modifier: Modifier = Modifier,
+    swipeThresholdDp: Float = 72f,
+    contentAlignment: Alignment = Alignment.Center,
+    content: @Composable BoxScope.(dragOffsetX: () -> Float, swipeThresholdPx: Float) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val swipeThresholdPx = with(density) { 76.dp.toPx() }
+    val swipeThresholdPx = with(density) { swipeThresholdDp.dp.toPx() }
 
     val latestOnDoubleTapLike by rememberUpdatedState(onDoubleTapLike)
     val latestOnSwipeNext by rememberUpdatedState(onSwipeNext)
     val latestOnSwipePrevious by rememberUpdatedState(onSwipePrevious)
+    val latestOnLongPressStudio by rememberUpdatedState(onLongPressStudio)
 
     var likeBurstTrigger by remember { mutableIntStateOf(0) }
+    var likeBurstOrigin by remember { mutableStateOf<Offset?>(null) }
     val dragOffsetX = remember { Animatable(0f) }
-
-    val playScale = animateFloatAsState(
-        targetValue = if (isPlaying) 1.04f else 1.0f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 240f),
-        label = "mochyEdgeScale"
-    )
-    val saturation = animateFloatAsState(
-        targetValue = if (isPlaying) 1.0f else 0.82f,
-        animationSpec = tween(durationMillis = 420),
-        label = "mochyEdgeSaturation"
-    )
 
     Box(
         modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(0.96f)
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onDoubleTap = {
+                    onDoubleTap = { tapOffset ->
+                        likeBurstOrigin = tapOffset
                         likeBurstTrigger += 1
                         latestOnDoubleTapLike()
+                    },
+                    onLongPress = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        latestOnLongPressStudio()
                     }
                 )
             }
@@ -196,7 +188,7 @@ fun MochyEdgeToEdgeCoverStage(
                         scope.launch {
                             dragOffsetX.animateTo(
                                 targetValue = 0f,
-                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f)
+                                animationSpec = spring(dampingRatio = 0.70f, stiffness = 360f)
                             )
                         }
                     },
@@ -211,22 +203,81 @@ fun MochyEdgeToEdgeCoverStage(
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
                         scope.launch {
-                            val next = (dragOffsetX.value + dragAmount * 0.85f).coerceIn(
-                                -swipeThresholdPx * 1.9f,
-                                swipeThresholdPx * 1.9f
+                            val next = (dragOffsetX.value + dragAmount * 0.88f).coerceIn(
+                                -swipeThresholdPx * 2.0f,
+                                swipeThresholdPx * 2.0f
                             )
                             dragOffsetX.snapTo(next)
                         }
                     }
                 )
-            }
+            },
+        contentAlignment = contentAlignment
     ) {
-        // Artwork container with bottom alpha fade dissolve into the live ambient backdrop
+        content({ dragOffsetX.value }, swipeThresholdPx)
+
+        // Exact tap-location heart burst sits cleanly above the artwork stage
+        MochyLikeBurstOverlay(
+            burstTrigger = likeBurstTrigger,
+            accentColor = accentColor,
+            burstOrigin = likeBurstOrigin,
+            modifier = Modifier.matchParentSize()
+        )
+    }
+}
+
+// =========================================================================
+// Mochy Flagship Cover Stage 1: Full-Bleed Edge-to-Edge Cover with Melt
+// =========================================================================
+
+/**
+ * Mochy Flagship Edge-to-Edge Cover Stage:
+ * - Fills top edge-to-edge behind status bar (`y = 0`) to caller-provided height (~60% screen).
+ * - Scales gently (`1.04f` playing / `1.0f` paused) and subtly desaturates (`0.84f`) when paused.
+ * - Dissolves cleanly at the bottom via `DstIn` alpha fade + 12-step cubic S-curve melt veil
+ *   (theme-adaptive for both Dark Ambient and Light `THEME_SOLID` backdrops).
+ * - Horizontal swipe skips Previous/Next with parallax, double-tap bursts hearts at tap `Offset`,
+ *   and long-press opens Player Studio.
+ */
+@Composable
+fun MochyEdgeToEdgeCoverStage(
+    track: AudioTrackItem,
+    isPlaying: Boolean,
+    ambientColors: MochyAmbientColors,
+    onDoubleTapLike: () -> Unit,
+    onSwipeNext: () -> Unit,
+    onSwipePrevious: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongPressStudio: () -> Unit = {},
+    isLightSolidBackdrop: Boolean = false,
+    lightSurfaceColor: Color = Color.Transparent
+) {
+    val playScale = animateFloatAsState(
+        targetValue = if (isPlaying) 1.04f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 240f),
+        label = "mochyEdgeScale"
+    )
+    val saturation = animateFloatAsState(
+        targetValue = if (isPlaying) 1.0f else 0.84f,
+        animationSpec = tween(durationMillis = 420),
+        label = "mochyEdgeSaturation"
+    )
+
+    MochyCoverGestureContainer(
+        accentColor = ambientColors.primaryAccent(),
+        onDoubleTapLike = onDoubleTapLike,
+        onSwipeNext = onSwipeNext,
+        onSwipePrevious = onSwipePrevious,
+        onLongPressStudio = onLongPressStudio,
+        swipeThresholdDp = 76f,
+        modifier = modifier.fillMaxWidth()
+    ) { dragOffsetX, swipeThresholdPx ->
+        // Artwork container with smooth lower DstIn alpha dissolve
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val dx = dragOffsetX.value
+                    val dx = dragOffsetX()
                     translationX = dx * 0.42f
                     alpha = (1f - (abs(dx) / (swipeThresholdPx * 4.2f)).coerceIn(0f, 0.28f))
                     compositingStrategy = CompositingStrategy.Offscreen
@@ -236,8 +287,9 @@ fun MochyEdgeToEdgeCoverStage(
                     drawRect(
                         brush = Brush.verticalGradient(
                             0.0f to Color.Black,
-                            0.66f to Color.Black,
-                            0.88f to Color.Black.copy(alpha = 0.42f),
+                            0.56f to Color.Black,
+                            0.74f to Color.Black.copy(alpha = 0.74f),
+                            0.88f to Color.Black.copy(alpha = 0.28f),
                             1.0f to Color.Transparent
                         ),
                         blendMode = BlendMode.DstIn
@@ -254,8 +306,8 @@ fun MochyEdgeToEdgeCoverStage(
                         val s = playScale.value
                         scaleX = s
                         scaleY = s
-                        // Inner parallax opposite/amplified relative to drag for tactile depth
-                        translationX = dragOffsetX.value * 0.22f
+                        // Inner parallax relative to drag for silky tactile depth
+                        translationX = dragOffsetX() * 0.20f
                         val sat = saturation.value
                         renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && sat < 0.995f) {
                             SaturationRenderEffectApi31.forSaturation(sat)
@@ -265,49 +317,57 @@ fun MochyEdgeToEdgeCoverStage(
                     }
             )
 
-            // Soft desaturation/dim veil fallback for API 24–30 when paused
+            // Soft desaturation veil fallback for API 24–30 when paused
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                 Spacer(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            alpha = ((1f - saturation.value) / 0.18f).coerceIn(0f, 1f) * 0.22f
+                            alpha = ((1f - saturation.value) / 0.16f).coerceIn(0f, 1f) * 0.20f
                         }
                         .background(Color(0xFF16191D))
                 )
             }
         }
 
-        // Top subtle contrast veil for status/header icons over bright cover art
+        // Top subtle contrast veil for status bar & floating player handle
         Spacer(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.28f),
-                        0.22f to Color.Transparent,
+                        0.0f to Color.Black.copy(alpha = if (isLightSolidBackdrop) 0.18f else 0.28f),
+                        0.20f to Color.Transparent,
                         1.0f to Color.Transparent
                     )
                 )
         )
 
-        // Mochy 12-step cubic S-curve lower melt into ambientColors ToneMelt / ToneDeep
+        // Smooth 12-step cubic S-curve lower melt into backdrop (light-safe on THEME_SOLID)
         Spacer(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithCache {
-                    val meltColor = ambientColors.tone(ToneMelt)
-                    val deepColor = ambientColors.tone(ToneDeep)
-                    val glareBoost = ambientColors.glare().coerceIn(0f, 1f)
-                    val peakAlpha = 0.72f + 0.22f * glareBoost
+                    val meltColor = if (isLightSolidBackdrop && lightSurfaceColor != Color.Transparent) {
+                        lightSurfaceColor
+                    } else {
+                        ambientColors.tone(ToneMelt)
+                    }
+                    val deepColor = if (isLightSolidBackdrop && lightSurfaceColor != Color.Transparent) {
+                        lightSurfaceColor
+                    } else {
+                        ambientColors.tone(ToneDeep)
+                    }
+                    val glareBoost = if (isLightSolidBackdrop) 0f else ambientColors.glare().coerceIn(0f, 1f)
+                    val peakAlpha = if (isLightSolidBackdrop) 0.84f else (0.64f + 0.22f * glareBoost)
                     val stops = Array(MeltStepCount + 2) { idx ->
                         if (idx <= MeltStepCount) {
                             val t = idx.toFloat() / MeltStepCount.toFloat()
-                            val yStop = 0.48f + 0.44f * t
+                            val yStop = 0.50f + 0.44f * t
                             val smooth = t * t * (3f - 2f * t)
                             yStop to meltColor.copy(alpha = peakAlpha * smooth)
                         } else {
-                            1.0f to deepColor.copy(alpha = 0.94f)
+                            1.0f to deepColor.copy(alpha = if (isLightSolidBackdrop) 0.96f else 0.86f)
                         }
                     }
                     val meltBrush = Brush.verticalGradient(*stops)
@@ -316,25 +376,18 @@ fun MochyEdgeToEdgeCoverStage(
                     }
                 }
         )
-
-        // Double-tap glowing heart burst overlay
-        MochyLikeBurstOverlay(
-            burstTrigger = likeBurstTrigger,
-            accentColor = ambientColors.primaryAccent(),
-            modifier = Modifier.fillMaxSize()
-        )
     }
 }
 
 // =========================================================================
-// Mochy Flagship Cover Stage 2: Floating Rounded-24dp Squared Album Card
+// Mochy Flagship Cover Stage 2: Crisp 22dp Borderless Squared Album Card
 // =========================================================================
 
 /**
  * Mochy Flagship Squared Cover Card:
- * - Floating `RoundedCornerShape(24.dp)` album card (`aspectRatio(1f)`, capped at `310.dp`).
- * - Shrinks smoothly to `0.93f` when paused (signature Apple Music / Mochy cue) and blooms to `1.0f` when playing.
- * - Soft glowing aura tinted in [accentColor], horizontal swipe-to-skip with live tilt, and double-tap heart burst.
+ * - Crisp `RoundedCornerShape(22.dp)` borderless album artwork centered cleanly in the upper stage.
+ * - Shrinks smoothly to `0.92f` when paused and blooms to `1.0f` when playing.
+ * - Horizontal swipe-to-skip with fluid tilt, exact-tap-location heart burst, and long-press Studio.
  */
 @Composable
 fun MochySquaredCoverStage(
@@ -344,64 +397,54 @@ fun MochySquaredCoverStage(
     onDoubleTapLike: () -> Unit,
     onSwipeNext: () -> Unit,
     onSwipePrevious: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLongPressStudio: () -> Unit = {},
+    isLightSolidBackdrop: Boolean = false
 ) {
-    val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val swipeThresholdPx = with(density) { 72.dp.toPx() }
-
-    val latestOnDoubleTapLike by rememberUpdatedState(onDoubleTapLike)
-    val latestOnSwipeNext by rememberUpdatedState(onSwipeNext)
-    val latestOnSwipePrevious by rememberUpdatedState(onSwipePrevious)
-
-    var likeBurstTrigger by remember { mutableIntStateOf(0) }
-    val dragOffsetX = remember { Animatable(0f) }
-
     val cardScale = animateFloatAsState(
-        targetValue = if (isPlaying) 1.0f else 0.93f,
+        targetValue = if (isPlaying) 1.0f else 0.92f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 280f),
         label = "mochySquaredScale"
     )
     val auraStrength = animateFloatAsState(
-        targetValue = if (isPlaying) 1.0f else 0.42f,
+        targetValue = if (isPlaying) 1.0f else 0.40f,
         animationSpec = tween(durationMillis = 420),
         label = "mochySquaredAura"
     )
+    val cardShape = remember { RoundedCornerShape(22.dp) }
 
-    val cardShape = remember { RoundedCornerShape(24.dp) }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .widthIn(max = 310.dp)
-                .fillMaxWidth()
-                .aspectRatio(1f),
-            contentAlignment = Alignment.Center
-        ) {
+        val cardSize = minOf(maxWidth, maxHeight).coerceIn(160.dp, 360.dp)
+
+        MochyCoverGestureContainer(
+            accentColor = accentColor,
+            onDoubleTapLike = onDoubleTapLike,
+            onSwipeNext = onSwipeNext,
+            onSwipePrevious = onSwipePrevious,
+            onLongPressStudio = onLongPressStudio,
+            modifier = Modifier.size(cardSize)
+        ) { dragOffsetX, swipeThresholdPx ->
             // Soft ambient glow halo behind the floating cover card
             Spacer(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val s = cardScale.value * 1.18f
+                        val s = cardScale.value * 1.16f
                         scaleX = s
                         scaleY = s
-                        translationX = dragOffsetX.value * 0.45f
-                        translationY = 12.dp.toPx()
-                        alpha = auraStrength.value
+                        translationX = dragOffsetX() * 0.42f
+                        translationY = 10.dp.toPx()
+                        alpha = auraStrength.value * if (isLightSolidBackdrop) 0.45f else 1f
                     }
                     .drawWithCache {
                         val radius = size.maxDimension * 0.56f
                         val auraBrush = Brush.radialGradient(
                             colors = listOf(
-                                accentColor.copy(alpha = 0.42f),
-                                accentColor.copy(alpha = 0.14f),
+                                accentColor.copy(alpha = 0.34f),
+                                accentColor.copy(alpha = 0.10f),
                                 Color.Transparent
                             ),
                             center = Offset(size.width * 0.5f, size.height * 0.5f),
@@ -413,84 +456,26 @@ fun MochySquaredCoverStage(
                     }
             )
 
-            // Interactive floating cover card with swipe tilt & double-tap like burst
+            // Crisp borderless 22.dp rounded cover art
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val dx = dragOffsetX.value
+                        val dx = dragOffsetX()
                         val dragDip = 1f - (abs(dx) / (swipeThresholdPx * 18f)).coerceIn(0f, 0.05f)
                         val s = cardScale.value * dragDip
                         scaleX = s
                         scaleY = s
                         translationX = dx
-                        rotationZ = (dx / 42f).coerceIn(-8f, 8f)
+                        rotationZ = (dx / 44f).coerceIn(-7.5f, 7.5f)
                     }
                     .shadow(
-                        elevation = if (isPlaying) 22.dp else 10.dp,
+                        elevation = if (isPlaying) 20.dp else 9.dp,
                         shape = cardShape,
-                        ambientColor = accentColor,
-                        spotColor = accentColor
+                        ambientColor = if (isLightSolidBackdrop) Color.Black.copy(alpha = 0.35f) else accentColor,
+                        spotColor = if (isLightSolidBackdrop) Color.Black.copy(alpha = 0.35f) else accentColor
                     )
                     .clip(cardShape)
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.linearGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.28f),
-                                accentColor.copy(alpha = 0.22f),
-                                Color.White.copy(alpha = 0.08f)
-                            )
-                        ),
-                        shape = cardShape
-                    )
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onDoubleTap = {
-                                likeBurstTrigger += 1
-                                latestOnDoubleTapLike()
-                            }
-                        )
-                    }
-                    .pointerInput(swipeThresholdPx) {
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                val offset = dragOffsetX.value
-                                if (abs(offset) >= swipeThresholdPx) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    if (offset < 0f) {
-                                        latestOnSwipeNext()
-                                    } else {
-                                        latestOnSwipePrevious()
-                                    }
-                                }
-                                scope.launch {
-                                    dragOffsetX.animateTo(
-                                        targetValue = 0f,
-                                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 360f)
-                                    )
-                                }
-                            },
-                            onDragCancel = {
-                                scope.launch {
-                                    dragOffsetX.animateTo(
-                                        targetValue = 0f,
-                                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f)
-                                    )
-                                }
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                scope.launch {
-                                    val next = (dragOffsetX.value + dragAmount * 0.90f).coerceIn(
-                                        -swipeThresholdPx * 2.1f,
-                                        swipeThresholdPx * 2.1f
-                                    )
-                                    dragOffsetX.snapTo(next)
-                                }
-                            }
-                        )
-                    }
             ) {
                 MochyArtworkImage(
                     track = track,
@@ -499,13 +484,6 @@ fun MochySquaredCoverStage(
                     modifier = Modifier.fillMaxSize()
                 )
             }
-
-            // Double-tap heart burst sits above the card without clipping particles
-            MochyLikeBurstOverlay(
-                burstTrigger = likeBurstTrigger,
-                accentColor = accentColor,
-                modifier = Modifier.matchParentSize()
-            )
         }
     }
 }
@@ -516,15 +494,19 @@ fun MochySquaredCoverStage(
 
 /**
  * Skin 1: Mochy-inspired Spinning Obsidian Vinyl Disc with animated metallic tonearm.
- * Uses GPU-only [graphicsLayer] accumulated rotation + [drawWithCache] static vinyl geometry so
- * spinning at 60/120Hz performs ZERO recompositions and pauses smoothly in place.
+ * Responsive to available stage height so it never clips on compact phones, with full swipe,
+ * exact-offset double-tap heart burst, and long-press Player Studio gestures.
  */
 @Composable
 fun VinylDiscPlayerSkin(
     track: AudioTrackItem,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
-    accentColor: Color = MaterialTheme.colorScheme.primary
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    onDoubleTapLike: () -> Unit = {},
+    onSwipeNext: () -> Unit = {},
+    onSwipePrevious: () -> Unit = {},
+    onLongPressStudio: () -> Unit = {}
 ) {
     val secondary = MaterialTheme.colorScheme.secondary
     val metallicLight = remember(secondary) { lerp(secondary, Color.White, 0.34f) }
@@ -554,93 +536,236 @@ fun VinylDiscPlayerSkin(
         label = "tonearm_swing"
     )
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(292.dp),
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        // Soft theme-adaptive ambient halo behind the vinyl
-        Box(
-            modifier = Modifier
-                .size(264.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        listOf(
-                            accentColor.copy(alpha = if (isPlaying) 0.34f else 0.14f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
+        val stageSize = minOf(maxWidth, maxHeight).coerceIn(176.dp, 308.dp)
+        val haloSize = stageSize * 0.94f
+        val discSize = stageSize * 0.84f
+        val labelSize = discSize * 0.42f
+        val spindleSize = (discSize * 0.075f).coerceIn(12.dp, 18.dp)
+        val armW = stageSize * 0.31f
+        val armH = stageSize * 0.49f
 
-        // Rotating Vinyl Record — GPU-only rotationZ + drawWithCache grooves
-        Box(
-            modifier = Modifier
-                .size(244.dp)
-                .graphicsLayer {
-                    rotationZ = discAngle.floatValue
-                },
-            contentAlignment = Alignment.Center
-        ) {
+        MochyCoverGestureContainer(
+            accentColor = accentColor,
+            onDoubleTapLike = onDoubleTapLike,
+            onSwipeNext = onSwipeNext,
+            onSwipePrevious = onSwipePrevious,
+            onLongPressStudio = onLongPressStudio,
+            modifier = Modifier.size(stageSize)
+        ) { dragOffsetX, _ ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .drawWithCache {
-                        val cx = size.width / 2f
-                        val cy = size.height / 2f
-                        val maxR = size.minDimension / 2f
-                        val discBrush = Brush.radialGradient(
-                            colors = listOf(discInner, discMid, Color(0xFF040608)),
-                            center = Offset(cx, cy),
-                            radius = maxR
-                        )
-                        val rimStroke = Stroke(width = 1.6.dp.toPx())
-                        val grooveStroke = Stroke(width = 0.8.dp.toPx())
-                        val arcStroke = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round)
-                        val rimRadius = maxR - 2.dp.toPx()
-                        val grooveRadii = FloatArray(11) { i ->
-                            maxR * (0.48f + ((i + 1).toFloat() / 11f) * 0.46f)
-                        }
-                        val arcTopLeft = Offset(cx - maxR * 0.78f, cy - maxR * 0.78f)
-                        val arcSize = Size(maxR * 1.56f, maxR * 1.56f)
-
-                        onDrawBehind {
-                            drawCircle(brush = discBrush, radius = maxR)
-                            drawCircle(
-                                color = metallicLight.copy(alpha = 0.55f),
-                                radius = rimRadius,
-                                style = rimStroke
-                            )
-                            for (idx in grooveRadii.indices) {
-                                val grooveNum = idx + 1
-                                drawCircle(
-                                    color = if (grooveNum % 3 == 0) metallicLight.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f),
-                                    radius = grooveRadii[idx],
-                                    style = grooveStroke
+                    .graphicsLayer {
+                        val dx = dragOffsetX()
+                        translationX = dx * 0.75f
+                        rotationZ = (dx / 55f).coerceIn(-6f, 6f)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                // Soft theme-adaptive ambient halo behind the vinyl
+                Box(
+                    modifier = Modifier
+                        .size(haloSize)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    accentColor.copy(alpha = if (isPlaying) 0.32f else 0.14f),
+                                    Color.Transparent
                                 )
-                            }
-                            drawArc(
-                                color = Color.White.copy(alpha = 0.12f),
-                                startAngle = -55f,
-                                sweepAngle = 38f,
-                                useCenter = false,
-                                topLeft = arcTopLeft,
-                                size = arcSize,
-                                style = arcStroke
                             )
-                        }
-                    }
-            )
+                        )
+                )
 
-            // Center artwork label medallion
+                // Rotating Vinyl Record — GPU-only rotationZ + drawWithCache grooves
+                Box(
+                    modifier = Modifier
+                        .size(discSize)
+                        .graphicsLayer {
+                            rotationZ = discAngle.floatValue
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithCache {
+                                val cx = size.width / 2f
+                                val cy = size.height / 2f
+                                val maxR = size.minDimension / 2f
+                                val discBrush = Brush.radialGradient(
+                                    colors = listOf(discInner, discMid, Color(0xFF040608)),
+                                    center = Offset(cx, cy),
+                                    radius = maxR
+                                )
+                                val rimStroke = Stroke(width = 1.6.dp.toPx())
+                                val grooveStroke = Stroke(width = 0.8.dp.toPx())
+                                val arcStroke = Stroke(width = (maxR * 0.11f).coerceAtLeast(8.dp.toPx()), cap = StrokeCap.Round)
+                                val rimRadius = maxR - 2.dp.toPx()
+                                val grooveRadii = FloatArray(11) { i ->
+                                    maxR * (0.48f + ((i + 1).toFloat() / 11f) * 0.46f)
+                                }
+                                val arcTopLeft = Offset(cx - maxR * 0.78f, cy - maxR * 0.78f)
+                                val arcSize = Size(maxR * 1.56f, maxR * 1.56f)
+
+                                onDrawBehind {
+                                    drawCircle(brush = discBrush, radius = maxR)
+                                    drawCircle(
+                                        color = metallicLight.copy(alpha = 0.55f),
+                                        radius = rimRadius,
+                                        style = rimStroke
+                                    )
+                                    for (idx in grooveRadii.indices) {
+                                        val grooveNum = idx + 1
+                                        drawCircle(
+                                            color = if (grooveNum % 3 == 0) metallicLight.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f),
+                                            radius = grooveRadii[idx],
+                                            style = grooveStroke
+                                        )
+                                    }
+                                    drawArc(
+                                        color = Color.White.copy(alpha = 0.12f),
+                                        startAngle = -55f,
+                                        sweepAngle = 38f,
+                                        useCenter = false,
+                                        topLeft = arcTopLeft,
+                                        size = arcSize,
+                                        style = arcStroke
+                                    )
+                                }
+                            }
+                    )
+
+                    // Center artwork label medallion
+                    Box(
+                        modifier = Modifier
+                            .size(labelSize)
+                            .clip(CircleShape)
+                            .border(2.dp, metallicLight, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        MochyArtworkImage(
+                            track = track,
+                            contentDescription = track.titleAr,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(spindleSize)
+                                .clip(CircleShape)
+                                .background(spindleBg)
+                                .border(1.8.dp, metallicLight, CircleShape)
+                        )
+                    }
+                }
+
+                // Animated Metallic Brass Tonearm (GPU-only rotationZ + cached geometry)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = stageSize * 0.04f, top = stageSize * 0.03f)
+                        .size(armW, armH)
+                        .graphicsLayer {
+                            rotationZ = tonearmAngleState.value
+                        }
+                        .drawWithCache {
+                            val pivot = Offset(size.width * 0.76f, size.height * 0.12f)
+                            val elbow = Offset(size.width * 0.56f, size.height * 0.68f)
+                            val head = Offset(size.width * 0.30f, size.height * 0.86f)
+                            val pivotRadius = (size.width * 0.12f).coerceIn(7.dp.toPx(), 12.dp.toPx())
+                            val pivotBrush = Brush.radialGradient(
+                                listOf(metallicLight, metallicAntique),
+                                center = pivot,
+                                radius = pivotRadius * 1.2f
+                            )
+                            val armStroke1 = (size.width * 0.042f).coerceIn(2.5.dp.toPx(), 4.dp.toPx())
+                            val armStroke2 = (size.width * 0.048f).coerceIn(3.dp.toPx(), 4.5.dp.toPx())
+                            val headW = (size.width * 0.15f).coerceIn(10.dp.toPx(), 14.dp.toPx())
+                            val headH = (size.width * 0.11f).coerceIn(7.dp.toPx(), 10.dp.toPx())
+                            val headTopLeft = Offset(head.x - headW / 2f, head.y - headH / 2f)
+                            val headSize = Size(headW, headH)
+                            val headRadius = CornerRadius(3.dp.toPx())
+
+                            onDrawBehind {
+                                drawCircle(brush = pivotBrush, radius = pivotRadius, center = pivot)
+                                drawLine(color = metallicLight, start = pivot, end = elbow, strokeWidth = armStroke1, cap = StrokeCap.Round)
+                                drawLine(color = metallicAntique, start = elbow, end = head, strokeWidth = armStroke2, cap = StrokeCap.Round)
+                                drawRoundRect(color = accentColor, topLeft = headTopLeft, size = headSize, cornerRadius = headRadius)
+                            }
+                        }
+                )
+            }
+        }
+    }
+}
+
+// =========================================================================
+// Skin 2: Editorial Sanctuary Poster Skin (Clean Art + Spectrum, No Duplicate Text)
+// =========================================================================
+
+/**
+ * Skin 2: Editorial Sanctuary Poster Skin.
+ * Clean visual artwork poster with subtle category badge & live audio spectrum (zero duplicate
+ * title/artist text since MochySongInfoRow displays metadata below). Supports swipe, double-tap
+ * exact-offset like burst, and long-press Studio.
+ */
+@Composable
+fun SanctuaryPosterSkin(
+    track: AudioTrackItem,
+    isPlaying: Boolean,
+    modifier: Modifier = Modifier,
+    fftLevels: FloatArray? = null,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    onDoubleTapLike: () -> Unit = {},
+    onSwipeNext: () -> Unit = {},
+    onSwipePrevious: () -> Unit = {},
+    onLongPressStudio: () -> Unit = {}
+) {
+    val secondary = MaterialTheme.colorScheme.secondary
+    val metallicLight = remember(secondary) { lerp(secondary, Color.White, 0.34f) }
+    val deepScrim = remember(accentColor) { lerp(Color(0xFF06080B), accentColor, 0.24f) }
+    val posterShape = remember { RoundedCornerShape(22.dp) }
+
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        val posterSize = minOf(maxWidth, maxHeight).coerceIn(170.dp, 356.dp)
+
+        MochyCoverGestureContainer(
+            accentColor = accentColor,
+            onDoubleTapLike = onDoubleTapLike,
+            onSwipeNext = onSwipeNext,
+            onSwipePrevious = onSwipePrevious,
+            onLongPressStudio = onLongPressStudio,
+            modifier = Modifier.size(posterSize)
+        ) { dragOffsetX, _ ->
             Box(
                 modifier = Modifier
-                    .size(104.dp)
-                    .clip(CircleShape)
-                    .border(2.2.dp, metallicLight, CircleShape),
-                contentAlignment = Alignment.Center
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val dx = dragOffsetX()
+                        translationX = dx * 0.85f
+                        rotationZ = (dx / 46f).coerceIn(-7f, 7f)
+                    }
+                    .shadow(
+                        elevation = if (isPlaying) 18.dp else 8.dp,
+                        shape = posterShape,
+                        ambientColor = accentColor,
+                        spotColor = accentColor
+                    )
+                    .clip(posterShape)
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.linearGradient(
+                            listOf(metallicLight.copy(alpha = 0.62f), accentColor.copy(alpha = 0.36f))
+                        ),
+                        shape = posterShape
+                    )
             ) {
                 MochyArtworkImage(
                     track = track,
@@ -649,166 +774,57 @@ fun VinylDiscPlayerSkin(
                 )
                 Box(
                     modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(spindleBg)
-                        .border(2.dp, metallicLight, CircleShape)
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to deepScrim.copy(alpha = 0.22f),
+                                0.55f to Color.Transparent,
+                                1.0f to deepScrim.copy(alpha = 0.72f)
+                            )
+                        )
                 )
-            }
-        }
 
-        // Animated Metallic Brass Tonearm (GPU-only rotationZ + cached geometry)
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(end = 22.dp, top = 12.dp)
-                .size(92.dp, 146.dp)
-                .graphicsLayer {
-                    rotationZ = tonearmAngleState.value
-                }
-                .drawWithCache {
-                    val pivot = Offset(size.width * 0.76f, size.height * 0.12f)
-                    val elbow = Offset(size.width * 0.56f, size.height * 0.68f)
-                    val head = Offset(size.width * 0.30f, size.height * 0.86f)
-                    val pivotBrush = Brush.radialGradient(
-                        listOf(metallicLight, metallicAntique),
-                        center = pivot,
-                        radius = 14.dp.toPx()
-                    )
-                    val pivotRadius = 12.dp.toPx()
-                    val armStroke1 = 4.dp.toPx()
-                    val armStroke2 = 4.5.dp.toPx()
-                    val headTopLeft = Offset(head.x - 7.dp.toPx(), head.y - 5.dp.toPx())
-                    val headSize = Size(14.dp.toPx(), 10.dp.toPx())
-                    val headRadius = CornerRadius(3.dp.toPx())
-
-                    onDrawBehind {
-                        drawCircle(brush = pivotBrush, radius = pivotRadius, center = pivot)
-                        drawLine(color = metallicLight, start = pivot, end = elbow, strokeWidth = armStroke1, cap = StrokeCap.Round)
-                        drawLine(color = metallicAntique, start = elbow, end = head, strokeWidth = armStroke2, cap = StrokeCap.Round)
-                        drawRoundRect(color = accentColor, topLeft = headTopLeft, size = headSize, cornerRadius = headRadius)
+                // Subtle top category / live glass badge
+                Surface(
+                    shape = CircleShape,
+                    color = deepScrim.copy(alpha = 0.68f),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(12.dp)
+                        .border(0.75.dp, metallicLight.copy(alpha = 0.48f), CircleShape)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (track.isLiveStream) Icons.Filled.Radio else Icons.Filled.MusicNote,
+                            contentDescription = null,
+                            tint = metallicLight,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = if (track.isLiveStream) "بث مباشر ٢٤/٧" else track.category.labelAr,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
-        )
-    }
-}
 
-// =========================================================================
-// Skin 2: Editorial Full-Bleed Sanctuary Poster Skin (Theme-Adaptive + FFT)
-// =========================================================================
-
-/**
- * Skin 2: Mochy-inspired Editorial Full-Bleed Sanctuary Poster Skin.
- */
-@Composable
-fun SanctuaryPosterSkin(
-    track: AudioTrackItem,
-    isPlaying: Boolean,
-    modifier: Modifier = Modifier,
-    fftLevels: FloatArray? = null,
-    accentColor: Color = MaterialTheme.colorScheme.primary
-) {
-    val secondary = MaterialTheme.colorScheme.secondary
-    val metallicLight = remember(secondary) { lerp(secondary, Color.White, 0.34f) }
-    val deepScrim = remember(accentColor) { lerp(Color(0xFF06080B), accentColor, 0.24f) }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(1.06f)
-            .clip(RoundedCornerShape(28.dp))
-            .border(
-                width = 1.4.dp,
-                brush = Brush.linearGradient(listOf(metallicLight.copy(alpha = 0.75f), accentColor.copy(alpha = 0.48f))),
-                shape = RoundedCornerShape(28.dp)
-            )
-    ) {
-        MochyArtworkImage(
-            track = track,
-            contentDescription = track.titleAr,
-            modifier = Modifier.fillMaxSize()
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            deepScrim.copy(alpha = 0.28f),
-                            deepScrim.copy(alpha = 0.14f),
-                            deepScrim.copy(alpha = 0.84f),
-                            deepScrim.copy(alpha = 0.96f)
-                        )
-                    )
-                )
-        )
-
-        // Top live / category glass badge
-        Surface(
-            shape = CircleShape,
-            color = deepScrim.copy(alpha = 0.72f),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(14.dp)
-                .border(0.8.dp, metallicLight.copy(alpha = 0.55f), CircleShape)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = if (track.isLiveStream) Icons.Filled.Radio else Icons.Filled.MusicNote,
-                    contentDescription = null,
-                    tint = metallicLight,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = if (track.isLiveStream) "بث مباشر ٢٤/٧" else track.category.labelAr,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        // Bottom Editorial Typography Overlay
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = track.titleAr,
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontFamily = AmiriFontFamily,
-                    fontSize = 25.sp
-                ),
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "${track.artistAr} • ${track.subtitleAr}",
-                style = MaterialTheme.typography.bodySmall,
-                color = metallicLight,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (isPlaying) {
-                Spacer(Modifier.height(4.dp))
+                // Bottom live spectrum bar ribbon (clean visual feedback without duplicating title/artist)
                 StudioSpectrumCanvas(
-                    isPlaying = true,
+                    isPlaying = isPlaying,
                     barCount = 24,
                     liveBands = fftLevels,
-                    primaryBarColor = lerp(accentColor, Color.White, 0.40f),
+                    primaryBarColor = lerp(accentColor, Color.White, 0.44f),
                     secondaryBarColor = metallicLight,
                     modifier = Modifier
+                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(22.dp)
+                        .padding(horizontal = 18.dp, vertical = 14.dp)
+                        .height(24.dp)
                 )
             }
         }
@@ -816,11 +832,13 @@ fun SanctuaryPosterSkin(
 }
 
 // =========================================================================
-// Skin 3: Studio Spectrum Waveform Visualizer Skin (Live FFT + Theme-Adaptive)
+// Skin 3: Studio Spectrum Waveform Visualizer Skin (Live FFT + Responsive)
 // =========================================================================
 
 /**
  * Skin 3: Studio Spectrum Waveform Visualizer Skin.
+ * Responsive to available stage height so it never clips on compact screens, with full swipe,
+ * exact-offset double-tap heart burst, and long-press Player Studio gestures.
  */
 @Composable
 fun WaveformStudioSkin(
@@ -828,81 +846,113 @@ fun WaveformStudioSkin(
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
     fftLevels: FloatArray? = null,
-    accentColor: Color = MaterialTheme.colorScheme.primary
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    onDoubleTapLike: () -> Unit = {},
+    onSwipeNext: () -> Unit = {},
+    onSwipePrevious: () -> Unit = {},
+    onLongPressStudio: () -> Unit = {}
 ) {
     val secondary = MaterialTheme.colorScheme.secondary
     val metallicLight = remember(secondary) { lerp(secondary, Color.White, 0.34f) }
     val gradTop = remember(accentColor) { lerp(Color(0xFF0A0F14), accentColor, 0.38f) }
     val gradMid = remember(accentColor) { lerp(Color(0xFF070B0F), accentColor, 0.24f) }
     val gradBottom = remember(accentColor) { lerp(Color(0xFF050709), accentColor, 0.12f) }
+    val cardShape = remember { RoundedCornerShape(22.dp) }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(280.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(
-                Brush.verticalGradient(listOf(gradTop, gradMid, gradBottom))
-            )
-            .border(
-                width = 1.4.dp,
-                color = metallicLight.copy(alpha = 0.55f),
-                shape = RoundedCornerShape(28.dp)
-            )
-            .padding(20.dp)
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = metallicLight, modifier = Modifier.size(18.dp))
-                    Text(
-                        text = "موجات استوديو رقيم",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = metallicLight,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Text(
-                    text = if (isPlaying) "يعمل الآن" else "جاهز",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.78f)
-                )
-            }
+        val cardWidth = maxWidth.coerceAtMost(360.dp)
+        val cardHeight = minOf(maxHeight, 296.dp).coerceAtLeast(180.dp)
+        val medallionSize = (cardHeight * 0.39f).coerceIn(66.dp, 118.dp)
+        val spectrumHeight = (cardHeight * 0.23f).coerceIn(36.dp, 64.dp)
+        val innerPad = if (cardHeight < 225.dp) 14.dp else 18.dp
 
+        MochyCoverGestureContainer(
+            accentColor = accentColor,
+            onDoubleTapLike = onDoubleTapLike,
+            onSwipeNext = onSwipeNext,
+            onSwipePrevious = onSwipePrevious,
+            onLongPressStudio = onLongPressStudio,
+            modifier = Modifier.size(width = cardWidth, height = cardHeight)
+        ) { dragOffsetX, _ ->
             Box(
                 modifier = Modifier
-                    .size(116.dp)
-                    .clip(CircleShape)
-                    .border(2.5.dp, metallicLight, CircleShape)
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val dx = dragOffsetX()
+                        translationX = dx * 0.80f
+                        rotationZ = (dx / 50f).coerceIn(-6f, 6f)
+                    }
+                    .clip(cardShape)
+                    .background(Brush.verticalGradient(listOf(gradTop, gradMid, gradBottom)))
+                    .border(
+                        width = 1.dp,
+                        color = metallicLight.copy(alpha = 0.45f),
+                        shape = cardShape
+                    )
+                    .padding(innerPad)
             ) {
-                MochyArtworkImage(
-                    track = track,
-                    contentDescription = track.titleAr,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.GraphicEq,
+                                contentDescription = null,
+                                tint = metallicLight,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Text(
+                                text = "موجات استوديو رقيم",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = metallicLight,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = if (isPlaying) "يعمل الآن" else "جاهز",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.78f)
+                        )
+                    }
 
-            StudioSpectrumCanvas(
-                isPlaying = isPlaying,
-                barCount = 28,
-                liveBands = fftLevels,
-                primaryBarColor = lerp(accentColor, Color.White, 0.42f),
-                secondaryBarColor = metallicLight,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-            )
+                    Box(
+                        modifier = Modifier
+                            .size(medallionSize)
+                            .clip(CircleShape)
+                            .border(2.2.dp, metallicLight, CircleShape)
+                    ) {
+                        MochyArtworkImage(
+                            track = track,
+                            contentDescription = track.titleAr,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    StudioSpectrumCanvas(
+                        isPlaying = isPlaying,
+                        barCount = 28,
+                        liveBands = fftLevels,
+                        primaryBarColor = lerp(accentColor, Color.White, 0.42f),
+                        secondaryBarColor = metallicLight,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(spectrumHeight)
+                    )
+                }
+            }
         }
     }
 }
@@ -1053,7 +1103,7 @@ fun SyncedTextLyricsCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "النص المتزامن مع التلاوة",
+                    text = "النص المتزامن",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = titleColor
@@ -1345,12 +1395,12 @@ fun AudioLabEqualizerPanel(
                         }
                         Column {
                             Text(
-                                text = "صدى الحرم والصحن الشريف",
+                                text = "الصدى المحيطي",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "يضيف امتداداً روحانياً دافئاً للتلاوة والأذان",
+                                text = "يضيف امتداداً صوتياً دافئاً وعمقاً محيطياً للمقاطع الصوتية",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

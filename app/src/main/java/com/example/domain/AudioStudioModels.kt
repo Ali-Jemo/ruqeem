@@ -57,7 +57,7 @@ enum class MochyCoverStyle(val id: String, val labelAr: String, val subtitleAr: 
     }
 
     companion object {
-        fun fromId(id: String): MochyCoverStyle = entries.firstOrNull { it.id == id } ?: SQUARED
+        fun fromId(id: String): MochyCoverStyle = entries.firstOrNull { it.id == id } ?: EDGE_TO_EDGE
         fun fromLegacySkin(skin: AudioPlayerSkin): MochyCoverStyle = when (skin) {
             AudioPlayerSkin.VINYL -> VINYL
             AudioPlayerSkin.POSTER -> POSTER
@@ -108,7 +108,7 @@ enum class MochyTransportLayout(val id: String, val labelAr: String) {
     QUEUE_REPEAT("queue_repeat", "قائمة وتكرار سريع");
 
     companion object {
-        fun fromId(id: String): MochyTransportLayout = entries.firstOrNull { it.id == id } ?: TEN_SECONDS
+        fun fromId(id: String): MochyTransportLayout = entries.firstOrNull { it.id == id } ?: CLASSIC_THREE
     }
 }
 
@@ -260,16 +260,16 @@ enum class AudioEqPreset(
 enum class MochySearchFilter(val id: String, val labelAr: String) {
     ALL("all", "الكل"),
     SONGS("songs", "صوتيات"),
-    VIDEOS("videos", "فيديوهات"),
-    SURAHS("surahs", "السور"),
-    ARTISTS("artists", "قراء وفنانون"),
-    PLAYLISTS("playlists", "قوائم التشغيل");
+    VIDEOS("videos", "فيديو وقصائد"),
+    ARTISTS("artists", "رواديد وقنوات"),
+    PLAYLISTS("playlists", "قوائم وألبومات"),
+    SURAHS("surahs", "سور القرآن");
 }
 
 enum class MochySearchSource(val id: String, val labelAr: String) {
     ALL("all", "الكل"),
-    ONLINE("online", "بحث الإنترنت"),
-    RAQEEM_LOCAL("local", "رقيم ومحلي");
+    ONLINE("online", "الإنترنت (يوتيوب)"),
+    RAQEEM_LOCAL("local", "المكتبة والقرآن");
 }
 
 @Immutable
@@ -363,10 +363,10 @@ data class AudioStudioPreferences(
     val normalizeAudio: Boolean = true,
     val preservePitch: Boolean = true,
     val pitchSemitones: Float = 0f,
-    val coverStyle: MochyCoverStyle = MochyCoverStyle.SQUARED,
+    val coverStyle: MochyCoverStyle = MochyCoverStyle.EDGE_TO_EDGE,
     val backgroundStyle: MochyBackgroundStyle = MochyBackgroundStyle.AMBIENT,
     val seekBarStyle: MochySeekBarStyle = MochySeekBarStyle.WAVY_ROUND,
-    val transportLayout: MochyTransportLayout = MochyTransportLayout.TEN_SECONDS,
+    val transportLayout: MochyTransportLayout = MochyTransportLayout.CLASSIC_THREE,
     val bottomBarStyle: MochyBottomBarStyle = MochyBottomBarStyle.CARD_STACK,
     val searchHistory: List<String> = emptyList(),
     val recentTracks: List<ListeningHistoryEntry> = emptyList(),

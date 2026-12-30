@@ -9,6 +9,8 @@ import com.example.domain.AudioTrackItem
 import com.example.domain.MochySearchFilter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -25,12 +27,13 @@ typealias ResolvedAudioStream = MochyOnlineSearchEngine.ResolvedAudioStream
 typealias OnlineSearchResponse = MochyOnlineSearchEngine.OnlineSearchResponse
 
 /**
- * Pure-Kotlin OkHttp + org.json search, stream resolver, and Up-Next Radio engine
- * modeled after Mochy Music's InnerTube architecture:
+ * Pure-Kotlin OkHttp + org.json universal search, playlist/channel loader, stream resolver,
+ * and Up-Next Radio engine modeled after Mochy Music's InnerTube architecture:
  * - Zero Hilt, zero Ktor, zero kotlin-reflect
- * - Multi-client YouTube InnerTube stream resolver (ANDROID_VR -> IOS -> TVHTML5_SIMPLY_EMBEDDED_PLAYER -> WEB_REMIX)
- * - YouTube Music search with transparent YouTube Web fallback for rare Arabic recitations/lectures
- * - Up-Next Radio (`RDAMVM$videoId`) via InnerTube `/next`
+ * - Parallel merged YouTube Web (gl=IQ, hl=ar) + YouTube Music (gl=US, hl=ar) search with ANDROID fallback
+ * - Real online playlist & channel track loaders via InnerTube `/browse`
+ * - Multi-client 2026 InnerTube stream resolver (ANDROID_VR -> IOS -> ANDROID_TESTSUITE -> TVHTML5 -> WEB_REMIX) + Piped API fallback
+ * - Universal Up-Next Radio (YTM RDAMVM + YouTube Web `/next` related videos fallback)
  * - Diacritic-insensitive local + 7-reciter × 114-Surah unified search
  */
 object MochyOnlineSearchEngine {
@@ -65,24 +68,51 @@ object MochyOnlineSearchEngine {
         "https://music.youtube.com/youtubei/v1/search?prettyPrint=false"
     private const val YTM_NEXT_URL =
         "https://music.youtube.com/youtubei/v1/next?prettyPrint=false"
+    private const val YTM_BROWSE_URL =
+        "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"
+    private const val YTM_PLAYER_URL =
+        "https://music.youtube.com/youtubei/v1/player?prettyPrint=false"
+
     private const val YT_WEB_SEARCH_URL =
         "https://www.youtube.com/youtubei/v1/search?prettyPrint=false"
+    private const val YT_WEB_BROWSE_URL =
+        "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false"
+    private const val YT_WEB_NEXT_URL =
+        "https://www.youtube.com/youtubei/v1/next?prettyPrint=false"
+    private const val YT_ANDROID_SEARCH_URL =
+        "https://youtubei.googleapis.com/youtubei/v1/search?prettyPrint=false"
     private const val YT_PLAYER_URL =
         "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false"
 
-    private const val WEB_REMIX_VERSION = "1.20250601.03.00"
-    private const val WEB_VERSION = "2.20250601.01.00"
+    private const val CONSENT_COOKIE = "SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg"
+
+    private const val WEB_REMIX_VERSION = "1.20260301.01.00"
+    private const val WEB_VERSION = "2.20260301.01.00"
+    private const val ANDROID_VERSION = "19.45.38"
+    private const val ANDROID_VR_VERSION = "1.65.10"
+    private const val IOS_VERSION = "20.10.4"
+    private const val ANDROID_TESTSUITE_VERSION = "1.9"
 
     private const val WEB_REMIX_UA =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:136.0) Gecko/20100101 Firefox/136.0"
     private const val WEB_UA =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+    private const val ANDROID_UA =
+        "com.google.android.youtube/19.45.38 (Linux; U; Android 14; ar_IQ) gzip"
     private const val ANDROID_VR_UA =
-        "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+        "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
     private const val IOS_UA =
         "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+    private const val ANDROID_TESTSUITE_UA =
+        "com.google.android.youtube/1.9 (Linux; U; Android 12; en_US) gzip"
     private const val TV_EMBED_UA =
         "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
+
+    private val PIPED_API_INSTANCES = listOf(
+        "https://pipedapi.kavin.rocks",
+        "https://api.piped.private.coffee",
+        "https://pipedapi.adminforge.de"
+    )
 
     private const val MAX_STREAM_CACHE_SIZE = 120
     private const val STREAM_EXPIRY_SAFETY_MS = 60_000L
@@ -102,50 +132,68 @@ object MochyOnlineSearchEngine {
     )
 
     // -----------------------------------------------------------------------------------------
-    // Public API: Suggestions
+    // Public API: Parallel Suggestions (YouTube Iraq Suggest Primary + YTM US Secondary)
     // -----------------------------------------------------------------------------------------
 
     suspend fun fetchSuggestions(query: String): List<String> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@withContext emptyList()
 
-        val ytmSuggestions = try {
-            val payload = JSONObject().apply {
-                put("input", trimmed)
-                put("context", buildWebRemixContext())
+        val (ytSuggestions, ytmSuggestions) = coroutineScope {
+            val ytDef = async {
+                try {
+                    val encoded = URLEncoder.encode(trimmed, "UTF-8")
+                    val url = "https://suggestqueries-clients6.youtube.com/complete/search?client=firefox&ds=yt&hl=ar&gl=iq&q=$encoded"
+                    val raw = getText(
+                        url = url,
+                        headers = mapOf(
+                            "User-Agent" to WEB_UA,
+                            "Accept-Language" to "ar-IQ,ar;q=0.9,en;q=0.8"
+                        )
+                    )
+                    if (raw != null) parseGoogleSuggestJsonp(raw) else emptyList()
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    emptyList()
+                }
             }
-            val body = postJson(YTM_SUGGESTIONS_URL, payload, webRemixHeaders())
-            if (body != null) parseYtmSuggestions(body) else emptyList()
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (_: Throwable) {
-            emptyList()
+
+            val ytmDef = async {
+                try {
+                    val payload = JSONObject().apply {
+                        put("input", trimmed)
+                        put("context", buildWebRemixContext())
+                    }
+                    val body = postJson(YTM_SUGGESTIONS_URL, payload, webRemixHeaders())
+                    if (body != null) parseYtmSuggestions(body) else emptyList()
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+            }
+
+            ytDef.await() to ytmDef.await()
         }
 
-        if (ytmSuggestions.isNotEmpty()) {
-            return@withContext ytmSuggestions.take(10)
-        }
-
-        // Graceful fallback to Google/YouTube Suggest endpoint
-        try {
-            val encoded = URLEncoder.encode(trimmed, "UTF-8")
-            val url = "https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&hl=ar&q=$encoded"
-            val req = Request.Builder()
-                .url(url)
-                .get()
-                .header("User-Agent", WEB_UA)
-                .header("Accept-Language", "ar-IQ,ar;q=0.9,en;q=0.8")
-                .build()
-            NetworkClients.okHttpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext emptyList()
-                val raw = resp.body?.string().orEmpty()
-                parseGoogleSuggestJsonp(raw).take(10)
+        val merged = ArrayList<String>(10)
+        val seen = HashSet<String>(16)
+        for (item in ytSuggestions) {
+            val key = item.trim().lowercase(Locale.ROOT)
+            if (key.isNotEmpty() && seen.add(key)) {
+                merged.add(item.trim())
+                if (merged.size >= 10) return@withContext merged
             }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (_: Throwable) {
-            emptyList()
         }
+        for (item in ytmSuggestions) {
+            val key = item.trim().lowercase(Locale.ROOT)
+            if (key.isNotEmpty() && seen.add(key)) {
+                merged.add(item.trim())
+                if (merged.size >= 10) break
+            }
+        }
+        merged
     }
 
     private fun parseYtmSuggestions(jsonText: String): List<String> {
@@ -186,6 +234,7 @@ object MochyOnlineSearchEngine {
         val out = ArrayList<String>(10)
         val seen = HashSet<String>(16)
         for (i in 0 until suggestionsArr.length()) {
+            if (suggestionsArr.isNull(i)) continue
             val itemArr = suggestionsArr.optJSONArray(i)
             val text = (itemArr?.optString(0) ?: suggestionsArr.optString(i)).trim()
             if (text.isNotEmpty() && seen.add(text.lowercase(Locale.ROOT))) {
@@ -196,7 +245,7 @@ object MochyOnlineSearchEngine {
     }
 
     // -----------------------------------------------------------------------------------------
-    // Public API: Online Search (YouTube Music + YouTube Web fallback)
+    // Public API: Parallel Universal Search (YouTube Web IQ + YouTube Music US + ANDROID Fallback)
     // -----------------------------------------------------------------------------------------
 
     suspend fun searchOnline(
@@ -224,59 +273,90 @@ object MochyOnlineSearchEngine {
         }
 
         val ytmParams = when (filter) {
-            MochySearchFilter.SONGS -> "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"
-            MochySearchFilter.VIDEOS -> "EgWKAQIQAWoKEAkQBRAKEAMQBA%3D%3D"
-            MochySearchFilter.ARTISTS -> "EgWKAQIgAWoKEAkQBRAKEAMQBA%3D%3D"
-            MochySearchFilter.PLAYLISTS -> "EgWKAQIoAWoKEAkQBRAKEAMQBA%3D%3D"
+            MochySearchFilter.SONGS -> "EgWKAQIIAWoKEAkQBRAKEAMQBA=="
+            MochySearchFilter.VIDEOS -> "EgWKAQIQAWoKEAkQBRAKEAMQBA=="
+            MochySearchFilter.ARTISTS -> "EgWKAQIgAWoKEAkQBRAKEAMQBA=="
+            MochySearchFilter.PLAYLISTS -> "EgWKAQIoAWoKEAkQBRAKEAMQBA=="
             MochySearchFilter.ALL, MochySearchFilter.SURAHS -> null
         }
 
-        var ytmError: Throwable? = null
-        val ytmResponse = try {
-            val payload = JSONObject().apply {
-                put("query", trimmed)
-                if (ytmParams != null) put("params", ytmParams)
-                put("context", buildWebRemixContext())
+        val webParams = when (filter) {
+            MochySearchFilter.VIDEOS -> "EgIQAQ=="
+            MochySearchFilter.ARTISTS -> "EgIQAg=="
+            MochySearchFilter.PLAYLISTS -> "EgIQAw=="
+            MochySearchFilter.ALL, MochySearchFilter.SONGS, MochySearchFilter.SURAHS -> null
+        }
+
+        val (webAttempt, ytmAttempt) = coroutineScope {
+            val webDef = async {
+                try {
+                    val webPayload = JSONObject().apply {
+                        put("query", trimmed)
+                        if (webParams != null) put("params", webParams)
+                        put("context", buildWebContext())
+                    }
+                    val rawWeb = postJson(YT_WEB_SEARCH_URL, webPayload, webHeaders())
+                    val parsed = if (rawWeb != null) parseYouTubeWebSearchResponse(rawWeb, trimmed) else null
+                    SearchAttempt(parsed, null)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    SearchAttempt(null, t)
+                }
             }
-            val raw = postJson(YTM_SEARCH_URL, payload, webRemixHeaders())
-            if (raw != null) parseYtmSearchResponse(raw, trimmed, filter) else null
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (t: Throwable) {
-            ytmError = t
-            null
+
+            val ytmDef = async {
+                try {
+                    val ytmPayload = JSONObject().apply {
+                        put("query", trimmed)
+                        if (ytmParams != null) put("params", ytmParams)
+                        put("context", buildWebRemixContext())
+                    }
+                    val rawYtm = postJson(YTM_SEARCH_URL, ytmPayload, webRemixHeaders())
+                    val parsed = if (rawYtm != null) parseYtmSearchResponse(rawYtm, trimmed, filter) else null
+                    SearchAttempt(parsed, null)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    SearchAttempt(null, t)
+                }
+            }
+
+            webDef.await() to ytmDef.await()
         }
 
-        if (ytmResponse != null && (
-                ytmResponse.tracks.isNotEmpty() ||
-                    ytmResponse.artists.isNotEmpty() ||
-                    ytmResponse.playlists.isNotEmpty() ||
-                    ytmResponse.topResult != null
-                )
-        ) {
-            return@withContext ytmResponse
+        val merged = mergeSearchResponses(
+            query = trimmed,
+            filter = filter,
+            webResp = webAttempt.response,
+            ytmResp = ytmAttempt.response
+        )
+        if (merged.hasAnyContent()) {
+            return@withContext merged
         }
 
-        // Clean fallback to standard YouTube Web search (crucial for geo-restricted regions & rare Arabic audio)
+        // ANDROID InnerTube search fallback when both WEB and WEB_REMIX return empty
+        var fallbackError: Throwable? = webAttempt.error ?: ytmAttempt.error
         try {
-            val webPayload = JSONObject().apply {
+            val androidPayload = JSONObject().apply {
                 put("query", trimmed)
-                put("context", buildWebContext())
+                if (webParams != null) put("params", webParams)
+                put("context", buildAndroidContext())
             }
-            val rawWeb = postJson(YT_WEB_SEARCH_URL, webPayload, webHeaders())
-            if (rawWeb != null) {
-                val webParsed = parseYouTubeWebSearchResponse(rawWeb, trimmed)
-                if (webParsed.tracks.isNotEmpty() || webParsed.artists.isNotEmpty() || webParsed.playlists.isNotEmpty()) {
-                    return@withContext webParsed
+            val rawAndroid = postJson(YT_ANDROID_SEARCH_URL, androidPayload, androidHeaders())
+            if (rawAndroid != null) {
+                val androidParsed = parseYouTubeWebSearchResponse(rawAndroid, trimmed)
+                if (androidParsed.hasAnyContent()) {
+                    return@withContext androidParsed
                 }
             }
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            if (ytmError == null) ytmError = t
+            if (fallbackError == null) fallbackError = t
         }
 
-        val errorMsg = if (ytmError != null) {
+        val errorMsg = if (fallbackError != null) {
             "تعذر الاتصال بخدمة البحث — تحقق من الاتصال بالإنترنت"
         } else {
             null
@@ -638,126 +718,951 @@ object MochyOnlineSearchEngine {
         val seenArtists = HashSet<String>()
         val seenPlaylists = HashSet<String>()
 
-        val primaryContents = root.optJSONObject("contents")
-            ?.optJSONObject("twoColumnSearchResultsRenderer")
+        val contents = root.optJSONObject("contents")
+        val sectionArrays = ArrayList<JSONArray>(2)
+        contents?.optJSONObject("twoColumnSearchResultsRenderer")
             ?.optJSONObject("primaryContents")
             ?.optJSONObject("sectionListRenderer")
             ?.optJSONArray("contents")
-            ?: return OnlineSearchResponse(null, emptyList(), emptyList(), emptyList())
+            ?.let { sectionArrays.add(it) }
+        contents?.optJSONObject("sectionListRenderer")
+            ?.optJSONArray("contents")
+            ?.let { sectionArrays.add(it) }
 
-        for (i in 0 until primaryContents.length()) {
-            val items = primaryContents.optJSONObject(i)
-                ?.optJSONObject("itemSectionRenderer")
-                ?.optJSONArray("contents")
-                ?: continue
-            for (j in 0 until items.length()) {
-                val obj = items.optJSONObject(j) ?: continue
-
-                obj.optJSONObject("videoRenderer")?.let { vr ->
-                    val videoId = vr.optString("videoId").trim()
-                    if (videoId.isEmpty()) return@let
-                    val title = joinRuns(vr.optJSONObject("title")?.optJSONArray("runs")).trim()
-                    if (title.isEmpty()) return@let
-                    val artist = joinRuns(vr.optJSONObject("ownerText")?.optJSONArray("runs"))
-                        .ifBlank { joinRuns(vr.optJSONObject("longBylineText")?.optJSONArray("runs")) }
-                        .trim()
-                    val lengthText = vr.optJSONObject("lengthText")?.optString("simpleText")
-                        ?: joinRuns(vr.optJSONObject("lengthText")?.optJSONArray("runs"))
-                    val durationSec = parseDurationToSeconds(lengthText)
-                    val isLive = durationSec == 0 && hasLiveBadge(vr)
-                    val views = vr.optJSONObject("shortViewCountText")?.optString("simpleText")
-                        ?: joinRuns(vr.optJSONObject("shortViewCountText")?.optJSONArray("runs"))
-                    val published = vr.optJSONObject("publishedTimeText")?.optString("simpleText").orEmpty()
-                    val subtitle = listOf(views, published)
-                        .map { it.trim() }
-                        .filter { it.isNotEmpty() }
-                        .joinToString(" • ")
-                        .ifBlank { if (isLive) "بث مباشر" else "يوتيوب" }
-                    val thumbUrl = extractBestThumbnail(
-                        vr.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
-                    ) ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
-
-                    val item = buildYouTubeTrack(
-                        videoId = videoId,
-                        title = title,
-                        artist = artist,
-                        subtitle = subtitle,
-                        album = null,
-                        durationSec = durationSec,
-                        isLive = isLive,
-                        thumbUrl = thumbUrl
-                    )
-                    if (seenTracks.add(item.id)) {
-                        tracks.add(item)
-                    }
-                }
-
-                obj.optJSONObject("channelRenderer")?.let { cr ->
-                    val chId = cr.optString("channelId").trim()
-                    val title = cr.optJSONObject("title")?.optString("simpleText")
-                        ?: joinRuns(cr.optJSONObject("title")?.optJSONArray("runs"))
-                    if (chId.isNotEmpty() && title.isNotBlank()) {
-                        val sub = cr.optJSONObject("subscriberCountText")?.optString("simpleText").orEmpty()
-                        val thumb = extractBestThumbnail(
-                            cr.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
-                        )
-                        val item = AudioTrackItem(
-                            id = "yt_artist_$chId",
-                            titleAr = title.trim(),
-                            artistAr = title.trim(),
-                            subtitleAr = sub.ifBlank { "قناة يوتيوب" },
-                            category = AudioTrackCategory.ONLINE_SEARCH,
-                            streamUrl = "mochy://yt/browse/$chId",
-                            artworkRes = R.drawable.img_wallpaper_quran_1798542812053,
-                            artworkUrl = thumb,
-                            codecBadge = "YT",
-                            sourceTag = "youtube"
-                        )
-                        if (seenArtists.add(item.id)) artists.add(item)
-                    }
-                }
-
-                obj.optJSONObject("playlistRenderer")?.let { pr ->
-                    val plId = pr.optString("playlistId").trim()
-                    val title = pr.optJSONObject("title")?.optString("simpleText")
-                        ?: joinRuns(pr.optJSONObject("title")?.optJSONArray("runs"))
-                    if (plId.isNotEmpty() && title.isNotBlank()) {
-                        val count = pr.optString("videoCount").trim()
-                        val owner = joinRuns(pr.optJSONObject("shortBylineText")?.optJSONArray("runs"))
-                        val thumb = extractBestThumbnail(
-                            pr.optJSONArray("thumbnails")
-                                ?.optJSONObject(0)
-                                ?.optJSONArray("thumbnails")
-                        )
-                        val item = AudioTrackItem(
-                            id = "yt_pl_$plId",
-                            titleAr = title.trim(),
-                            artistAr = owner.ifBlank { "قائمة تشغيل" },
-                            subtitleAr = if (count.isNotEmpty()) "$count مقطع" else "قائمة تشغيل",
-                            category = AudioTrackCategory.ONLINE_SEARCH,
-                            streamUrl = "mochy://yt/playlist/$plId",
-                            artworkRes = R.drawable.img_wallpaper_quran_1798542812053,
-                            artworkUrl = thumb,
-                            albumAr = title.trim(),
-                            codecBadge = "YT",
-                            sourceTag = "youtube"
-                        )
-                        if (seenPlaylists.add(item.id)) playlists.add(item)
-                    }
-                }
+        for (arr in sectionArrays) {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                collectWebRenderers(
+                    node = obj,
+                    tracks = tracks,
+                    artists = artists,
+                    playlists = playlists,
+                    seenTracks = seenTracks,
+                    seenArtists = seenArtists,
+                    seenPlaylists = seenPlaylists,
+                    depth = 0
+                )
             }
         }
 
         return OnlineSearchResponse(
-            topResult = pickBestTopResult(query, tracks),
+            topResult = pickBestTopResult(query, tracks) ?: artists.firstOrNull() ?: playlists.firstOrNull(),
             tracks = tracks,
             artists = artists,
             playlists = playlists
         )
     }
 
+    private fun collectWebRenderers(
+        node: JSONObject,
+        tracks: MutableList<AudioTrackItem>,
+        artists: MutableList<AudioTrackItem>,
+        playlists: MutableList<AudioTrackItem>,
+        seenTracks: MutableSet<String>,
+        seenArtists: MutableSet<String>,
+        seenPlaylists: MutableSet<String>,
+        depth: Int,
+        fallbackArtist: String = "",
+        fallbackThumb: String? = null
+    ) {
+        if (depth > 12) return
+
+        // Leaf video renderers
+        node.optJSONObject("videoRenderer")?.let { vr ->
+            parseWebVideoRenderer(vr, fallbackArtist, fallbackThumb)?.let { item ->
+                if (seenTracks.add(trackDedupKey(item))) tracks.add(item)
+            }
+        }
+        node.optJSONObject("compactVideoRenderer")?.let { cvr ->
+            parseWebVideoRenderer(cvr, fallbackArtist, fallbackThumb)?.let { item ->
+                if (seenTracks.add(trackDedupKey(item))) tracks.add(item)
+            }
+        }
+        node.optJSONObject("videoWithContextRenderer")?.let { vwcr ->
+            parseWebVideoRenderer(vwcr, fallbackArtist, fallbackThumb)?.let { item ->
+                if (seenTracks.add(trackDedupKey(item))) tracks.add(item)
+            }
+        }
+        node.optJSONObject("gridVideoRenderer")?.let { gvr ->
+            parseWebVideoRenderer(gvr, fallbackArtist, fallbackThumb)?.let { item ->
+                if (seenTracks.add(trackDedupKey(item))) tracks.add(item)
+            }
+        }
+        node.optJSONObject("playlistVideoRenderer")?.let { pvr ->
+            parsePlaylistVideoRenderer(pvr, fallbackArtist, fallbackThumb)?.let { item ->
+                if (seenTracks.add(trackDedupKey(item))) tracks.add(item)
+            }
+        }
+        node.optJSONObject("playlistPanelVideoRenderer")?.let { ppvr ->
+            parsePlaylistPanelVideoRenderer(ppvr, fallbackArtist)?.let { item ->
+                if (seenTracks.add(trackDedupKey(item))) tracks.add(item)
+            }
+        }
+        node.optJSONObject("playlistPanelVideoWrapperRenderer")
+            ?.optJSONObject("primaryRenderer")
+            ?.optJSONObject("playlistPanelVideoRenderer")
+            ?.let { ppvr ->
+                parsePlaylistPanelVideoRenderer(ppvr, fallbackArtist)?.let { item ->
+                    if (seenTracks.add(trackDedupKey(item))) tracks.add(item)
+                }
+            }
+
+        // Leaf channel renderers
+        (node.optJSONObject("channelRenderer") ?: node.optJSONObject("compactChannelRenderer"))?.let { cr ->
+            parseWebChannelRenderer(cr)?.let { item ->
+                if (seenArtists.add(artistDedupKey(item))) artists.add(item)
+            }
+        }
+
+        // Leaf playlist renderers
+        (node.optJSONObject("playlistRenderer")
+            ?: node.optJSONObject("compactPlaylistRenderer")
+            ?: node.optJSONObject("gridPlaylistRenderer"))?.let { pr ->
+            parseWebPlaylistRenderer(pr)?.let { item ->
+                if (seenPlaylists.add(playlistDedupKey(item))) playlists.add(item)
+            }
+        }
+
+        // Modern 2025/2026 YouTube unified lockupViewModel (videos, playlists, podcasts, channels)
+        node.optJSONObject("lockupViewModel")?.let { lvm ->
+            parseLockupViewModel(
+                lvm = lvm,
+                fallbackArtist = fallbackArtist,
+                fallbackThumb = fallbackThumb,
+                tracks = tracks,
+                artists = artists,
+                playlists = playlists,
+                seenTracks = seenTracks,
+                seenArtists = seenArtists,
+                seenPlaylists = seenPlaylists
+            )
+        }
+
+        // YTM browse list item renderer (when parsing browse/playlist/artist pages)
+        node.optJSONObject("musicResponsiveListItemRenderer")?.let { mrlir ->
+            parseYtmBrowseTrackItem(mrlir, fallbackArtist, fallbackThumb)?.let { item ->
+                if (seenTracks.add(trackDedupKey(item))) tracks.add(item)
+            }
+        }
+        node.optJSONObject("musicTwoRowItemRenderer")?.let { mtrir ->
+            parseYtmTwoRowTrackItem(mtrir, fallbackArtist, fallbackThumb)?.let { item ->
+                if (seenTracks.add(trackDedupKey(item))) tracks.add(item)
+            }
+        }
+
+        // Container wrappers — recurse cleanly
+        node.optJSONObject("itemSectionRenderer")?.optJSONArray("contents")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.let { child ->
+                    collectWebRenderers(
+                        child, tracks, artists, playlists, seenTracks, seenArtists, seenPlaylists,
+                        depth + 1, fallbackArtist, fallbackThumb
+                    )
+                }
+            }
+        }
+
+        node.optJSONObject("shelfRenderer")?.optJSONObject("content")?.let { content ->
+            val shelfArrays = listOfNotNull(
+                content.optJSONObject("verticalListRenderer")?.optJSONArray("items"),
+                content.optJSONObject("horizontalListRenderer")?.optJSONArray("items"),
+                content.optJSONObject("expandedShelfContentsRenderer")?.optJSONArray("items"),
+                content.optJSONObject("gridRenderer")?.optJSONArray("items")
+            )
+            for (arr in shelfArrays) {
+                for (i in 0 until arr.length()) {
+                    arr.optJSONObject(i)?.let { child ->
+                        collectWebRenderers(
+                            child, tracks, artists, playlists, seenTracks, seenArtists, seenPlaylists,
+                            depth + 1, fallbackArtist, fallbackThumb
+                        )
+                    }
+                }
+            }
+        }
+
+        node.optJSONObject("richItemRenderer")?.optJSONObject("content")?.let { content ->
+            collectWebRenderers(
+                content, tracks, artists, playlists, seenTracks, seenArtists, seenPlaylists,
+                depth + 1, fallbackArtist, fallbackThumb
+            )
+        }
+
+        node.optJSONObject("richSectionRenderer")?.optJSONObject("content")?.let { content ->
+            content.optJSONObject("richShelfRenderer")?.optJSONArray("contents")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    arr.optJSONObject(i)?.let { child ->
+                        collectWebRenderers(
+                            child, tracks, artists, playlists, seenTracks, seenArtists, seenPlaylists,
+                            depth + 1, fallbackArtist, fallbackThumb
+                        )
+                    }
+                }
+            }
+        }
+
+        val containerArrays = listOfNotNull(
+            node.optJSONObject("richGridRenderer")?.optJSONArray("contents"),
+            node.optJSONObject("gridRenderer")?.optJSONArray("items"),
+            node.optJSONObject("playlistVideoListRenderer")?.optJSONArray("contents"),
+            node.optJSONObject("musicPlaylistShelfRenderer")?.optJSONArray("contents"),
+            node.optJSONObject("musicShelfRenderer")?.optJSONArray("contents"),
+            node.optJSONObject("musicCarouselShelfRenderer")?.optJSONArray("contents"),
+            node.optJSONObject("compactAutoplayRenderer")?.optJSONArray("contents"),
+            node.optJSONObject("sectionListRenderer")?.optJSONArray("contents")
+        )
+        for (arr in containerArrays) {
+            for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.let { child ->
+                    collectWebRenderers(
+                        child, tracks, artists, playlists, seenTracks, seenArtists, seenPlaylists,
+                        depth + 1, fallbackArtist, fallbackThumb
+                    )
+                }
+            }
+        }
+    }
+
+    private fun parseWebVideoRenderer(
+        vr: JSONObject,
+        fallbackArtist: String = "",
+        fallbackThumb: String? = null
+    ): AudioTrackItem? {
+        val videoId = vr.optCleanString("videoId")
+        if (!VIDEO_ID_REGEX.matches(videoId)) return null
+
+        val title = extractText(vr.optJSONObject("title"))
+            .ifBlank { extractText(vr.optJSONObject("headline")) }
+        if (title.isEmpty()) return null
+
+        val artist = extractText(vr.optJSONObject("ownerText"))
+            .ifBlank { extractText(vr.optJSONObject("shortBylineText")) }
+            .ifBlank { extractText(vr.optJSONObject("longBylineText")) }
+            .ifBlank { fallbackArtist }
+
+        val lengthText = extractText(vr.optJSONObject("lengthText"))
+        val durationSec = parseDurationToSeconds(lengthText)
+            .takeIf { it > 0 }
+            ?: extractOverlayDurationSeconds(vr)
+        val isLive = durationSec == 0 && hasLiveBadge(vr)
+
+        val views = extractText(vr.optJSONObject("shortViewCountText"))
+            .ifBlank { extractText(vr.optJSONObject("viewCountText")) }
+        val published = extractText(vr.optJSONObject("publishedTimeText"))
+        val subtitle = listOf(views, published)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString(" • ")
+            .ifBlank { if (isLive) "بث مباشر" else "يوتيوب" }
+
+        val thumbUrl = extractBestThumbnail(vr.optJSONObject("thumbnail")?.optJSONArray("thumbnails"))
+            ?: fallbackThumb
+            ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+
+        return buildYouTubeTrack(
+            videoId = videoId,
+            title = title,
+            artist = artist,
+            subtitle = subtitle,
+            album = null,
+            durationSec = durationSec,
+            isLive = isLive,
+            thumbUrl = thumbUrl
+        )
+    }
+
+    private fun parsePlaylistVideoRenderer(
+        pvr: JSONObject,
+        fallbackArtist: String = "",
+        fallbackThumb: String? = null
+    ): AudioTrackItem? {
+        val videoId = pvr.optCleanString("videoId")
+        if (!VIDEO_ID_REGEX.matches(videoId)) return null
+        val title = extractText(pvr.optJSONObject("title"))
+        if (title.isEmpty()) return null
+
+        val artist = extractText(pvr.optJSONObject("shortBylineText"))
+            .ifBlank { extractText(pvr.optJSONObject("longBylineText")) }
+            .ifBlank { fallbackArtist }
+        val durationSec = pvr.optCleanString("lengthSeconds").toIntOrNull()?.takeIf { it > 0 }
+            ?: parseDurationToSeconds(extractText(pvr.optJSONObject("lengthText")))
+            .takeIf { it > 0 }
+            ?: extractOverlayDurationSeconds(pvr)
+        val isLive = durationSec == 0 && hasLiveBadge(pvr)
+        val thumbUrl = extractBestThumbnail(pvr.optJSONObject("thumbnail")?.optJSONArray("thumbnails"))
+            ?: fallbackThumb
+            ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+
+        return buildYouTubeTrack(
+            videoId = videoId,
+            title = title,
+            artist = artist,
+            subtitle = if (isLive) "بث مباشر" else "قائمة يوتيوب",
+            album = null,
+            durationSec = durationSec,
+            isLive = isLive,
+            thumbUrl = thumbUrl
+        )
+    }
+
+    private fun parsePlaylistPanelVideoRenderer(
+        panelVideo: JSONObject,
+        fallbackArtist: String = ""
+    ): AudioTrackItem? {
+        val vid = panelVideo.optCleanString("videoId")
+        if (!VIDEO_ID_REGEX.matches(vid)) return null
+        val title = extractText(panelVideo.optJSONObject("title"))
+        if (title.isEmpty()) return null
+
+        val bylineRuns = panelVideo.optJSONObject("longBylineText")?.optJSONArray("runs")
+            ?: panelVideo.optJSONObject("shortBylineText")?.optJSONArray("runs")
+        val meta = parseMetaRuns(bylineRuns)
+        val lengthText = extractText(panelVideo.optJSONObject("lengthText"))
+        val durationSec = parseDurationToSeconds(lengthText).takeIf { it > 0 } ?: meta.durationSec
+        val thumbUrl = extractBestThumbnail(panelVideo.optJSONObject("thumbnail")?.optJSONArray("thumbnails"))
+
+        return buildYouTubeTrack(
+            videoId = vid,
+            title = title,
+            artist = meta.artist.ifBlank { fallbackArtist },
+            subtitle = meta.subtitle.ifBlank { "راديو تلقائي • يوتيوب" },
+            album = meta.album,
+            durationSec = durationSec,
+            isLive = meta.isLive,
+            thumbUrl = thumbUrl
+        )
+    }
+
+    private fun parseWebChannelRenderer(cr: JSONObject): AudioTrackItem? {
+        val chId = cr.optCleanString("channelId")
+            .ifEmpty {
+                cr.optJSONObject("navigationEndpoint")
+                    ?.optJSONObject("browseEndpoint")
+                    ?.optCleanString("browseId")
+                    .orEmpty()
+            }
+        val title = extractText(cr.optJSONObject("title"))
+            .ifBlank { extractText(cr.optJSONObject("displayName")) }
+        if (chId.isEmpty() || title.isBlank()) return null
+
+        val sub = extractText(cr.optJSONObject("subscriberCountText"))
+            .ifBlank { extractText(cr.optJSONObject("videoCountText")) }
+        val thumb = extractBestThumbnail(cr.optJSONObject("thumbnail")?.optJSONArray("thumbnails"))
+        return AudioTrackItem(
+            id = "yt_artist_$chId",
+            titleAr = title,
+            artistAr = title,
+            subtitleAr = sub.ifBlank { "قناة يوتيوب" },
+            category = AudioTrackCategory.ONLINE_SEARCH,
+            streamUrl = "mochy://yt/browse/$chId",
+            artworkRes = R.drawable.img_wallpaper_quran_1798542812053,
+            artworkUrl = thumb,
+            codecBadge = "YT",
+            sourceTag = "youtube"
+        )
+    }
+
+    private fun parseWebPlaylistRenderer(pr: JSONObject): AudioTrackItem? {
+        val plId = pr.optCleanString("playlistId")
+        val title = extractText(pr.optJSONObject("title"))
+        if (plId.isEmpty() || title.isBlank()) return null
+
+        val count = pr.optCleanString("videoCount")
+            .ifEmpty { extractText(pr.optJSONObject("videoCountShortText")) }
+            .ifEmpty { extractText(pr.optJSONObject("videoCountText")) }
+        val owner = extractText(pr.optJSONObject("shortBylineText"))
+            .ifBlank { extractText(pr.optJSONObject("longBylineText")) }
+        val thumb = extractBestThumbnail(
+            pr.optJSONArray("thumbnails")
+                ?.optJSONObject(0)
+                ?.optJSONArray("thumbnails")
+                ?: pr.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+        )
+        return AudioTrackItem(
+            id = "yt_pl_$plId",
+            titleAr = title,
+            artistAr = owner.ifBlank { "قائمة تشغيل" },
+            subtitleAr = when {
+                count.isEmpty() -> "قائمة تشغيل"
+                count.all { it.isDigit() } -> "$count مقطع"
+                else -> count
+            },
+            category = AudioTrackCategory.ONLINE_SEARCH,
+            streamUrl = "mochy://yt/playlist/$plId",
+            artworkRes = R.drawable.img_wallpaper_quran_1798542812053,
+            artworkUrl = thumb,
+            albumAr = title,
+            codecBadge = "YT",
+            sourceTag = "youtube"
+        )
+    }
+
+    private fun parseLockupViewModel(
+        lvm: JSONObject,
+        fallbackArtist: String,
+        fallbackThumb: String?,
+        tracks: MutableList<AudioTrackItem>,
+        artists: MutableList<AudioTrackItem>,
+        playlists: MutableList<AudioTrackItem>,
+        seenTracks: MutableSet<String>,
+        seenArtists: MutableSet<String>,
+        seenPlaylists: MutableSet<String>
+    ) {
+        val contentId = lvm.optCleanString("contentId")
+        val contentType = lvm.optCleanString("contentType").uppercase(Locale.ROOT)
+        val innerCmd = lvm.optJSONObject("rendererContext")
+            ?.optJSONObject("commandContext")
+            ?.optJSONObject("onTap")
+            ?.optJSONObject("innertubeCommand")
+
+        val watchEndpoint = innerCmd?.optJSONObject("watchEndpoint")
+        val browseEndpoint = innerCmd?.optJSONObject("browseEndpoint")
+        val watchVideoId = watchEndpoint?.optCleanString("videoId").orEmpty()
+        val watchPlaylistId = watchEndpoint?.optCleanString("playlistId").orEmpty()
+        val browseId = browseEndpoint?.optCleanString("browseId").orEmpty()
+
+        val metaVm = lvm.optJSONObject("metadata")?.optJSONObject("lockupMetadataViewModel") ?: return
+        val title = metaVm.optJSONObject("title")?.optCleanString("content").orEmpty()
+        if (title.isEmpty()) return
+
+        // Extract metadata text parts from metadataRows
+        val metaParts = ArrayList<String>()
+        val rows = metaVm.optJSONObject("metadata")
+            ?.optJSONObject("contentMetadataViewModel")
+            ?.optJSONArray("metadataRows")
+        if (rows != null) {
+            for (r in 0 until rows.length()) {
+                val parts = rows.optJSONObject(r)?.optJSONArray("metadataParts") ?: continue
+                for (p in 0 until parts.length()) {
+                    val text = parts.optJSONObject(p)?.optJSONObject("text")?.optCleanString("content").orEmpty()
+                    if (text.isNotEmpty() && text != "•" && text != "·") {
+                        metaParts.add(text)
+                    }
+                }
+            }
+        }
+
+        // Extract thumbnail & badge text (duration / video count / LIVE)
+        val contentImage = lvm.optJSONObject("contentImage")
+        val thumbVm = contentImage?.optJSONObject("thumbnailViewModel")
+            ?: contentImage?.optJSONObject("collectionThumbnailViewModel")
+                ?.optJSONObject("primaryThumbnail")
+                ?.optJSONObject("thumbnailViewModel")
+        val thumbUrl = extractBestThumbnail(thumbVm?.optJSONObject("image")?.optJSONArray("sources"))
+            ?: fallbackThumb
+
+        var badgeDurationSec = 0
+        var badgeLive = false
+        var badgeCountText = ""
+        val overlays = thumbVm?.optJSONArray("overlays")
+        if (overlays != null) {
+            for (o in 0 until overlays.length()) {
+                val overlayObj = overlays.optJSONObject(o) ?: continue
+                val badges = overlayObj.optJSONObject("thumbnailOverlayBadgeViewModel")
+                    ?.optJSONArray("thumbnailBadges")
+                    ?: overlayObj.optJSONObject("thumbnailBottomOverlayViewModel")
+                        ?.optJSONArray("badges")
+                    ?: continue
+                for (b in 0 until badges.length()) {
+                    val badgeText = badges.optJSONObject(b)
+                        ?.optJSONObject("thumbnailBadgeViewModel")
+                        ?.optCleanString("text")
+                        .orEmpty()
+                    if (badgeText.isEmpty()) continue
+                    val dur = parseDurationToSeconds(badgeText)
+                    when {
+                        dur > 0 && badgeDurationSec == 0 -> badgeDurationSec = dur
+                        isLiveLabel(badgeText) -> badgeLive = true
+                        badgeCountText.isEmpty() -> badgeCountText = badgeText
+                    }
+                }
+            }
+        }
+
+        val cleanParts = metaParts.filterNot { isGenericTypeLabel(it) }
+        val primaryAuthor = cleanParts.firstOrNull().orEmpty().ifBlank { fallbackArtist }
+        val restSubtitle = cleanParts.drop(1).joinToString(" • ")
+
+        val isPlaylist = contentType.contains("PLAYLIST") ||
+            contentType.contains("PODCAST") ||
+            contentType.contains("ALBUM") ||
+            browseId.startsWith("VL") ||
+            (watchPlaylistId.isNotEmpty() && !contentType.contains("VIDEO")) ||
+            contentId.startsWith("PL") ||
+            contentId.startsWith("OLAK") ||
+            contentId.startsWith("RD")
+
+        val isChannel = !isPlaylist && (
+            contentType.contains("CHANNEL") ||
+                browseId.startsWith("UC") ||
+                contentId.startsWith("UC")
+            )
+
+        when {
+            isPlaylist -> {
+                val plId = watchPlaylistId
+                    .ifEmpty { browseId.removePrefix("VL") }
+                    .ifEmpty { contentId.removePrefix("VL") }
+                if (plId.isEmpty()) return
+                val sub = listOf(badgeCountText, restSubtitle)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" • ")
+                    .ifBlank { "قائمة تشغيل" }
+                val item = AudioTrackItem(
+                    id = "yt_pl_$plId",
+                    titleAr = title,
+                    artistAr = primaryAuthor.ifBlank { "قائمة تشغيل" },
+                    subtitleAr = sub,
+                    category = AudioTrackCategory.ONLINE_SEARCH,
+                    streamUrl = "mochy://yt/playlist/$plId",
+                    artworkRes = R.drawable.img_wallpaper_quran_1798542812053,
+                    artworkUrl = thumbUrl,
+                    albumAr = title,
+                    codecBadge = "YT",
+                    sourceTag = "youtube"
+                )
+                if (seenPlaylists.add(playlistDedupKey(item))) playlists.add(item)
+            }
+
+            isChannel -> {
+                val chId = browseId.ifEmpty { contentId }
+                if (chId.isEmpty()) return
+                val item = AudioTrackItem(
+                    id = "yt_artist_$chId",
+                    titleAr = title,
+                    artistAr = title,
+                    subtitleAr = cleanParts.joinToString(" • ").ifBlank { "قناة يوتيوب" },
+                    category = AudioTrackCategory.ONLINE_SEARCH,
+                    streamUrl = "mochy://yt/browse/$chId",
+                    artworkRes = R.drawable.img_wallpaper_quran_1798542812053,
+                    artworkUrl = thumbUrl,
+                    codecBadge = "YT",
+                    sourceTag = "youtube"
+                )
+                if (seenArtists.add(artistDedupKey(item))) artists.add(item)
+            }
+
+            else -> {
+                val vid = watchVideoId.takeIf { VIDEO_ID_REGEX.matches(it) }
+                    ?: contentId.takeIf { VIDEO_ID_REGEX.matches(it) }
+                    ?: return
+                val item = buildYouTubeTrack(
+                    videoId = vid,
+                    title = title,
+                    artist = primaryAuthor,
+                    subtitle = restSubtitle.ifBlank { if (badgeLive) "بث مباشر" else "يوتيوب" },
+                    album = null,
+                    durationSec = badgeDurationSec,
+                    isLive = badgeLive,
+                    thumbUrl = thumbUrl
+                )
+                if (seenTracks.add(trackDedupKey(item))) tracks.add(item)
+            }
+        }
+    }
+
+    private fun parseYtmBrowseTrackItem(
+        renderer: JSONObject,
+        fallbackArtist: String,
+        fallbackThumb: String?
+    ): AudioTrackItem? {
+        val flexColumns = renderer.optJSONArray("flexColumns") ?: return null
+        if (flexColumns.length() == 0) return null
+
+        val col0Runs = flexColumns.optJSONObject(0)
+            ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
+            ?.optJSONObject("text")
+            ?.optJSONArray("runs")
+        val title = joinRuns(col0Runs).trim()
+        if (title.isEmpty()) return null
+
+        val videoId = renderer.optJSONObject("playlistItemData")?.optCleanString("videoId")
+            ?.takeIf { VIDEO_ID_REGEX.matches(it) }
+            ?: renderer.optJSONObject("overlay")
+                ?.optJSONObject("musicItemThumbnailOverlayRenderer")
+                ?.optJSONObject("content")
+                ?.optJSONObject("musicPlayButtonRenderer")
+                ?.optJSONObject("playNavigationEndpoint")
+                ?.optJSONObject("watchEndpoint")
+                ?.optCleanString("videoId")
+                ?.takeIf { VIDEO_ID_REGEX.matches(it) }
+            ?: col0Runs?.optJSONObject(0)
+                ?.optJSONObject("navigationEndpoint")
+                ?.optJSONObject("watchEndpoint")
+                ?.optCleanString("videoId")
+                ?.takeIf { VIDEO_ID_REGEX.matches(it) }
+            ?: renderer.optJSONObject("navigationEndpoint")
+                ?.optJSONObject("watchEndpoint")
+                ?.optCleanString("videoId")
+                ?.takeIf { VIDEO_ID_REGEX.matches(it) }
+            ?: return null
+
+        val col1Runs = flexColumns.optJSONObject(1)
+            ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
+            ?.optJSONObject("text")
+            ?.optJSONArray("runs")
+        val col2Runs = flexColumns.optJSONObject(2)
+            ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
+            ?.optJSONObject("text")
+            ?.optJSONArray("runs")
+        val meta = parseMetaRuns(col1Runs, col2Runs)
+
+        var durationSec = meta.durationSec
+        if (durationSec == 0) {
+            val fixedCols = renderer.optJSONArray("fixedColumns")
+            if (fixedCols != null) {
+                for (i in 0 until fixedCols.length()) {
+                    val textObj = fixedCols.optJSONObject(i)
+                        ?.optJSONObject("musicResponsiveListItemFixedColumnRenderer")
+                        ?.optJSONObject("text")
+                    val dur = parseDurationToSeconds(extractText(textObj))
+                    if (dur > 0) {
+                        durationSec = dur
+                        break
+                    }
+                }
+            }
+        }
+
+        val thumbUrl = extractBestThumbnail(
+            renderer.optJSONObject("thumbnail")
+                ?.optJSONObject("musicThumbnailRenderer")
+                ?.optJSONObject("thumbnail")
+                ?.optJSONArray("thumbnails")
+        ) ?: fallbackThumb
+
+        return buildYouTubeTrack(
+            videoId = videoId,
+            title = title,
+            artist = meta.artist.ifBlank { fallbackArtist },
+            subtitle = meta.subtitle.ifBlank { "قائمة تشغيل" },
+            album = meta.album,
+            durationSec = durationSec,
+            isLive = meta.isLive,
+            thumbUrl = thumbUrl
+        )
+    }
+
+    private fun parseYtmTwoRowTrackItem(
+        renderer: JSONObject,
+        fallbackArtist: String,
+        fallbackThumb: String?
+    ): AudioTrackItem? {
+        val videoId = renderer.optJSONObject("navigationEndpoint")
+            ?.optJSONObject("watchEndpoint")
+            ?.optCleanString("videoId")
+            ?.takeIf { VIDEO_ID_REGEX.matches(it) }
+            ?: renderer.optJSONObject("thumbnailOverlay")
+                ?.optJSONObject("musicItemThumbnailOverlayRenderer")
+                ?.optJSONObject("content")
+                ?.optJSONObject("musicPlayButtonRenderer")
+                ?.optJSONObject("playNavigationEndpoint")
+                ?.optJSONObject("watchEndpoint")
+                ?.optCleanString("videoId")
+                ?.takeIf { VIDEO_ID_REGEX.matches(it) }
+            ?: return null
+
+        val title = extractText(renderer.optJSONObject("title"))
+        if (title.isEmpty()) return null
+        val meta = parseMetaRuns(renderer.optJSONObject("subtitle")?.optJSONArray("runs"))
+        val thumbUrl = extractBestThumbnail(
+            renderer.optJSONObject("thumbnailRenderer")
+                ?.optJSONObject("musicThumbnailRenderer")
+                ?.optJSONObject("thumbnail")
+                ?.optJSONArray("thumbnails")
+        ) ?: fallbackThumb
+
+        return buildYouTubeTrack(
+            videoId = videoId,
+            title = title,
+            artist = meta.artist.ifBlank { fallbackArtist },
+            subtitle = meta.subtitle.ifBlank { "يوتيوب" },
+            album = meta.album,
+            durationSec = meta.durationSec,
+            isLive = meta.isLive,
+            thumbUrl = thumbUrl
+        )
+    }
+
     // -----------------------------------------------------------------------------------------
-    // Public API: Multi-Client InnerTube Audio Stream Resolver
+    // Public API: Online Playlist & Channel Track Loaders
+    // -----------------------------------------------------------------------------------------
+
+    suspend fun fetchOnlinePlaylistTracks(
+        playlistId: String,
+        fallbackTitle: String = "",
+        limit: Int = 35
+    ): List<AudioTrackItem> = withContext(Dispatchers.IO) {
+        val safeLimit = limit.coerceIn(1, 80)
+        val cleanId = playlistId.trim()
+            .removePrefix("mochy://yt/playlist/")
+            .removePrefix("yt_pl_")
+            .trim()
+
+        if (cleanId.isNotEmpty()) {
+            val browseId = when {
+                cleanId.startsWith("VL") -> cleanId
+                cleanId.startsWith("MPREb_") -> cleanId
+                else -> "VL$cleanId"
+            }
+
+            val (webTracks, ytmTracks) = coroutineScope {
+                val webDef = async {
+                    try {
+                        val payload = JSONObject().apply {
+                            put("browseId", browseId)
+                            put("context", buildWebContext())
+                        }
+                        val raw = postJson(YT_WEB_BROWSE_URL, payload, webHeaders())
+                        if (raw != null) extractTracksFromBrowseJson(raw, safeLimit) else emptyList()
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        emptyList()
+                    }
+                }
+                val ytmDef = async {
+                    try {
+                        val payload = JSONObject().apply {
+                            put("browseId", browseId)
+                            put("context", buildWebRemixContext())
+                        }
+                        val raw = postJson(YTM_BROWSE_URL, payload, webRemixHeaders())
+                        if (raw != null) extractTracksFromBrowseJson(raw, safeLimit) else emptyList()
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        emptyList()
+                    }
+                }
+                webDef.await() to ytmDef.await()
+            }
+
+            val combined = if (cleanId.startsWith("MPREb_") || cleanId.startsWith("OLAK")) {
+                deduplicateByKey(ytmTracks + webTracks, ::trackDedupKey)
+            } else {
+                deduplicateByKey(webTracks + ytmTracks, ::trackDedupKey)
+            }
+            if (combined.isNotEmpty()) {
+                return@withContext combined.take(safeLimit)
+            }
+        }
+
+        if (fallbackTitle.isNotBlank()) {
+            return@withContext searchOnline(fallbackTitle, MochySearchFilter.ALL).tracks.take(safeLimit)
+        }
+        emptyList()
+    }
+
+    suspend fun fetchOnlineChannelTracks(
+        channelId: String,
+        channelName: String,
+        limit: Int = 30
+    ): List<AudioTrackItem> = withContext(Dispatchers.IO) {
+        val safeLimit = limit.coerceIn(1, 60)
+        val cleanChannelId = channelId.trim()
+            .removePrefix("mochy://yt/browse/")
+            .removePrefix("yt_artist_")
+            .trim()
+        val cleanName = channelName.trim()
+
+        val (webBrowseTracks, ytmBrowseTracks, webSearchTracks) = coroutineScope {
+            val webBrowseDef = async<List<AudioTrackItem>> {
+                if (cleanChannelId.isEmpty()) return@async emptyList()
+                try {
+                    // Request the channel's Videos tab first ("EgZ2aWRlb3PyBgQKAjoA")
+                    val videosPayload = JSONObject().apply {
+                        put("browseId", cleanChannelId)
+                        put("params", "EgZ2aWRlb3PyBgQKAjoA")
+                        put("context", buildWebContext())
+                    }
+                    val videosRaw = postJson(YT_WEB_BROWSE_URL, videosPayload, webHeaders())
+                    val videosParsed = if (videosRaw != null) {
+                        extractTracksFromBrowseJson(videosRaw, safeLimit, defaultArtist = cleanName)
+                    } else {
+                        emptyList()
+                    }
+                    if (videosParsed.isNotEmpty()) return@async videosParsed
+
+                    // Fallback to channel Home tab (captures live streams / featured shelves)
+                    val homePayload = JSONObject().apply {
+                        put("browseId", cleanChannelId)
+                        put("context", buildWebContext())
+                    }
+                    val homeRaw = postJson(YT_WEB_BROWSE_URL, homePayload, webHeaders())
+                    if (homeRaw != null) {
+                        extractTracksFromBrowseJson(homeRaw, safeLimit, defaultArtist = cleanName)
+                    } else {
+                        emptyList()
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+            }
+
+            val ytmBrowseDef = async<List<AudioTrackItem>> {
+                if (cleanChannelId.isEmpty()) return@async emptyList()
+                try {
+                    val payload = JSONObject().apply {
+                        put("browseId", cleanChannelId)
+                        put("context", buildWebRemixContext())
+                    }
+                    val raw = postJson(YTM_BROWSE_URL, payload, webRemixHeaders())
+                    if (raw != null) {
+                        extractTracksFromBrowseJson(raw, safeLimit, defaultArtist = cleanName)
+                    } else {
+                        emptyList()
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+            }
+
+            val webSearchDef = async<List<AudioTrackItem>> {
+                if (cleanName.isEmpty()) return@async emptyList()
+                try {
+                    val payload = JSONObject().apply {
+                        put("query", cleanName)
+                        put("context", buildWebContext())
+                    }
+                    val raw = postJson(YT_WEB_SEARCH_URL, payload, webHeaders())
+                    if (raw != null) {
+                        parseYouTubeWebSearchResponse(raw, cleanName).tracks
+                    } else {
+                        emptyList()
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+            }
+
+            Triple(webBrowseDef.await(), ytmBrowseDef.await(), webSearchDef.await())
+        }
+
+        val browseMerged = deduplicateByKey(webBrowseTracks + ytmBrowseTracks, ::trackDedupKey)
+        val finalTracks = if (browseMerged.size >= safeLimit) {
+            browseMerged.take(safeLimit)
+        } else if (browseMerged.size >= 5 || webSearchTracks.isEmpty()) {
+            deduplicateByKey(browseMerged + webSearchTracks, ::trackDedupKey).take(safeLimit)
+        } else {
+            val normName = OfflineQuranStore.normalizeArabicForSearch(cleanName).lowercase(Locale.ROOT)
+            val prioritizedSearch = if (normName.isNotEmpty()) {
+                val matching = webSearchTracks.filter {
+                    val normArtist = OfflineQuranStore.normalizeArabicForSearch(it.artistAr).lowercase(Locale.ROOT)
+                    val normTitle = OfflineQuranStore.normalizeArabicForSearch(it.titleAr).lowercase(Locale.ROOT)
+                    normArtist.contains(normName) || normTitle.contains(normName)
+                }
+                matching + webSearchTracks
+            } else {
+                webSearchTracks
+            }
+            deduplicateByKey(browseMerged + prioritizedSearch, ::trackDedupKey).take(safeLimit)
+        }
+
+        if (cleanName.isEmpty()) {
+            finalTracks
+        } else {
+            finalTracks.map { tr ->
+                if (tr.artistAr.isBlank() || tr.artistAr == "يوتيوب") {
+                    tr.copy(artistAr = cleanName)
+                } else {
+                    tr
+                }
+            }
+        }
+    }
+
+    private fun extractTracksFromBrowseJson(
+        jsonText: String,
+        limit: Int,
+        defaultArtist: String = ""
+    ): List<AudioTrackItem> {
+        val root = JSONObject(jsonText)
+        val tracks = ArrayList<AudioTrackItem>(limit)
+        val artists = ArrayList<AudioTrackItem>()
+        val playlists = ArrayList<AudioTrackItem>()
+        val seenTracks = HashSet<String>(limit * 2)
+        val seenArtists = HashSet<String>()
+        val seenPlaylists = HashSet<String>()
+
+        // Extract optional header artist & thumbnail (crucial for YTM album pages whose tracks omit thumbs)
+        val header = root.optJSONObject("header")
+        val musicHeader = header?.optJSONObject("musicDetailHeaderRenderer")
+            ?: header?.optJSONObject("musicResponsiveHeaderRenderer")
+            ?: header?.optJSONObject("musicImmersiveHeaderRenderer")
+        val headerArtist = defaultArtist.ifBlank {
+            parseMetaRuns(musicHeader?.optJSONObject("subtitle")?.optJSONArray("runs")).artist
+                .ifBlank { extractText(musicHeader?.optJSONObject("straplineTextOne")) }
+                .ifBlank { extractText(header?.optJSONObject("c4TabbedHeaderRenderer")?.optJSONObject("title")) }
+                .ifBlank {
+                    header?.optJSONObject("pageHeaderRenderer")
+                        ?.optJSONObject("pageTitle")
+                        ?.optCleanString("content")
+                        .orEmpty()
+                }
+        }
+        val headerThumb = extractBestThumbnail(
+            musicHeader?.optJSONObject("thumbnail")
+                ?.optJSONObject("croppedSquareThumbnailRenderer")
+                ?.optJSONObject("thumbnail")
+                ?.optJSONArray("thumbnails")
+                ?: musicHeader?.optJSONObject("thumbnail")
+                    ?.optJSONObject("musicThumbnailRenderer")
+                    ?.optJSONObject("thumbnail")
+                    ?.optJSONArray("thumbnails")
+        )
+
+        val contents = root.optJSONObject("contents") ?: return emptyList()
+
+        // Walk all known InnerTube browse root layouts (Web 2-column, YTM 2-column, single-column)
+        val rootsToInspect = ArrayList<JSONObject>()
+        contents.optJSONObject("twoColumnBrowseResultsRenderer")?.let { twoCol ->
+            twoCol.optJSONArray("tabs")?.let { tabs ->
+                for (i in 0 until tabs.length()) {
+                    val tabContent = tabs.optJSONObject(i)
+                        ?.optJSONObject("tabRenderer")
+                        ?.optJSONObject("content")
+                    if (tabContent != null) rootsToInspect.add(tabContent)
+                }
+            }
+            twoCol.optJSONObject("secondaryContents")?.let { rootsToInspect.add(it) }
+        }
+        contents.optJSONObject("singleColumnBrowseResultsRenderer")?.optJSONArray("tabs")?.let { tabs ->
+            for (i in 0 until tabs.length()) {
+                val tabContent = tabs.optJSONObject(i)
+                    ?.optJSONObject("tabRenderer")
+                    ?.optJSONObject("content")
+                if (tabContent != null) rootsToInspect.add(tabContent)
+            }
+        }
+        contents.optJSONObject("sectionListRenderer")?.let { rootsToInspect.add(contents) }
+
+        for (node in rootsToInspect) {
+            collectWebRenderers(
+                node = node,
+                tracks = tracks,
+                artists = artists,
+                playlists = playlists,
+                seenTracks = seenTracks,
+                seenArtists = seenArtists,
+                seenPlaylists = seenPlaylists,
+                depth = 0,
+                fallbackArtist = headerArtist,
+                fallbackThumb = headerThumb
+            )
+            if (tracks.size >= limit) break
+        }
+        return tracks.take(limit)
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Public API: Multi-Client InnerTube Audio Stream Resolver + Piped API Fallback
     // -----------------------------------------------------------------------------------------
 
     suspend fun resolveStream(
@@ -777,59 +1682,85 @@ object MochyOnlineSearchEngine {
 
         val clients = listOf(
             PlayerClientSpec(
+                endpointUrl = YT_PLAYER_URL,
                 userAgent = ANDROID_VR_UA,
                 headers = mapOf(
                     "User-Agent" to ANDROID_VR_UA,
                     "X-YouTube-Client-Name" to "28",
-                    "X-YouTube-Client-Version" to "1.61.48",
-                    "Accept-Language" to "ar-IQ,ar;q=0.9,en;q=0.8"
+                    "X-YouTube-Client-Version" to ANDROID_VR_VERSION,
+                    "Accept-Language" to "ar,en-US;q=0.9,en;q=0.8"
                 ),
                 contextBuilder = {
                     JSONObject().apply {
                         put("client", JSONObject().apply {
                             put("clientName", "ANDROID_VR")
-                            put("clientVersion", "1.61.48")
+                            put("clientVersion", ANDROID_VR_VERSION)
                             put("osName", "Android")
                             put("osVersion", "12L")
                             put("androidSdkVersion", 32)
                             put("deviceMake", "Oculus")
                             put("deviceModel", "Quest 3")
                             put("hl", "ar")
-                            put("gl", "IQ")
+                            put("gl", "US")
                         })
                     }
                 }
             ),
             PlayerClientSpec(
+                endpointUrl = YT_PLAYER_URL,
                 userAgent = IOS_UA,
                 headers = mapOf(
                     "User-Agent" to IOS_UA,
                     "X-YouTube-Client-Name" to "5",
-                    "X-YouTube-Client-Version" to "20.10.4",
-                    "Accept-Language" to "ar-IQ,ar;q=0.9,en;q=0.8"
+                    "X-YouTube-Client-Version" to IOS_VERSION,
+                    "Accept-Language" to "ar,en-US;q=0.9,en;q=0.8"
                 ),
                 contextBuilder = {
                     JSONObject().apply {
                         put("client", JSONObject().apply {
                             put("clientName", "IOS")
-                            put("clientVersion", "20.10.4")
+                            put("clientVersion", IOS_VERSION)
                             put("deviceMake", "Apple")
                             put("deviceModel", "iPhone16,2")
                             put("osName", "iPhone")
                             put("osVersion", "18.3.2.22D82")
                             put("hl", "ar")
-                            put("gl", "IQ")
+                            put("gl", "US")
                         })
                     }
                 }
             ),
             PlayerClientSpec(
+                endpointUrl = YT_PLAYER_URL,
+                userAgent = ANDROID_TESTSUITE_UA,
+                headers = mapOf(
+                    "User-Agent" to ANDROID_TESTSUITE_UA,
+                    "X-YouTube-Client-Name" to "30",
+                    "X-YouTube-Client-Version" to ANDROID_TESTSUITE_VERSION,
+                    "Accept-Language" to "ar,en-US;q=0.9,en;q=0.8"
+                ),
+                contextBuilder = {
+                    JSONObject().apply {
+                        put("client", JSONObject().apply {
+                            put("clientName", "ANDROID_TESTSUITE")
+                            put("clientVersion", ANDROID_TESTSUITE_VERSION)
+                            put("osName", "Android")
+                            put("osVersion", "12")
+                            put("androidSdkVersion", 31)
+                            put("hl", "ar")
+                            put("gl", "US")
+                        })
+                    }
+                }
+            ),
+            PlayerClientSpec(
+                endpointUrl = YT_PLAYER_URL,
                 userAgent = TV_EMBED_UA,
                 headers = mapOf(
                     "User-Agent" to TV_EMBED_UA,
                     "X-YouTube-Client-Name" to "85",
                     "X-YouTube-Client-Version" to "2.0",
-                    "Accept-Language" to "ar-IQ,ar;q=0.9,en;q=0.8"
+                    "Accept-Language" to "ar,en-US;q=0.9,en;q=0.8"
                 ),
                 contextBuilder = {
                     JSONObject().apply {
@@ -837,7 +1768,7 @@ object MochyOnlineSearchEngine {
                             put("clientName", "TVHTML5_SIMPLY_EMBEDDED_PLAYER")
                             put("clientVersion", "2.0")
                             put("hl", "ar")
-                            put("gl", "IQ")
+                            put("gl", "US")
                         })
                         put("thirdParty", JSONObject().apply {
                             put("embedUrl", "https://www.youtube.com/")
@@ -846,6 +1777,7 @@ object MochyOnlineSearchEngine {
                 }
             ),
             PlayerClientSpec(
+                endpointUrl = YTM_PLAYER_URL,
                 userAgent = WEB_REMIX_UA,
                 headers = webRemixHeaders(),
                 contextBuilder = { buildWebRemixContext() }
@@ -860,15 +1792,9 @@ object MochyOnlineSearchEngine {
                     put("racyCheckOk", true)
                     put("context", spec.contextBuilder())
                 }
-                val raw = postJson(YT_PLAYER_URL, payload, spec.headers) ?: continue
+                val raw = postJson(spec.endpointUrl, payload, spec.headers) ?: continue
                 val resolved = parsePlayerAudioStream(raw, spec.userAgent) ?: continue
-                if (streamCache.size >= MAX_STREAM_CACHE_SIZE) {
-                    pruneExpiredStreams()
-                    if (streamCache.size >= MAX_STREAM_CACHE_SIZE) {
-                        streamCache.clear()
-                    }
-                }
-                streamCache[cleanId] = resolved
+                cacheResolvedStream(cleanId, resolved)
                 return@withContext resolved
             } catch (ce: CancellationException) {
                 throw ce
@@ -876,7 +1802,121 @@ object MochyOnlineSearchEngine {
                 // Try next client in the fallback chain
             }
         }
+
+        // Clean fallback to public Piped API if all InnerTube player clients fail
+        resolveStreamViaPiped(cleanId)?.let { pipedStream ->
+            cacheResolvedStream(cleanId, pipedStream)
+            return@withContext pipedStream
+        }
+
         null
+    }
+
+    private fun cacheResolvedStream(cleanId: String, resolved: ResolvedAudioStream) {
+        if (streamCache.size >= MAX_STREAM_CACHE_SIZE) {
+            pruneExpiredStreams()
+            if (streamCache.size >= MAX_STREAM_CACHE_SIZE) {
+                streamCache.clear()
+            }
+        }
+        streamCache[cleanId] = resolved
+    }
+
+    private fun resolveStreamViaPiped(cleanId: String): ResolvedAudioStream? {
+        val headers = mapOf(
+            "User-Agent" to WEB_UA,
+            "Accept" to "application/json"
+        )
+        for (baseUrl in PIPED_API_INSTANCES) {
+            try {
+                val raw = getText("$baseUrl/streams/$cleanId", headers) ?: continue
+                val root = JSONObject(raw)
+                val durationSec = root.optInt("duration", 0).coerceAtLeast(0)
+                val expiresAtMs = System.currentTimeMillis() + 2L * 3600_000L
+
+                val audioStreams = root.optJSONArray("audioStreams")
+                if (audioStreams != null && audioStreams.length() > 0) {
+                    var bestUnderCap: CandidateFormat? = null
+                    var bestOverCap: CandidateFormat? = null
+
+                    for (i in 0 until audioStreams.length()) {
+                        val fmt = audioStreams.optJSONObject(i) ?: continue
+                        val url = fmt.optCleanString("url")
+                        if (url.isEmpty()) continue
+                        val rawMime = fmt.optCleanString("mimeType").ifEmpty { "audio/mp4" }
+                        val lowerMime = rawMime.lowercase(Locale.ROOT)
+                        val bitrateBps = fmt.optInt("bitrate", 128_000)
+                        val kbps = (bitrateBps / 1000).coerceAtLeast(32)
+                        val codecBadge = when {
+                            lowerMime.contains("opus") || fmt.optCleanString("codec").contains("opus", ignoreCase = true) -> "OPUS"
+                            lowerMime.contains("mp4") || lowerMime.contains("aac") || lowerMime.contains("m4a") -> "AAC"
+                            else -> "MP4"
+                        }
+                        val priority = when {
+                            lowerMime.contains("audio/mp4") || lowerMime.contains("m4a") -> 2
+                            lowerMime.contains("opus") -> 1
+                            else -> 0
+                        }
+                        val contentLength = fmt.optLong("contentLength", -1L).takeIf { it > 0L }
+                        val candidate = CandidateFormat(
+                            url = url,
+                            mimeType = rawMime.substringBefore(';').trim(),
+                            codecBadge = codecBadge,
+                            kbps = kbps,
+                            priority = priority,
+                            durationSec = durationSec,
+                            contentLength = contentLength
+                        )
+                        if (kbps <= 256) {
+                            val prev = bestUnderCap
+                            if (prev == null || kbps > prev.kbps || (kbps == prev.kbps && priority > prev.priority)) {
+                                bestUnderCap = candidate
+                            }
+                        } else {
+                            val prev = bestOverCap
+                            if (prev == null || kbps < prev.kbps || (kbps == prev.kbps && priority > prev.priority)) {
+                                bestOverCap = candidate
+                            }
+                        }
+                    }
+
+                    val winner = bestUnderCap ?: bestOverCap
+                    if (winner != null) {
+                        return ResolvedAudioStream(
+                            streamUrl = winner.url,
+                            mimeType = winner.mimeType,
+                            codecBadge = winner.codecBadge,
+                            bitrateKbps = winner.kbps,
+                            durationSec = winner.durationSec,
+                            loudnessDb = null,
+                            userAgent = WEB_UA,
+                            contentLength = winner.contentLength,
+                            expiresAtMs = expiresAtMs
+                        )
+                    }
+                }
+
+                val hlsUrl = root.optCleanString("hls")
+                if (hlsUrl.isNotEmpty()) {
+                    return ResolvedAudioStream(
+                        streamUrl = hlsUrl,
+                        mimeType = "application/x-mpegURL",
+                        codecBadge = "HLS",
+                        bitrateKbps = 128,
+                        durationSec = durationSec,
+                        loudnessDb = null,
+                        userAgent = WEB_UA,
+                        contentLength = null,
+                        expiresAtMs = expiresAtMs
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Try next Piped API instance
+            }
+        }
+        return null
     }
 
     fun clearStreamCache(videoId: String? = null) {
@@ -900,6 +1940,7 @@ object MochyOnlineSearchEngine {
     }
 
     private data class PlayerClientSpec(
+        val endpointUrl: String,
         val userAgent: String,
         val headers: Map<String, String>,
         val contextBuilder: () -> JSONObject
@@ -907,9 +1948,12 @@ object MochyOnlineSearchEngine {
 
     private fun parsePlayerAudioStream(jsonText: String, clientUserAgent: String): ResolvedAudioStream? {
         val root = JSONObject(jsonText)
+        val playabilityStatus = root.optJSONObject("playabilityStatus")?.optCleanString("status").orEmpty()
+        if (!playabilityStatus.equals("OK", ignoreCase = true)) return null
+
         val streamingData = root.optJSONObject("streamingData") ?: return null
         val videoDetails = root.optJSONObject("videoDetails")
-        val durationSec = videoDetails?.optString("lengthSeconds")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val durationSec = videoDetails?.optCleanString("lengthSeconds")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
         val loudnessDb = root.optJSONObject("playerConfig")
             ?.optJSONObject("audioConfig")
             ?.let { cfg ->
@@ -921,7 +1965,7 @@ object MochyOnlineSearchEngine {
                 }
             }
 
-        val expiresInSec = streamingData.optString("expiresInSeconds").toLongOrNull() ?: (3L * 3600L)
+        val expiresInSec = streamingData.optCleanString("expiresInSeconds").toLongOrNull() ?: (3L * 3600L)
         val expiresAtMs = System.currentTimeMillis() + expiresInSec.coerceIn(600L, 5L * 3600L) * 1000L
 
         // 1. Best direct audio-only adaptive format (audio/mp4 AAC or audio/webm OPUS, highest <= 256kbps)
@@ -932,9 +1976,9 @@ object MochyOnlineSearchEngine {
 
             for (i in 0 until adaptive.length()) {
                 val fmt = adaptive.optJSONObject(i) ?: continue
-                val url = fmt.optString("url").trim()
+                val url = fmt.optCleanString("url")
                 if (url.isEmpty()) continue
-                val rawMime = fmt.optString("mimeType").trim()
+                val rawMime = fmt.optCleanString("mimeType")
                 if (!rawMime.startsWith("audio/", ignoreCase = true)) continue
 
                 val bitrateBps = fmt.optInt("averageBitrate", 0)
@@ -954,8 +1998,8 @@ object MochyOnlineSearchEngine {
                     lowerMime.contains("opus") -> 1
                     else -> 0
                 }
-                val contentLength = fmt.optString("contentLength").toLongOrNull()?.takeIf { it > 0L }
-                val approxSec = (fmt.optString("approxDurationMs").toLongOrNull() ?: 0L) / 1000L
+                val contentLength = fmt.optCleanString("contentLength").toLongOrNull()?.takeIf { it > 0L }
+                val approxSec = (fmt.optCleanString("approxDurationMs").toLongOrNull() ?: 0L) / 1000L
                 val fmtDuration = if (durationSec > 0) durationSec else approxSec.toInt().coerceAtLeast(0)
 
                 val candidate = CandidateFormat(
@@ -998,7 +2042,7 @@ object MochyOnlineSearchEngine {
         }
 
         // 2. Fallback to HLS manifest URL (iOS & live broadcasts)
-        val hlsUrl = streamingData.optString("hlsManifestUrl").trim()
+        val hlsUrl = streamingData.optCleanString("hlsManifestUrl")
         if (hlsUrl.isNotEmpty()) {
             return ResolvedAudioStream(
                 streamUrl = hlsUrl,
@@ -1018,11 +2062,11 @@ object MochyOnlineSearchEngine {
         if (muxed != null) {
             for (i in 0 until muxed.length()) {
                 val fmt = muxed.optJSONObject(i) ?: continue
-                val url = fmt.optString("url").trim()
+                val url = fmt.optCleanString("url")
                 if (url.isEmpty()) continue
-                val rawMime = fmt.optString("mimeType", "video/mp4").substringBefore(';').trim()
+                val rawMime = fmt.optCleanString("mimeType").ifEmpty { "video/mp4" }.substringBefore(';').trim()
                 val kbps = (fmt.optInt("bitrate", 128_000) / 1000).coerceAtLeast(64)
-                val contentLength = fmt.optString("contentLength").toLongOrNull()?.takeIf { it > 0L }
+                val contentLength = fmt.optCleanString("contentLength").toLongOrNull()?.takeIf { it > 0L }
                 return ResolvedAudioStream(
                     streamUrl = url,
                     mimeType = rawMime,
@@ -1051,7 +2095,7 @@ object MochyOnlineSearchEngine {
     )
 
     // -----------------------------------------------------------------------------------------
-    // Public API: Up-Next Radio (Mochy RDAMVM Radio)
+    // Public API: Up-Next Radio (YTM RDAMVM + YouTube Web Watch-Next Related Fallback)
     // -----------------------------------------------------------------------------------------
 
     suspend fun fetchRelatedRadioTracks(
@@ -1062,7 +2106,8 @@ object MochyOnlineSearchEngine {
             ?: return@withContext emptyList()
         val safeLimit = limit.coerceIn(1, 50)
 
-        try {
+        // 1. Primary: YouTube Music RDAMVM Radio (gl="US", hl="ar")
+        val ytmTracks = try {
             val payload = JSONObject().apply {
                 put("videoId", cleanId)
                 put("playlistId", "RDAMVM$cleanId")
@@ -1071,68 +2116,132 @@ object MochyOnlineSearchEngine {
                 put("tunerSettingValue", "AUTOMIX_SETTING_NORMAL")
                 put("context", buildWebRemixContext())
             }
-            val raw = postJson(YTM_NEXT_URL, payload, webRemixHeaders()) ?: return@withContext emptyList()
-            val root = JSONObject(raw)
-
-            val queueContents = root.optJSONObject("contents")
-                ?.optJSONObject("singleColumnMusicWatchNextResultsRenderer")
-                ?.optJSONObject("tabbedRenderer")
-                ?.optJSONObject("watchNextTabbedResultsRenderer")
-                ?.optJSONArray("tabs")
-                ?.optJSONObject(0)
-                ?.optJSONObject("tabRenderer")
-                ?.optJSONObject("content")
-                ?.optJSONObject("musicQueueRenderer")
-                ?.optJSONObject("content")
-                ?.optJSONObject("playlistPanelRenderer")
-                ?.optJSONArray("contents")
-                ?: return@withContext emptyList()
-
-            val results = ArrayList<AudioTrackItem>(safeLimit)
-            val seenVideoIds = HashSet<String>(safeLimit * 2).apply { add(cleanId) }
-
-            for (i in 0 until queueContents.length()) {
-                if (results.size >= safeLimit) break
-                val entry = queueContents.optJSONObject(i) ?: continue
-                val panelVideo = entry.optJSONObject("playlistPanelVideoRenderer")
-                    ?: entry.optJSONObject("playlistPanelVideoWrapperRenderer")
-                        ?.optJSONObject("primaryRenderer")
-                        ?.optJSONObject("playlistPanelVideoRenderer")
-                    ?: continue
-
-                val vid = panelVideo.optString("videoId").trim()
-                if (vid.isEmpty() || !seenVideoIds.add(vid)) continue
-
-                val title = joinRuns(panelVideo.optJSONObject("title")?.optJSONArray("runs")).trim()
-                if (title.isEmpty()) continue
-
-                val bylineRuns = panelVideo.optJSONObject("longBylineText")?.optJSONArray("runs")
-                    ?: panelVideo.optJSONObject("shortBylineText")?.optJSONArray("runs")
-                val meta = parseMetaRuns(bylineRuns)
-                val lengthText = joinRuns(panelVideo.optJSONObject("lengthText")?.optJSONArray("runs"))
-                val durationSec = parseDurationToSeconds(lengthText).takeIf { it > 0 } ?: meta.durationSec
-                val thumbUrl = extractBestThumbnail(
-                    panelVideo.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
-                )
-
-                results.add(
-                    buildYouTubeTrack(
-                        videoId = vid,
-                        title = title,
-                        artist = meta.artist,
-                        subtitle = meta.subtitle.ifBlank { "راديو تلقائي • يوتيوب" },
-                        album = meta.album,
-                        durationSec = durationSec,
-                        isLive = meta.isLive,
-                        thumbUrl = thumbUrl
-                    )
-                )
-            }
-            results
+            val raw = postJson(YTM_NEXT_URL, payload, webRemixHeaders())
+            if (raw != null) parseYtmRadioQueue(raw, cleanId, safeLimit) else emptyList()
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Throwable) {
             emptyList()
+        }
+
+        if (ytmTracks.isNotEmpty()) {
+            return@withContext ytmTracks
+        }
+
+        // 2. Universal Fallback: YouTube Web /next watchNextResults (works for ANY latmiya, qasida, mawlid, lecture)
+        try {
+            val webPayload = JSONObject().apply {
+                put("videoId", cleanId)
+                put("context", buildWebContext())
+            }
+            val rawWeb = postJson(YT_WEB_NEXT_URL, webPayload, webHeaders()) ?: return@withContext emptyList()
+            parseYouTubeWebWatchNextRelated(rawWeb, cleanId, safeLimit)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    private fun parseYtmRadioQueue(jsonText: String, seedVideoId: String, limit: Int): List<AudioTrackItem> {
+        val root = JSONObject(jsonText)
+        val queueContents = root.optJSONObject("contents")
+            ?.optJSONObject("singleColumnMusicWatchNextResultsRenderer")
+            ?.optJSONObject("tabbedRenderer")
+            ?.optJSONObject("watchNextTabbedResultsRenderer")
+            ?.optJSONArray("tabs")
+            ?.optJSONObject(0)
+            ?.optJSONObject("tabRenderer")
+            ?.optJSONObject("content")
+            ?.optJSONObject("musicQueueRenderer")
+            ?.optJSONObject("content")
+            ?.optJSONObject("playlistPanelRenderer")
+            ?.optJSONArray("contents")
+            ?: return emptyList()
+
+        val results = ArrayList<AudioTrackItem>(limit)
+        val seenVideoIds = HashSet<String>(limit * 2).apply { add(seedVideoId) }
+
+        for (i in 0 until queueContents.length()) {
+            if (results.size >= limit) break
+            val entry = queueContents.optJSONObject(i) ?: continue
+            val panelVideo = entry.optJSONObject("playlistPanelVideoRenderer")
+                ?: entry.optJSONObject("playlistPanelVideoWrapperRenderer")
+                    ?.optJSONObject("primaryRenderer")
+                    ?.optJSONObject("playlistPanelVideoRenderer")
+                ?: continue
+
+            val parsed = parsePlaylistPanelVideoRenderer(panelVideo) ?: continue
+            val vid = parsed.videoId ?: continue
+            if (seenVideoIds.add(vid)) {
+                results.add(parsed)
+            }
+        }
+        return results
+    }
+
+    private fun parseYouTubeWebWatchNextRelated(
+        jsonText: String,
+        seedVideoId: String,
+        limit: Int
+    ): List<AudioTrackItem> {
+        val root = JSONObject(jsonText)
+        val contents = root.optJSONObject("contents") ?: return emptyList()
+
+        val tracks = ArrayList<AudioTrackItem>(limit)
+        val artists = ArrayList<AudioTrackItem>()
+        val playlists = ArrayList<AudioTrackItem>()
+        val seenTracks = HashSet<String>(limit * 2).apply { add(seedVideoId) }
+        val seenArtists = HashSet<String>()
+        val seenPlaylists = HashSet<String>()
+
+        val secondaryResults = contents.optJSONObject("twoColumnWatchNextResults")
+            ?.optJSONObject("secondaryResults")
+            ?.optJSONObject("secondaryResults")
+            ?.optJSONArray("results")
+
+        if (secondaryResults != null) {
+            for (i in 0 until secondaryResults.length()) {
+                if (tracks.size >= limit) break
+                val node = secondaryResults.optJSONObject(i) ?: continue
+                collectWebRenderers(
+                    node = node,
+                    tracks = tracks,
+                    artists = artists,
+                    playlists = playlists,
+                    seenTracks = seenTracks,
+                    seenArtists = seenArtists,
+                    seenPlaylists = seenPlaylists,
+                    depth = 0
+                )
+            }
+        }
+
+        if (tracks.isEmpty()) {
+            val singleColContents = contents.optJSONObject("singleColumnWatchNextResults")
+                ?.optJSONObject("results")
+                ?.optJSONObject("results")
+                ?.optJSONArray("contents")
+            if (singleColContents != null) {
+                for (i in 0 until singleColContents.length()) {
+                    if (tracks.size >= limit) break
+                    val node = singleColContents.optJSONObject(i) ?: continue
+                    collectWebRenderers(
+                        node = node,
+                        tracks = tracks,
+                        artists = artists,
+                        playlists = playlists,
+                        seenTracks = seenTracks,
+                        seenArtists = seenArtists,
+                        seenPlaylists = seenPlaylists,
+                        depth = 0
+                    )
+                }
+            }
+        }
+
+        return tracks.take(limit).map { tr ->
+            if (tr.subtitleAr == "يوتيوب") tr.copy(subtitleAr = "راديو تلقائي • يوتيوب") else tr
         }
     }
 
@@ -1342,15 +2451,141 @@ object MochyOnlineSearchEngine {
     }
 
     // -----------------------------------------------------------------------------------------
-    // Internal Helpers (HTTP, JSON parsing, metadata normalization)
+    // Internal Helpers (HTTP, JSON parsing, merging, metadata normalization)
     // -----------------------------------------------------------------------------------------
+
+    private data class SearchAttempt(
+        val response: OnlineSearchResponse?,
+        val error: Throwable?
+    )
+
+    private fun OnlineSearchResponse.hasAnyContent(): Boolean =
+        tracks.isNotEmpty() || artists.isNotEmpty() || playlists.isNotEmpty() || topResult != null
+
+    private fun trackDedupKey(item: AudioTrackItem): String =
+        item.videoId?.takeIf { it.isNotBlank() } ?: item.id
+
+    private fun artistDedupKey(item: AudioTrackItem): String =
+        item.streamUrl.removePrefix("mochy://yt/browse/").ifBlank { item.id }
+
+    private fun playlistDedupKey(item: AudioTrackItem): String =
+        item.streamUrl
+            .removePrefix("mochy://yt/playlist/")
+            .removePrefix("VL")
+            .ifBlank { item.id }
+
+    private fun deduplicateByKey(
+        items: List<AudioTrackItem>,
+        keySelector: (AudioTrackItem) -> String
+    ): List<AudioTrackItem> {
+        if (items.size <= 1) return items
+        val out = ArrayList<AudioTrackItem>(items.size)
+        val seen = HashSet<String>(items.size * 2)
+        for (item in items) {
+            if (seen.add(keySelector(item))) {
+                out.add(item)
+            }
+        }
+        return out
+    }
+
+    private fun interleaveUnique(
+        primary: List<AudioTrackItem>,
+        secondary: List<AudioTrackItem>,
+        primaryBurst: Int,
+        secondaryBurst: Int,
+        keySelector: (AudioTrackItem) -> String
+    ): List<AudioTrackItem> {
+        if (primary.isEmpty()) return deduplicateByKey(secondary, keySelector)
+        if (secondary.isEmpty()) return deduplicateByKey(primary, keySelector)
+
+        val out = ArrayList<AudioTrackItem>(primary.size + secondary.size)
+        val seen = HashSet<String>((primary.size + secondary.size) * 2)
+        var pIdx = 0
+        var sIdx = 0
+
+        while (pIdx < primary.size || sIdx < secondary.size) {
+            var pAdded = 0
+            while (pIdx < primary.size && pAdded < primaryBurst) {
+                val item = primary[pIdx++]
+                if (seen.add(keySelector(item))) {
+                    out.add(item)
+                    pAdded++
+                }
+            }
+            var sAdded = 0
+            while (sIdx < secondary.size && sAdded < secondaryBurst) {
+                val item = secondary[sIdx++]
+                if (seen.add(keySelector(item))) {
+                    out.add(item)
+                    sAdded++
+                }
+            }
+        }
+        return out
+    }
+
+    private fun mergeSearchResponses(
+        query: String,
+        filter: MochySearchFilter,
+        webResp: OnlineSearchResponse?,
+        ytmResp: OnlineSearchResponse?
+    ): OnlineSearchResponse {
+        val webTracks = webResp?.tracks.orEmpty()
+        val ytmTracks = ytmResp?.tracks.orEmpty()
+        val webArtists = webResp?.artists.orEmpty()
+        val ytmArtists = ytmResp?.artists.orEmpty()
+        val webPlaylists = webResp?.playlists.orEmpty()
+        val ytmPlaylists = ytmResp?.playlists.orEmpty()
+
+        val mergedTracks = when (filter) {
+            MochySearchFilter.SONGS -> deduplicateByKey(ytmTracks + webTracks, ::trackDedupKey)
+            MochySearchFilter.VIDEOS -> interleaveUnique(webTracks, ytmTracks, 3, 1, ::trackDedupKey)
+            MochySearchFilter.ALL,
+            MochySearchFilter.SURAHS,
+            MochySearchFilter.ARTISTS,
+            MochySearchFilter.PLAYLISTS -> interleaveUnique(webTracks, ytmTracks, 2, 1, ::trackDedupKey)
+        }
+
+        val mergedArtists = when (filter) {
+            MochySearchFilter.SONGS -> interleaveUnique(ytmArtists, webArtists, 1, 1, ::artistDedupKey)
+            else -> interleaveUnique(webArtists, ytmArtists, 1, 1, ::artistDedupKey)
+        }
+
+        val mergedPlaylists = when (filter) {
+            MochySearchFilter.SONGS -> interleaveUnique(ytmPlaylists, webPlaylists, 1, 1, ::playlistDedupKey)
+            else -> interleaveUnique(webPlaylists, ytmPlaylists, 1, 1, ::playlistDedupKey)
+        }
+
+        val resolvedTop = when (filter) {
+            MochySearchFilter.SONGS -> ytmResp?.topResult?.takeIf { it.videoId != null }
+                ?: pickBestTopResult(query, mergedTracks)
+                ?: webResp?.topResult
+            MochySearchFilter.ARTISTS -> mergedArtists.firstOrNull()
+                ?: pickBestTopResult(query, mergedTracks)
+            MochySearchFilter.PLAYLISTS -> mergedPlaylists.firstOrNull()
+                ?: pickBestTopResult(query, mergedTracks)
+            else -> pickBestTopResult(query, mergedTracks)
+                ?: ytmResp?.topResult
+                ?: webResp?.topResult
+                ?: mergedArtists.firstOrNull()
+                ?: mergedPlaylists.firstOrNull()
+        }
+
+        return OnlineSearchResponse(
+            topResult = resolvedTop,
+            tracks = mergedTracks,
+            artists = mergedArtists,
+            playlists = mergedPlaylists
+        )
+    }
 
     private fun buildWebRemixContext(): JSONObject = JSONObject().apply {
         put("client", JSONObject().apply {
             put("clientName", "WEB_REMIX")
             put("clientVersion", WEB_REMIX_VERSION)
             put("hl", "ar")
-            put("gl", "IQ")
+            put("gl", "US")
         })
     }
 
@@ -1363,13 +2598,26 @@ object MochyOnlineSearchEngine {
         })
     }
 
+    private fun buildAndroidContext(): JSONObject = JSONObject().apply {
+        put("client", JSONObject().apply {
+            put("clientName", "ANDROID")
+            put("clientVersion", ANDROID_VERSION)
+            put("osName", "Android")
+            put("osVersion", "14")
+            put("androidSdkVersion", 34)
+            put("hl", "ar")
+            put("gl", "IQ")
+        })
+    }
+
     private fun webRemixHeaders(): Map<String, String> = mapOf(
         "User-Agent" to WEB_REMIX_UA,
         "Origin" to "https://music.youtube.com",
         "Referer" to "https://music.youtube.com/",
         "X-YouTube-Client-Name" to "67",
         "X-YouTube-Client-Version" to WEB_REMIX_VERSION,
-        "Accept-Language" to "ar-IQ,ar;q=0.9,en;q=0.8"
+        "Accept-Language" to "ar,en-US;q=0.9,en;q=0.8",
+        "Cookie" to CONSENT_COOKIE
     )
 
     private fun webHeaders(): Map<String, String> = mapOf(
@@ -1378,6 +2626,14 @@ object MochyOnlineSearchEngine {
         "Referer" to "https://www.youtube.com/",
         "X-YouTube-Client-Name" to "1",
         "X-YouTube-Client-Version" to WEB_VERSION,
+        "Accept-Language" to "ar-IQ,ar;q=0.9,en;q=0.8",
+        "Cookie" to CONSENT_COOKIE
+    )
+
+    private fun androidHeaders(): Map<String, String> = mapOf(
+        "User-Agent" to ANDROID_UA,
+        "X-YouTube-Client-Name" to "3",
+        "X-YouTube-Client-Version" to ANDROID_VERSION,
         "Accept-Language" to "ar-IQ,ar;q=0.9,en;q=0.8"
     )
 
@@ -1396,6 +2652,33 @@ object MochyOnlineSearchEngine {
             if (!response.isSuccessful) return null
             return response.body?.string()
         }
+    }
+
+    private fun getText(
+        url: String,
+        headers: Map<String, String> = emptyMap()
+    ): String? {
+        val builder = Request.Builder().url(url).get()
+        headers.forEach { (k, v) -> builder.header(k, v) }
+
+        NetworkClients.okHttpClient.newCall(builder.build()).execute().use { response ->
+            if (!response.isSuccessful) return null
+            return response.body?.string()
+        }
+    }
+
+    private fun JSONObject.optCleanString(key: String): String {
+        if (!has(key) || isNull(key)) return ""
+        return optString(key, "").trim()
+    }
+
+    private fun extractText(obj: JSONObject?): String {
+        if (obj == null) return ""
+        val simple = obj.optCleanString("simpleText")
+        if (simple.isNotEmpty()) return simple
+        val content = obj.optCleanString("content")
+        if (content.isNotEmpty()) return content
+        return joinRuns(obj.optJSONArray("runs")).trim()
     }
 
     private fun buildYouTubeTrack(
@@ -1447,14 +2730,14 @@ object MochyOnlineSearchEngine {
             if (arr == null) return
             for (i in 0 until arr.length()) {
                 val run = arr.optJSONObject(i) ?: continue
-                val text = run.optString("text").trim()
+                val text = run.optCleanString("text")
                 if (text.isEmpty() || text == "•" || text == "·" || text == "-") continue
 
                 val pageType = run.optJSONObject("navigationEndpoint")
                     ?.optJSONObject("browseEndpoint")
                     ?.optJSONObject("browseEndpointContextSupportedConfigs")
                     ?.optJSONObject("browseEndpointContextMusicConfig")
-                    ?.optString("pageType")
+                    ?.optCleanString("pageType")
                     .orEmpty()
 
                 val parsedDur = parseDurationToSeconds(text)
@@ -1513,14 +2796,9 @@ object MochyOnlineSearchEngine {
         val badges = videoRenderer.optJSONArray("badges")
         if (badges != null) {
             for (i in 0 until badges.length()) {
-                val style = badges.optJSONObject(i)
-                    ?.optJSONObject("metadataBadgeRenderer")
-                    ?.optString("style")
-                    .orEmpty()
-                val label = badges.optJSONObject(i)
-                    ?.optJSONObject("metadataBadgeRenderer")
-                    ?.optString("label")
-                    .orEmpty()
+                val metaBadge = badges.optJSONObject(i)?.optJSONObject("metadataBadgeRenderer") ?: continue
+                val style = metaBadge.optCleanString("style")
+                val label = metaBadge.optCleanString("label")
                 if (style.contains("LIVE", ignoreCase = true) || isLiveLabel(label)) {
                     return true
                 }
@@ -1529,21 +2807,37 @@ object MochyOnlineSearchEngine {
         val overlays = videoRenderer.optJSONArray("thumbnailOverlays")
         if (overlays != null) {
             for (i in 0 until overlays.length()) {
-                val style = overlays.optJSONObject(i)
+                val overlay = overlays.optJSONObject(i)
                     ?.optJSONObject("thumbnailOverlayTimeStatusRenderer")
-                    ?.optString("style")
-                    .orEmpty()
-                if (style.equals("LIVE", ignoreCase = true)) return true
+                    ?: continue
+                val style = overlay.optCleanString("style")
+                val label = extractText(overlay.optJSONObject("text"))
+                if (style.equals("LIVE", ignoreCase = true) || isLiveLabel(label)) return true
             }
         }
         return false
+    }
+
+    private fun extractOverlayDurationSeconds(renderer: JSONObject): Int {
+        val overlays = renderer.optJSONArray("thumbnailOverlays") ?: return 0
+        for (i in 0 until overlays.length()) {
+            val timeRenderer = overlays.optJSONObject(i)
+                ?.optJSONObject("thumbnailOverlayTimeStatusRenderer")
+                ?: continue
+            val dur = parseDurationToSeconds(extractText(timeRenderer.optJSONObject("text")))
+            if (dur > 0) return dur
+        }
+        return 0
     }
 
     private fun joinRuns(runs: JSONArray?): String {
         if (runs == null || runs.length() == 0) return ""
         val sb = StringBuilder()
         for (i in 0 until runs.length()) {
-            sb.append(runs.optJSONObject(i)?.optString("text").orEmpty())
+            val run = runs.optJSONObject(i) ?: continue
+            if (!run.isNull("text")) {
+                sb.append(run.optString("text", ""))
+            }
         }
         return sb.toString()
     }
@@ -1554,7 +2848,7 @@ object MochyOnlineSearchEngine {
         var bestWidth = -1
         for (i in 0 until thumbnails.length()) {
             val obj = thumbnails.optJSONObject(i) ?: continue
-            val url = obj.optString("url").trim()
+            val url = obj.optCleanString("url")
             if (url.isEmpty()) continue
             val width = obj.optInt("width", 0)
             if (width >= bestWidth) {
@@ -1599,17 +2893,23 @@ object MochyOnlineSearchEngine {
         if (tracks.isEmpty()) return null
         val normQuery = OfflineQuranStore.normalizeArabicForSearch(query).lowercase(Locale.ROOT)
         if (normQuery.isBlank()) return tracks.first()
+        val tokens = normQuery.split(' ').filter { it.length >= 2 }
 
         var bestTrack = tracks.first()
         var bestScore = Int.MIN_VALUE
         for ((index, track) in tracks.withIndex()) {
             val normTitle = OfflineQuranStore.normalizeArabicForSearch(track.titleAr).lowercase(Locale.ROOT)
             val normArtist = OfflineQuranStore.normalizeArabicForSearch(track.artistAr).lowercase(Locale.ROOT)
-            var score = (tracks.size - index).coerceAtLeast(0)
+            var score = (tracks.size - index).coerceAtLeast(0) * 2
             if (normTitle == normQuery) score += 100
             else if (normTitle.startsWith(normQuery)) score += 60
             else if (normTitle.contains(normQuery)) score += 35
-            if (normArtist.contains(normQuery)) score += 20
+            if (normArtist.contains(normQuery)) score += 24
+            if (tokens.size > 1) {
+                val combined = "$normTitle $normArtist"
+                val matchedTokens = tokens.count { combined.contains(it) }
+                score += matchedTokens * 10
+            }
             if (score > bestScore) {
                 bestScore = score
                 bestTrack = track
