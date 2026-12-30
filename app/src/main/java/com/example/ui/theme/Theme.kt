@@ -11,8 +11,12 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.LayoutDirection
@@ -806,11 +810,23 @@ fun RaqeemTheme(
         }
     }
 
+    val platformHaptic = LocalHapticFeedback.current
+    val effectiveHaptic = remember(platformHaptic, hapticsEnabled) {
+        if (hapticsEnabled) {
+            platformHaptic
+        } else {
+            object : HapticFeedback {
+                override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+            }
+        }
+    }
+
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl,
         LocalUiSurfaceStyle provides surfaceStyle,
         LocalPaletteStyle provides paletteStyle,
-        LocalHapticsEnabled provides hapticsEnabled
+        LocalHapticsEnabled provides hapticsEnabled,
+        LocalHapticFeedback provides effectiveHaptic
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

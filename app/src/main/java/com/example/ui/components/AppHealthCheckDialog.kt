@@ -7,7 +7,6 @@ import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,13 +34,10 @@ import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -233,8 +229,9 @@ fun AppHealthCheckDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        OutlinedButton(
+                        RaqeemBlurButton(
                             onClick = { AdhanScheduler.openOemAutoStartSettings(context) },
+                            accent = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("health_oem_autostart_btn")
@@ -244,8 +241,7 @@ fun AppHealthCheckDialog(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(Modifier.width(6.dp))
-                            Text("فتح إعداد التشغيل التلقائي للجهاز", maxLines = 1)
+                            Text("فتح إعداد التشغيل التلقائي للجهاز", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -253,7 +249,7 @@ fun AppHealthCheckDialog(
                 Spacer(Modifier.height(2.dp))
 
                 // Real 5-Second AlarmManager Self-Test button
-                Button(
+                RaqeemBlurButton(
                     onClick = {
                         val armed = AdhanScheduler.scheduleFiveSecondTestAlarm(
                             context = context,
@@ -267,13 +263,13 @@ fun AppHealthCheckDialog(
                             Toast.LENGTH_LONG
                         ).show()
                     },
+                    emphasized = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("health_5s_alarm_test_btn")
                 ) {
                     Icon(Icons.Filled.AlarmOn, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("اختبار منبه حقيقي بعد ٥ ثوانٍ")
+                    Text("اختبار منبه حقيقي بعد ٥ ثوانٍ", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
 
                 // Secondary quick actions: instant notification + 3-day rolling reschedule
@@ -281,7 +277,7 @@ fun AppHealthCheckDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedButton(
+                    RaqeemBlurButton(
                         onClick = {
                             val sent = AdhanScheduler.sendTestNotification(context, settings.cityNameAr)
                             Toast.makeText(
@@ -294,9 +290,9 @@ fun AppHealthCheckDialog(
                             .weight(1f)
                             .testTag("health_test_adhan_btn")
                     ) {
-                        Text("إشعار فوري", maxLines = 1)
+                        Text("إشعار فوري", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
-                    OutlinedButton(
+                    RaqeemBlurButton(
                         onClick = {
                             val timings = PrayerTimeCalculator.calculateForDate(
                                 Calendar.getInstance(),
@@ -313,19 +309,19 @@ fun AppHealthCheckDialog(
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
+                        accent = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("health_reschedule_btn")
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("جدولة ٣ أيام", maxLines = 1)
+                        Text("جدولة ٣ أيام", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            RaqeemBlurButton(onClick = onDismiss) {
                 Text("إغلاق")
             }
         }
@@ -345,12 +341,10 @@ private fun HealthCheckItemCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(
-                width = 0.8.dp,
-                color = accent.copy(alpha = 0.35f),
-                shape = RoundedCornerShape(14.dp)
+            .raqeemBackdropBlur(
+                shape = RoundedCornerShape(14.dp),
+                tintColor = MaterialTheme.colorScheme.surface,
+                tintAlpha = 0.60f
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -384,7 +378,11 @@ private fun HealthCheckItemCard(
             )
         }
         if (actionLabel != null) {
-            TextButton(onClick = onAction) {
+            RaqeemBlurButton(
+                onClick = onAction,
+                accent = accent,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
                 Text(actionLabel, fontWeight = FontWeight.Bold)
             }
         } else {

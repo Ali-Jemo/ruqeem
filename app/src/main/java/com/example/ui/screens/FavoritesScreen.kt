@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,12 +27,12 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material3.FilterChip
+import com.example.ui.components.RaqeemGlassFilterChip as FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -166,7 +165,7 @@ fun FavoritesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(Color.Transparent),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Column(
@@ -204,13 +203,6 @@ fun FavoritesScreen(
                             labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selected,
-                            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                            selectedBorderColor = MaterialTheme.colorScheme.primary,
-                            borderWidth = 0.75.dp
                         ),
                         modifier = Modifier.testTag("fav_filter_${filter.name}")
                     )
@@ -321,11 +313,17 @@ fun FavoritesScreen(
                 }
             }
         } else {
+            val favMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 720.dp),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                    .widthIn(max = favMetrics.contentMaxWidth),
+                contentPadding = PaddingValues(
+                    start = favMetrics.horizontalPadding,
+                    end = favMetrics.horizontalPadding,
+                    top = 10.dp,
+                    bottom = if (favMetrics.useNavigationRail) 96.dp else 136.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(itemsList, key = { it.key }) { row ->

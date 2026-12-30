@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,11 +32,11 @@ import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.example.ui.components.RaqeemGlassTextField as OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -126,11 +125,11 @@ fun QuranScreen(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(Color.Transparent)
         ) {
             Box(
                 modifier = Modifier
-                    .width(360.dp)
+                    .width(metrics.twoPaneMasterWidth)
                     .fillMaxHeight()
             ) {
                 QuranIndexPane(
@@ -147,7 +146,6 @@ fun QuranScreen(
                     onPlayRadio = { key, url, title -> onPlayAudio(key, url, title, null) }
                 )
             }
-            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -217,7 +215,7 @@ private fun QuranIndexPane(
     var isSearchingAyahs by remember { mutableStateOf(false) }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
+    val wellColor = MaterialTheme.colorScheme.surfaceVariant
 
     LaunchedEffect(searchQuery) {
         val q = searchQuery.trim()
@@ -256,7 +254,7 @@ private fun QuranIndexPane(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(Color.Transparent),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Column(
@@ -353,11 +351,6 @@ private fun QuranIndexPane(
                         patternColor = Color.White.copy(alpha = 0.06f),
                         cellSizeDp = 42.dp
                     )
-                    .border(
-                        width = 1.dp,
-                        color = Color.White.copy(alpha = 0.18f),
-                        shape = RoundedCornerShape(24.dp)
-                    )
                     .clickable { onSelectSurah(lastMeta.number) }
                     .padding(16.dp)
                     .testTag("quran_last_read_banner")
@@ -377,8 +370,7 @@ private fun QuranIndexPane(
                                 modifier = Modifier
                                     .size(46.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.15f))
-                                    .border(1.dp, GoldLight.copy(alpha = 0.45f), CircleShape),
+                                    .background(Color.White.copy(alpha = 0.15f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(

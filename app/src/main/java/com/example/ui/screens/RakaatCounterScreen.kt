@@ -14,9 +14,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,17 +47,17 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.example.ui.components.RaqeemGlassButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.example.ui.components.RaqeemGlassOutlinedButton as OutlinedButton
+import com.example.ui.components.RaqeemGlassTextField as OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.example.ui.components.RaqeemGlassTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -333,7 +331,9 @@ fun RakaatCounterScreen(
         else -> "قراءة وركوع ثم سجود"
     }
 
+    val rakaatMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             RaqeemSubScreenTopBar(
                 title = "عداد الركع والسجدات",
@@ -346,13 +346,13 @@ fun RakaatCounterScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(MaterialTheme.colorScheme.background)
+                .background(Color.Transparent)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 96.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
-                modifier = Modifier.widthIn(max = 680.dp),
+                modifier = Modifier.widthIn(max = rakaatMetrics.contentMaxWidth.coerceAtMost(780.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -374,7 +374,6 @@ fun RakaatCounterScreen(
                             },
                             shape = CircleShape,
                             color = bg,
-                            border = if (selected) null else BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                             modifier = Modifier
                                 .testTag("rakaat_preset_${preset.id}")
                         ) {
@@ -415,7 +414,6 @@ fun RakaatCounterScreen(
                             onClick = { showCustomPrayerDialog = true },
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                            border = BorderStroke(width = 1.dp, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                             modifier = Modifier
                                 .testTag("add_custom_prayer_btn")
                         ) {
@@ -506,13 +504,6 @@ fun RakaatCounterScreen(
                                 }
                             )
                         )
-                        .border(
-                            width = 1.6.dp,
-                            brush = Brush.linearGradient(
-                                listOf(GoldLight.copy(alpha = 0.85f), GoldAntique.copy(alpha = 0.45f), GoldLight.copy(alpha = 0.65f))
-                            ),
-                            shape = RoundedCornerShape(28.dp)
-                        )
                         .islamicLatticeBackground(patternColor = GoldLight.copy(alpha = 0.06f), cellSizeDp = 44.dp)
                         .padding(vertical = 22.dp, horizontal = 18.dp)
                 ) {
@@ -562,7 +553,6 @@ fun RakaatCounterScreen(
                             Surface(
                                 shape = CircleShape,
                                 color = GoldLight.copy(alpha = 0.18f),
-                                border = BorderStroke(0.75.dp, GoldLight.copy(alpha = 0.45f))
                             ) {
                                 Text(
                                     text = milestoneBadge,
@@ -632,7 +622,6 @@ fun RakaatCounterScreen(
                                 Surface(
                                     shape = CircleShape,
                                     color = if (lit) GoldLight else Color.White.copy(alpha = 0.14f),
-                                    border = BorderStroke(width = 1.dp, color = if (lit) Color.White else GoldLight.copy(alpha = 0.35f))
                                 ) {
                                     Text(
                                         text = if (i == 1) "السجدة ١" else "السجدة ٢",
@@ -645,10 +634,15 @@ fun RakaatCounterScreen(
                             }
                         }
 
-                        // Tactile Interactive Sajdah Orb with FluidTapHalo (Zero idle animation!)
+                        // Tactile Interactive Sajdah Orb with FluidTapHalo (responsive across phones & tablets)
                         val orbInteraction = remember { MutableInteractionSource() }
+                        val sajdahOrbSize = minOf(
+                            rakaatMetrics.maxWidth * 0.44f,
+                            rakaatMetrics.maxHeight * 0.25f,
+                            184.dp
+                        ).coerceIn(132.dp, 184.dp)
                         Box(
-                            modifier = Modifier.size(160.dp),
+                            modifier = Modifier.size(sajdahOrbSize),
                             contentAlignment = Alignment.Center
                         ) {
                             FluidTapHalo(
@@ -662,7 +656,6 @@ fun RakaatCounterScreen(
                                 interactionSource = orbInteraction,
                                 shape = CircleShape,
                                 color = Color.Transparent,
-                                border = BorderStroke(width = 2.dp, color = GoldLight.copy(alpha = 0.85f)),
                                 modifier = Modifier
                                     .size(126.dp)
                                     .pressBounce(orbInteraction, pressedScale = 0.92f)
@@ -759,7 +752,6 @@ fun RakaatCounterScreen(
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = Color(0xFFF59E0B).copy(alpha = 0.22f),
-                                border = BorderStroke(0.9.dp, Color(0xFFFBBF24).copy(alpha = 0.55f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                             ) {
@@ -1016,7 +1008,6 @@ private fun RakaatStepperPill(
     Surface(
         shape = RoundedCornerShape(13.dp),
         color = pillBg,
-        border = if (isCurrent) BorderStroke(1.5.dp, GoldAntique) else null,
         modifier = modifier
     ) {
         Row(

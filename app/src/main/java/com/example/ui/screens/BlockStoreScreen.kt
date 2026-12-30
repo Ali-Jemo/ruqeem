@@ -7,9 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,23 +48,23 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.example.ui.components.RaqeemGlassButton as Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.example.ui.components.RaqeemGlassFilterChip as FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.example.ui.components.RaqeemGlassOutlinedButton as OutlinedButton
+import com.example.ui.components.RaqeemGlassTextField as OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.example.ui.components.RaqeemGlassTextButton as TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -173,7 +171,7 @@ fun BlockStoreScreen(
     val selectedWidgetStyle = desktopWidgetStyles[selectedDesktopWidget.id] ?: DesktopWidgetStyleConfig()
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             RaqeemSubScreenTopBar(
                 title = "استوديو البلوكنات",
@@ -186,14 +184,13 @@ fun BlockStoreScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(MaterialTheme.colorScheme.background),
+                .background(Color.Transparent),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Crisp Apple/Linear-Style 2-Tab Segmented Switcher
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 760.dp)
@@ -388,7 +385,6 @@ private fun DesktopWidgetsStudioTab(
                         shape = CircleShape,
                         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                         shadowElevation = if (isSelected) 2.dp else 0.5.dp,
-                        border = if (isSelected) null else BorderStroke(0.75.dp, if (isSelected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)),
                         modifier = Modifier
                             .testTag("desktop_widget_item_${widget.id}")
                     ) {
@@ -421,7 +417,6 @@ private fun DesktopWidgetsStudioTab(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 1.dp,
-                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("desktop_pin_cta")
@@ -543,7 +538,6 @@ private fun DesktopWidgetsStudioTab(
                             onClick = { onSelectTheme(theme) },
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(width = if (selected) 1.5.dp else 0.75.dp, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                             modifier = Modifier
                                 .testTag("desktop_theme_${theme.id}")
                         ) {
@@ -557,7 +551,6 @@ private fun DesktopWidgetsStudioTab(
                                         .size(18.dp)
                                         .clip(CircleShape)
                                         .background(palette.swatchColor)
-                                        .border(1.5.dp, palette.accentText, CircleShape)
                                 )
                                 Text(
                                     text = theme.titleAr,
@@ -778,12 +771,7 @@ private fun DesktopStyleBottomSheet(
                                 modifier = Modifier
                                     .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(swatchColor)
-                                    .border(
-                                        width = if (isPicked) 2.5.dp else 1.dp,
-                                        color = if (isPicked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
-                                        shape = CircleShape
-                                    ),
+                                    .background(swatchColor),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (isPicked) {
@@ -825,12 +813,7 @@ private fun DesktopStyleBottomSheet(
                                 modifier = Modifier
                                     .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(swatchColor)
-                                    .border(
-                                        width = if (isPicked) 2.5.dp else 1.dp,
-                                        color = if (isPicked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                        shape = CircleShape
-                                    ),
+                                    .background(swatchColor),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (isPicked) {
@@ -863,7 +846,6 @@ private fun DesktopStyleBottomSheet(
                             onClick = { onSelectTheme(theme) },
                             shape = CircleShape,
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -875,7 +857,6 @@ private fun DesktopStyleBottomSheet(
                                         .size(16.dp)
                                         .clip(CircleShape)
                                         .background(palette.swatchColor)
-                                        .border(1.5.dp, palette.accentText, CircleShape)
                                 )
                                 Text(
                                     text = theme.titleAr,
@@ -939,13 +920,6 @@ private fun VisualBlockGalleryTab(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                             ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selected,
-                                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                                selectedBorderColor = MaterialTheme.colorScheme.primary,
-                                borderWidth = 0.75.dp
-                            ),
                             modifier = Modifier.testTag("store_filter_${itemFilter.name}")
                         )
                     }
@@ -978,7 +952,6 @@ private fun VisualBlockGalleryTab(
                         onClick = onOpenImport,
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("store_import_block_btn")
@@ -1015,7 +988,6 @@ private fun VisualBlockGalleryTab(
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                         modifier = Modifier
                             .fillMaxWidth()
                     ) {
@@ -1033,7 +1005,6 @@ private fun VisualBlockGalleryTab(
                     Surface(
                         shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)),
                         modifier = Modifier
                             .fillMaxWidth()
                     ) {
@@ -1110,7 +1081,6 @@ private fun VisualShowcaseBlockCard(
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(width = if (isActive) 1.2.dp else 0.75.dp, color = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("store_block_${meta.id}")
@@ -1260,11 +1230,6 @@ private fun CreateCustomBlockDialog(
                                 .size(30.dp)
                                 .clip(CircleShape)
                                 .background(Color(hex))
-                                .border(
-                                    width = if (picked) 2.5.dp else 0.dp,
-                                    color = if (picked) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                    shape = CircleShape
-                                )
                                 .clickable { selectedAccent = hex }
                         )
                     }

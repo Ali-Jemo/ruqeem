@@ -27,10 +27,8 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,11 +58,11 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.FilterChip
+import com.example.ui.components.RaqeemGlassFilterChip as FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -385,12 +383,12 @@ fun QiblaScreen(
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
     val isFlat = LocalUiSurfaceStyle.current == UiSurfaceStyle.CRISP_FLAT
-    val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
+    val wellColor = MaterialTheme.colorScheme.surfaceVariant
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(Color.Transparent),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Header + Recessed Mode Switcher + Destinations Switcher
@@ -522,7 +520,6 @@ fun QiblaScreen(
                             onClick = { selectedDest = dest },
                             shape = CircleShape,
                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background,
-                            border = if (selected) null else BorderStroke(0.85.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                             modifier = Modifier
                                 .testTag("dest_chip_${dest.id}")
                         ) {
@@ -629,7 +626,6 @@ fun QiblaScreen(
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = alertColor.copy(alpha = 0.13f),
-                        border = BorderStroke(1.dp, alertColor.copy(alpha = 0.42f)),
                         modifier = Modifier
                             .fillMaxWidth()
                     ) {
@@ -694,19 +690,23 @@ fun QiblaScreen(
             }
         }
 
-        if (metrics.useTwoPane) {
+        if (metrics.useTwoPane || metrics.useWidePlayerLayout) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 980.dp)
-                    .padding(metrics.horizontalPadding),
+                    .widthIn(max = 1040.dp)
+                    .padding(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = 12.dp, bottom = 84.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     dialSection()
                 }
-                Box(modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                ) {
                     telemetrySection()
                 }
             }
@@ -716,7 +716,7 @@ fun QiblaScreen(
                     .fillMaxSize()
                     .widthIn(max = 680.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -746,10 +746,16 @@ private fun AstrolabeQiblaDial(
     val needleColor = if (isAligned) GoldAntique else MaterialTheme.colorScheme.primary
     val labelTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
 
+    val dialMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
+    val maxDialSize = minOf(
+        360.dp,
+        (dialMetrics.maxHeight * if (dialMetrics.isShortHeight) 0.56f else 0.62f).coerceAtLeast(180.dp)
+    )
+
     Box(
         modifier = Modifier
             .fillMaxWidth(0.88f)
-            .widthIn(max = 360.dp)
+            .widthIn(max = maxDialSize)
             .aspectRatio(1f)
             .softNeumorphCircle(
                 fillColor = MaterialTheme.colorScheme.surface,
@@ -948,11 +954,6 @@ private fun ArQiblaCameraViewport(
             .fillMaxWidth()
             .height(340.dp)
             .clip(RoundedCornerShape(24.dp))
-            .border(
-                width = 2.dp,
-                color = if (isAligned) GoldLight else EmeraldPrimary,
-                shape = RoundedCornerShape(24.dp)
-            )
             .testTag("ar_qibla_viewport")
     ) {
         AndroidView(

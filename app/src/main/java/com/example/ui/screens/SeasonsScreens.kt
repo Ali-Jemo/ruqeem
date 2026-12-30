@@ -3,7 +3,6 @@ package com.example.ui.screens
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,13 +25,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material3.Button
+import com.example.ui.components.RaqeemGlassButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -81,12 +80,14 @@ fun HajjPortalScreen(
 
     val context = LocalContext.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
+    val wellColor = MaterialTheme.colorScheme.surfaceVariant
 
     var isTawafMode by remember { mutableStateOf(true) }
     var roundCount by remember { mutableIntStateOf(0) }
 
+    val hajjMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             RaqeemSubScreenTopBar(
                 title = "بوابة الحج والعمرة",
@@ -99,14 +100,14 @@ fun HajjPortalScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(MaterialTheme.colorScheme.background),
+                .background(Color.Transparent),
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 700.dp),
-                contentPadding = PaddingValues(16.dp),
+                    .widthIn(max = hajjMetrics.contentMaxWidth.coerceAtMost(840.dp)),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Photographic Kaaba Sanctuary Banner + 7-Round Tawaf / Sa'i Counter
@@ -115,13 +116,6 @@ fun HajjPortalScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(26.dp))
-                            .border(
-                                width = 1.3.dp,
-                                brush = Brush.linearGradient(
-                                    listOf(GoldLight.copy(alpha = 0.85f), Color.White.copy(alpha = 0.25f))
-                                ),
-                                shape = RoundedCornerShape(26.dp)
-                            )
                     ) {
                         RaqeemAsyncImage(
                             resId = R.drawable.img_wallpaper_kaaba_1798542810704,
@@ -219,11 +213,6 @@ fun HajjPortalScreen(
                                             .background(
                                                 if (reached) GoldLight
                                                 else Color.White.copy(alpha = 0.16f)
-                                            )
-                                            .border(
-                                                width = 1.dp,
-                                                color = if (reached) Color.White else GoldLight.copy(alpha = 0.35f),
-                                                shape = CircleShape
                                             ),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -392,7 +381,9 @@ fun RamadanImsakiyahScreen(
             ?: AdhkarAndSeasonsCatalog.ramadanDailyDuas.first()
     }
 
+    val ramadanMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             RaqeemSubScreenTopBar(
                 title = "إمساكية شهر رمضان",
@@ -421,14 +412,14 @@ fun RamadanImsakiyahScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(MaterialTheme.colorScheme.background),
+                .background(Color.Transparent),
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 760.dp),
-                contentPadding = PaddingValues(16.dp),
+                    .widthIn(max = ramadanMetrics.contentMaxWidth.coerceAtMost(860.dp)),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Celestial Ramadan Night Sky Daily Dua Hero Card
@@ -437,13 +428,6 @@ fun RamadanImsakiyahScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(26.dp))
-                            .border(
-                                width = 1.3.dp,
-                                brush = Brush.linearGradient(
-                                    listOf(GoldLight.copy(alpha = 0.8f), Color.White.copy(alpha = 0.2f))
-                                ),
-                                shape = RoundedCornerShape(26.dp)
-                            )
                     ) {
                         RaqeemAsyncImage(
                             resId = R.drawable.img_block_night_sky_1798548561786,

@@ -15,10 +15,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -76,12 +74,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.example.ui.components.RaqeemGlassTextButton as TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -351,13 +349,15 @@ fun MochySearchTab(
         "إذاعات ومختارات للبداية"
     }
     val quickTopics = remember { RaqeemAudioCatalog.universalQuickQueries }
-    val moodPairs = remember { RaqeemAudioCatalog.browseMoods.chunked(2) }
+    val searchMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
+    val moodColumns = searchMetrics.gridColumns.coerceIn(2, 4)
+    val moodRows = remember(moodColumns) { RaqeemAudioCatalog.browseMoods.chunked(moodColumns) }
     val isBrowseMode = !isSubmitted && queryText.isBlank()
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colorScheme.background)
+            .background(Color.Transparent)
             .testTag("mochy_search_tab")
     ) {
         // Single Clean Mochy Collapsing Edge-to-Edge Top Header
@@ -581,7 +581,7 @@ fun MochySearchTab(
                                 .padding(horizontal = 20.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            moodPairs.forEach { rowMoods ->
+                            moodRows.forEach { rowMoods ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -605,7 +605,7 @@ fun MochySearchTab(
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
-                                    if (rowMoods.size == 1) {
+                                    repeat((moodColumns - rowMoods.size).coerceAtLeast(0)) {
                                         Spacer(modifier = Modifier.weight(1f))
                                     }
                                 }
@@ -806,7 +806,6 @@ fun MochySearchTab(
                             },
                             shape = RoundedCornerShape(16.dp),
                             color = colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.11f),
-                            border = BorderStroke(width = 0.8.dp, color = colorScheme.primary.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp, vertical = 12.dp)
@@ -1009,7 +1008,6 @@ fun MochySearchTab(
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),
                                     color = colorScheme.errorContainer.copy(alpha = if (isDark) 0.28f else 0.60f),
-                                    border = BorderStroke(width = 0.8.dp, color = colorScheme.error.copy(alpha = 0.35f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 20.dp, vertical = 8.dp)
@@ -1268,7 +1266,6 @@ fun MochySearchTab(
                                 Surface(
                                     shape = RoundedCornerShape(22.dp),
                                     color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.42f else 0.55f),
-                                    border = BorderStroke(width = 0.7.dp, color = colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 20.dp, vertical = 20.dp)
@@ -1411,7 +1408,6 @@ internal fun MochyCircleBackButton(
         onClick = onClick,
         shape = CircleShape,
         color = if (isDark) colorScheme.surfaceVariant.copy(alpha = 0.65f) else colorScheme.surface,
-        border = BorderStroke(width = 0.8.dp, color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.5f else 0.7f)),
         modifier = modifier
             .size(40.dp)
     ) {
@@ -1466,7 +1462,6 @@ internal fun MochyPulsingDotsLoaderPill(
         modifier = modifier
             .clip(CircleShape)
             .background(colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.10f))
-            .border(0.7.dp, colorScheme.primary.copy(alpha = 0.28f), CircleShape)
             .padding(horizontal = 13.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1556,16 +1551,7 @@ fun MochyTrackListRow(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(
-                        width = if (isActive) 1.3.dp else 0.5.dp,
-                        color = if (isActive) {
-                            colorScheme.primary
-                        } else {
-                            colorScheme.outlineVariant.copy(alpha = 0.38f)
-                        },
-                        shape = RoundedCornerShape(12.dp)
-                    ),
+                    .clip(RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 MochyArtworkImage(
@@ -1996,7 +1982,6 @@ private fun MochyOnlineCollectionSheet(
                     modifier = Modifier
                         .size(70.dp)
                         .clip(coverShape)
-                        .border(0.8.dp, colorScheme.outlineVariant.copy(alpha = 0.5f), coverShape)
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -2111,7 +2096,6 @@ private fun MochyOnlineCollectionSheet(
                     onClick = { onSearchMore(target.title) },
                     shape = CircleShape,
                     color = colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.10f),
-                    border = BorderStroke(width = 0.8.dp, color = colorScheme.primary.copy(alpha = 0.35f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
@@ -2321,7 +2305,6 @@ private fun MochySearchPillField(
         shape = CircleShape,
         color = bgColor,
         tonalElevation = 0.dp,
-        border = BorderStroke(width = if (isFocused) 1.4.dp else 0.8.dp, color = borderColor),
         modifier = modifier
             .height(48.dp)
     ) {
@@ -2406,7 +2389,6 @@ private fun DirectLinkDetectedCard(
         onClick = onPlay,
         shape = RoundedCornerShape(16.dp),
         color = colorScheme.primaryContainer.copy(alpha = if (isDark) 0.55f else 0.85f),
-        border = BorderStroke(width = 0.9.dp, color = colorScheme.primary.copy(alpha = 0.45f)),
         modifier = modifier
     ) {
         Row(
@@ -2471,7 +2453,6 @@ private fun SearchHistoryChip(
     Surface(
         shape = CircleShape,
         color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.72f),
-        border = BorderStroke(0.7.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier
             .clip(CircleShape)
             .clickable(onClick = onSelect)
@@ -2524,7 +2505,6 @@ private fun UniversalTopicChip(
         onClick = onClick,
         shape = CircleShape,
         color = if (isDark) colorScheme.surfaceVariant.copy(alpha = 0.58f) else colorScheme.surface,
-        border = BorderStroke(width = 0.75.dp, color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.45f else 0.65f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
@@ -2578,7 +2558,6 @@ private fun MochyMoodCategoryTile(
         interactionSource = interactionSource,
         shape = RoundedCornerShape(16.dp),
         color = Color.Transparent,
-        border = BorderStroke(width = 0.75.dp, color = accent.copy(alpha = if (isDark) 0.36f else 0.26f)),
         modifier = modifier
             .height(78.dp)
             .pressBounce(interactionSource, pressedScale = 0.97f)
@@ -2605,7 +2584,6 @@ private fun MochyMoodCategoryTile(
                         .graphicsLayer { rotationZ = -14f }
                         .clip(RoundedCornerShape(10.dp))
                         .background(accent.copy(alpha = if (isDark) 0.55f else 0.38f))
-                        .border(0.7.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
                 )
                 Image(
                     painter = painterResource(mood.artworkRes),
@@ -2615,7 +2593,6 @@ private fun MochyMoodCategoryTile(
                         .size(48.dp)
                         .graphicsLayer { rotationZ = 10f }
                         .clip(RoundedCornerShape(11.dp))
-                        .border(1.dp, Color.White.copy(alpha = 0.32f), RoundedCornerShape(11.dp))
                 )
             }
 
@@ -2788,7 +2765,6 @@ private fun MochyCompactFilterPill(
         onClick = onClick,
         shape = CircleShape,
         color = bgColor,
-        border = BorderStroke(width = if (selected) 1.1.dp else 0.75.dp, color = borderColor),
         modifier = Modifier
             .height(32.dp)
     ) {
@@ -2829,7 +2805,6 @@ private fun MochyTopResultCard(
         interactionSource = interactionSource,
         shape = RoundedCornerShape(22.dp),
         color = Color.Transparent,
-        border = BorderStroke(width = 0.9.dp, color = colorScheme.primary.copy(alpha = 0.35f)),
         modifier = modifier
             .heightIn(min = 148.dp)
             .pressBounce(interactionSource, pressedScale = 0.985f)
@@ -2885,8 +2860,7 @@ private fun MochyTopResultCard(
                     Box(
                         modifier = Modifier
                             .size(80.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(16.dp)),
+                            .clip(RoundedCornerShape(16.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         MochyArtworkImage(
@@ -3111,8 +3085,7 @@ private fun OnlineArtistCard(
             modifier = Modifier
                 .size(84.dp)
                 .clip(CircleShape)
-                .background(colorScheme.surfaceVariant)
-                .border(0.9.dp, colorScheme.outlineVariant.copy(alpha = 0.55f), CircleShape),
+                .background(colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
             MochyArtworkImage(
@@ -3167,7 +3140,6 @@ private fun OnlinePlaylistCard(
             modifier = Modifier
                 .size(136.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .border(0.7.dp, colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
         ) {
             MochyArtworkImage(
                 track = playlist,

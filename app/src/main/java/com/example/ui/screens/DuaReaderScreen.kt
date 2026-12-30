@@ -1,9 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,12 +30,12 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -145,6 +143,7 @@ fun DuaReaderPane(
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             RaqeemSubScreenTopBar(
                 title = dua.titleAr,
@@ -220,17 +219,6 @@ fun DuaReaderPane(
                             .fillMaxWidth()
                             .height(216.dp)
                             .clip(RoundedCornerShape(26.dp))
-                            .border(
-                                width = 1.4.dp,
-                                brush = Brush.linearGradient(
-                                    listOf(
-                                        GoldLight.copy(alpha = 0.8f),
-                                        Color.White.copy(alpha = 0.25f),
-                                        GoldLight.copy(alpha = 0.55f)
-                                    )
-                                ),
-                                shape = RoundedCornerShape(26.dp)
-                            )
                             .testTag("ziyarat_reader_shrine_banner")
                     ) {
                         RaqeemAsyncImage(
@@ -258,7 +246,6 @@ fun DuaReaderPane(
                             Surface(
                                 shape = CircleShape,
                                 color = Color(0x9906241C),
-                                border = BorderStroke(0.75.dp, GoldLight.copy(alpha = 0.5f)),
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
                                     .padding(top = 14.dp)

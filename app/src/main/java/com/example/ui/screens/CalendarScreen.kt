@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,14 +38,14 @@ import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Today
-import androidx.compose.material3.Button
+import com.example.ui.components.RaqeemGlassButton as Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.example.ui.components.RaqeemGlassTextField as OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -132,7 +131,7 @@ fun CalendarScreen(
     BackHandler(onBack = onBack)
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
+    val wellColor = MaterialTheme.colorScheme.surfaceVariant
 
     val todayCal = remember(prayerState.gregorianDateAr) { Calendar.getInstance() }
     val todayGYear = todayCal.get(Calendar.YEAR)
@@ -241,6 +240,7 @@ fun CalendarScreen(
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             RaqeemSubScreenTopBar(
                 title = "التقويم الهجري والميلادي",
@@ -290,7 +290,7 @@ fun CalendarScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(MaterialTheme.colorScheme.background),
+                .background(Color.Transparent),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Clean 2-Tab Switcher (Almanac vs Converter)
@@ -941,11 +941,6 @@ private fun LunarAlmanacHeroCard(
                 patternColor = Color.White.copy(alpha = 0.055f),
                 cellSizeDp = 42.dp
             )
-            .border(
-                width = 1.dp,
-                color = GoldLight.copy(alpha = 0.35f),
-                shape = RoundedCornerShape(26.dp)
-            )
             .padding(18.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1174,7 +1169,6 @@ private fun DualDateCellView(
             .aspectRatio(0.86f)
             .clip(RoundedCornerShape(12.dp))
             .background(cellBg)
-            .border(width = borderWidth, color = borderColor, shape = RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 3.dp, horizontal = 2.dp),
         contentAlignment = Alignment.Center

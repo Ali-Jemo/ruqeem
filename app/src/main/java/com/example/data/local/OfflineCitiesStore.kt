@@ -25,7 +25,9 @@ data class OfflineCityEntry(
     val latitude: Double,
     val longitude: Double,
     val tzId: String,
-    val normalizedSearchBlob: String
+    val normalizedSearchBlob: String,
+    val normalizedNameAr: String = OfflineQuranStore.normalizeArabicForSearch(nameAr).lowercase(Locale.US),
+    val lowerNameEn: String = nameEn.lowercase(Locale.US)
 ) {
     /**
      * Converts to [CityLocation] using Java's IANA TimeZone database so Daylight Saving Time
@@ -89,10 +91,12 @@ object OfflineCitiesStore {
                                     val lat = p[5].toDoubleOrNull() ?: continue
                                     val lon = p[6].toDoubleOrNull() ?: continue
                                     val tzId = p[7]
+                                    val normArName = OfflineQuranStore.normalizeArabicForSearch(nameAr).lowercase(Locale.US)
+                                    val lowerEnName = nameEn.lowercase(Locale.US)
                                     val blob = buildString {
-                                        append(OfflineQuranStore.normalizeArabicForSearch(nameAr))
+                                        append(normArName)
                                         append(' ')
-                                        append(nameEn.lowercase(Locale.US))
+                                        append(lowerEnName)
                                         append(' ')
                                         append(OfflineQuranStore.normalizeArabicForSearch(countryAr))
                                         append(' ')
@@ -108,7 +112,9 @@ object OfflineCitiesStore {
                                             latitude = lat,
                                             longitude = lon,
                                             tzId = tzId,
-                                            normalizedSearchBlob = blob
+                                            normalizedSearchBlob = blob,
+                                            normalizedNameAr = normArName,
+                                            lowerNameEn = lowerEnName
                                         )
                                     )
                                 }
@@ -176,9 +182,7 @@ object OfflineCitiesStore {
             }
             if (!allMatch) continue
 
-            val nameArNorm = OfflineQuranStore.normalizeArabicForSearch(city.nameAr).lowercase(Locale.US)
-            val nameEnLow = city.nameEn.lowercase(Locale.US)
-            if (nameArNorm.startsWith(normAr) || nameEnLow.startsWith(normAr)) {
+            if (city.normalizedNameAr.startsWith(normAr) || city.lowerNameEn.startsWith(normAr)) {
                 prefixHits.add(city)
             } else if (prefixHits.size + containsHits.size < limit) {
                 containsHits.add(city)

@@ -5,10 +5,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,19 +59,19 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.example.ui.components.RaqeemGlassButton as Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import com.example.ui.components.RaqeemGlassOutlinedButton as OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.example.ui.components.RaqeemGlassTextButton as TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -128,6 +126,10 @@ import com.example.service.AudioPlaybackState
 import com.example.service.AudioQueueState
 import com.example.ui.LivePrayerUiState
 import com.example.ui.components.AdaptiveMetrics
+import com.example.ui.components.LocalAdaptiveMetrics
+import com.example.ui.components.LocalOverlayBackdropState
+import com.example.ui.components.backdropBlurSource
+import com.example.ui.components.rememberBackdropBlurState
 import com.example.ui.components.FluidTapHalo
 import com.example.ui.components.FluidWaveformBars
 import com.example.ui.components.HeroSanctuaryArtOverlay
@@ -189,18 +191,26 @@ private sealed interface BentoRow {
     }
 }
 
-private fun packBlocksIntoBentoRows(blocks: List<HomeBlockConfig>): List<BentoRow> {
+private fun packBlocksIntoBentoRows(
+    blocks: List<HomeBlockConfig>,
+    pairMediumBlocks: Boolean = false
+): List<BentoRow> {
     val rows = mutableListOf<BentoRow>()
     var i = 0
     while (i < blocks.size) {
         val current = blocks[i]
-        if (current.size == BlockSize.COMPACT) {
+        val canPairCurrent = current.size == BlockSize.COMPACT || (pairMediumBlocks && current.size != BlockSize.EXPANDED)
+        if (canPairCurrent) {
             val next = blocks.getOrNull(i + 1)
-            if (next != null && next.size == BlockSize.COMPACT) {
+            val canPairNext = next != null && (next.size == BlockSize.COMPACT || (pairMediumBlocks && next.size != BlockSize.EXPANDED))
+            if (next != null && canPairNext) {
                 rows.add(BentoRow.PairRow(current, i, next, i + 1))
                 i += 2
-            } else {
+            } else if (current.size == BlockSize.COMPACT) {
                 rows.add(BentoRow.PairRow(current, i, null, null))
+                i += 1
+            } else {
+                rows.add(BentoRow.Full(current, i))
                 i += 1
             }
         } else {
@@ -286,7 +296,9 @@ fun HomeScreen(
             it.enabled && it.id != RaqeemBlockIds.PRAYER_HERO && it.id != RaqeemBlockIds.QUICK_ACTIONS
         }
     }
-    val bentoRows = remember(sheetBlocks) { packBlocksIntoBentoRows(sheetBlocks) }
+    val bentoRows = remember(sheetBlocks, metrics.homeBlockColumns) {
+        packBlocksIntoBentoRows(sheetBlocks, pairMediumBlocks = metrics.homeBlockColumns >= 2)
+    }
 
     val renderState = remember(
         prayerState,
@@ -347,15 +359,15 @@ fun HomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(Color.Transparent),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = if (metrics.useTwoPane) 840.dp else 640.dp)
+                .widthIn(max = metrics.contentMaxWidth)
                 .testTag("home_scroll_list"),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(bottom = if (metrics.useNavigationRail) 104.dp else 142.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // =========================================================================
@@ -425,7 +437,6 @@ fun HomeScreen(
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.25.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
@@ -508,7 +519,6 @@ fun HomeScreen(
                     Surface(
                         shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
@@ -890,25 +900,35 @@ private fun EmeraldSanctuaryHeader(
         )
     }
 
-    Box(modifier = Modifier.fillMaxWidth()) {
-        // Optional subtle photo backdrop for Sanctuary/Kaaba style
-        if (backdropDrawable != null) {
-            RaqeemAsyncImage(
-                resId = backdropDrawable,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
-            )
-        }
+    val heroOverlayBlur = rememberBackdropBlurState(
+        blurRadius = 22.dp,
+        isDark = true
+    )
 
-        // Rich Emerald Atmospheric Gradient + GPU-cached Rub el Hizb watermark
+    Box(modifier = Modifier.fillMaxWidth()) {
+        // Hero Backdrop Capture Layer: live prayer sky / sanctuary photo + Islamic geometry watermark
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(Brush.verticalGradient(gradientColors))
-        )
-        HeroSanctuaryArtOverlay(modifier = Modifier.matchParentSize())
+                .backdropBlurSource(heroOverlayBlur)
+        ) {
+            if (backdropDrawable != null) {
+                RaqeemAsyncImage(
+                    resId = backdropDrawable,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(Brush.verticalGradient(gradientColors))
+            )
+            HeroSanctuaryArtOverlay(modifier = Modifier.matchParentSize())
+        }
 
+        CompositionLocalProvider(LocalOverlayBackdropState provides heroOverlayBlur) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -994,7 +1014,6 @@ private fun EmeraldSanctuaryHeader(
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = Color.White.copy(alpha = 0.15f),
-                border = BorderStroke(width = 1.dp, brush = Brush.linearGradient( listOf( Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.14f), Color.Black.copy(alpha = 0.16f) ) )),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
@@ -1107,7 +1126,6 @@ private fun EmeraldSanctuaryHeader(
                             bottomEnd = 6.dp
                         ),
                         color = Color(0xFFF3C63B),
-                        border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.55f)),
                         modifier = Modifier
                             .size(50.dp)
                             .testTag("home_qibla_pin")
@@ -1128,7 +1146,6 @@ private fun EmeraldSanctuaryHeader(
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = Color.White.copy(alpha = 0.14f),
-                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.20f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
@@ -1246,7 +1263,7 @@ private fun EmeraldSanctuaryHeader(
                     .fillMaxWidth()
                     .padding(top = 4.dp)
                     .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.86f))
                     .padding(top = 10.dp, bottom = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -1258,6 +1275,7 @@ private fun EmeraldSanctuaryHeader(
                         .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f))
                 )
             }
+        }
         }
     }
 }
@@ -1279,7 +1297,6 @@ private fun SanctuaryGlassPill(
         onClick = onClick,
         shape = CircleShape,
         color = Color.White.copy(alpha = 0.17f),
-        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
         modifier = Modifier
             .testTag(tag)
     ) {
@@ -1408,6 +1425,17 @@ private fun CompactFivePrayersStrip(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val stripMetrics = LocalAdaptiveMetrics.current
+            val prayerTitleStyle = if (stripMetrics.isNarrowPhone || stripMetrics.isLargeFont) {
+                MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
+            } else {
+                MaterialTheme.typography.labelSmall
+            }
+            val prayerTimeStyle = if (stripMetrics.isNarrowPhone || stripMetrics.isLargeFont) {
+                MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp)
+            } else {
+                MaterialTheme.typography.labelLarge
+            }
             fivePrayerTimes.forEach { (prayer, mins) ->
                 val isNext = prayer == prayerState.nextPrayer
                 Column(
@@ -1428,21 +1456,27 @@ private fun CompactFivePrayersStrip(
                                 Modifier
                             }
                         )
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 8.dp, horizontal = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = prayer.titleAr,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = prayerTitleStyle,
                         color = if (isNext) colorScheme.primary else colorScheme.onSurfaceVariant,
-                        fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium
+                        fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = formatMinutes12hAr(mins).substringBefore(" "),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = prayerTimeStyle,
                         color = if (isNext) colorScheme.primary else colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -1947,12 +1981,7 @@ private fun HomeBlockStyleDialog(
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(CircleShape)
-                                        .background(swatch)
-                                        .border(
-                                            width = if (picked) 2.5.dp else 1.dp,
-                                            color = if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                            shape = CircleShape
-                                        ),
+                                        .background(swatch),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (picked) {
@@ -2188,7 +2217,6 @@ private fun HomeAudioShowcaseCard(
                     onClick = { onOpenAudioSearch("", true) },
                     shape = CircleShape,
                     color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.56f else 0.65f),
-                    border = BorderStroke(width = 0.85.dp, color = primary.copy(alpha = if (isDark) 0.24f else 0.18f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(42.dp)
@@ -2228,7 +2256,6 @@ private fun HomeAudioShowcaseCard(
                             onClick = { onOpenAudioSearch(topic, false) },
                             shape = CircleShape,
                             color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.55f),
-                            border = BorderStroke(width = 0.7.dp, color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.32f else 0.45f))
                         ) {
                             Text(
                                 text = topic,
@@ -2251,7 +2278,6 @@ private fun HomeAudioShowcaseCard(
                         onClick = onOpenAudioFullPlayer,
                         shape = RoundedCornerShape(15.dp),
                         color = primary.copy(alpha = if (isDark) 0.16f else 0.09f),
-                        border = BorderStroke(width = 0.75.dp, color = primary.copy(alpha = if (isDark) 0.32f else 0.22f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("home_audio_live_strip")

@@ -23,11 +23,9 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -90,6 +88,7 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -99,12 +98,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -187,6 +186,13 @@ import com.example.service.mochy.MochyAudioTap
 import com.example.service.mochy.MochyResponseCurve
 import com.example.service.mochy.MochySpectrumAnalyzer
 import com.example.ui.components.FluidWaveformBars
+import com.example.ui.components.LocalAdaptiveMetrics
+import com.example.ui.components.LocalOverlayBackdropState
+import com.example.ui.components.RaqeemBlurButton
+import com.example.ui.components.backdropBlurSource
+import com.example.ui.components.raqeemBackdropBlur
+import com.example.ui.components.rememberBackdropBlurState
+import androidx.compose.foundation.layout.widthIn
 import com.example.ui.screens.MochyEdgeToEdgeCoverStage
 import com.example.ui.screens.MochySquaredCoverStage
 import com.example.ui.screens.SanctuaryPosterSkin
@@ -464,6 +470,12 @@ fun MochyFullPlayerOverlay(
 
     val speedModified = abs(audioState.playbackSpeed - 1.0f) > 0.01f || abs(audioState.pitchSemitones) > 0.05f
 
+    val metrics = LocalAdaptiveMetrics.current
+    val playerOverlayBlur = rememberBackdropBlurState(
+        blurRadius = 28.dp,
+        isDark = !palette.isLightSurface
+    )
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -488,208 +500,214 @@ fun MochyFullPlayerOverlay(
                 }
             }
     ) {
-        // LAYER 0: Live Full-Screen Backdrop (always full-bleed behind system bars)
-        MochyPlayerBackdrop(
-            style = studioPrefs.backgroundStyle,
-            colors = ambientColors,
-            track = currentTrack,
-            isPlaying = audioState.isPlaying,
-            isDarkTheme = isDarkTheme,
-            modifier = Modifier.fillMaxSize()
-        )
-
-        // LAYER 1: Full-Bleed EDGE_TO_EDGE Cover Stage (y = 0 behind status bar -> ~62% height)
-        // + Smooth ControlsShade melting behind the bottom-anchored controls
-        AnimatedVisibility(
-            visible = studioPrefs.coverStyle == MochyCoverStyle.EDGE_TO_EDGE && activePage == PlayerOverlayPage.PLAYER,
-            enter = fadeIn(tween(260)),
-            exit = fadeOut(tween(200)),
-            modifier = Modifier.fillMaxSize()
+        // BACKDROP CAPTURE GROUP (Layers 0 + 1 + 2): Real-time GPU blur source behind ALL player buttons & controls
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .backdropBlurSource(playerOverlayBlur)
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                MochyEdgeToEdgeCoverStage(
-                    track = currentTrack,
-                    isPlaying = audioState.isPlaying,
-                    ambientColors = ambientColors,
-                    isLightSolidBackdrop = palette.isLightSurface,
-                    lightSurfaceColor = colorScheme.background,
-                    onDoubleTapLike = {
-                        if (!isFavorite) onToggleFavorite(currentTrack)
-                    },
-                    onSwipeNext = onNextTrack,
-                    onSwipePrevious = onPreviousTrack,
-                    onLongPressStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight(0.62f)
-                        .align(Alignment.TopCenter)
-                        .then(collapseGestureModifier)
-                )
+            // LAYER 0: Live Full-Screen Backdrop (always full-bleed behind system bars)
+            MochyPlayerBackdrop(
+                style = studioPrefs.backgroundStyle,
+                colors = ambientColors,
+                track = currentTrack,
+                isPlaying = audioState.isPlaying,
+                isDarkTheme = isDarkTheme,
+                modifier = Modifier.fillMaxSize()
+            )
 
-                // Smooth ControlsShade melting behind the bottom controls
+            // LAYER 1: Full-Bleed EDGE_TO_EDGE Cover Stage (portrait phone/narrow mode)
+            AnimatedVisibility(
+                visible = !metrics.useWidePlayerLayout &&
+                    studioPrefs.coverStyle == MochyCoverStyle.EDGE_TO_EDGE &&
+                    activePage == PlayerOverlayPage.PLAYER,
+                enter = fadeIn(tween(260)),
+                exit = fadeOut(tween(200)),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    MochyEdgeToEdgeCoverStage(
+                        track = currentTrack,
+                        isPlaying = audioState.isPlaying,
+                        ambientColors = ambientColors,
+                        isLightSolidBackdrop = palette.isLightSurface,
+                        lightSurfaceColor = colorScheme.background,
+                        onDoubleTapLike = {
+                            if (!isFavorite) onToggleFavorite(currentTrack)
+                        },
+                        onSwipeNext = onNextTrack,
+                        onSwipePrevious = onPreviousTrack,
+                        onLongPressStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.62f)
+                            .align(Alignment.TopCenter)
+                            .then(collapseGestureModifier)
+                    )
+
+                    // Smooth ControlsShade melting behind the bottom controls
+                    Spacer(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.54f)
+                            .align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color.Transparent,
+                                    0.36f to if (palette.isLightSurface) {
+                                        colorScheme.background.copy(alpha = 0.72f)
+                                    } else {
+                                        ambientColors.deepSurface().copy(alpha = 0.38f)
+                                    },
+                                    1.0f to if (palette.isLightSurface) {
+                                        colorScheme.background.copy(alpha = 0.96f)
+                                    } else {
+                                        Color.Black.copy(alpha = 0.50f)
+                                    }
+                                )
+                            )
+                    )
+                }
+            }
+
+            // LAYER 2: Atmospheric scrim when Lyrics or Queue feed is open (backdrop breathes softly behind)
+            AnimatedVisibility(
+                visible = activePage != PlayerOverlayPage.PLAYER,
+                enter = fadeIn(tween(220)),
+                exit = fadeOut(tween(180)),
+                modifier = Modifier.fillMaxSize()
+            ) {
                 Spacer(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight(0.54f)
-                        .align(Alignment.BottomCenter)
+                        .fillMaxSize()
                         .background(
-                            Brush.verticalGradient(
-                                0.0f to Color.Transparent,
-                                0.36f to if (palette.isLightSurface) {
-                                    colorScheme.background.copy(alpha = 0.72f)
-                                } else {
-                                    ambientColors.deepSurface().copy(alpha = 0.38f)
-                                },
-                                1.0f to if (palette.isLightSurface) {
-                                    colorScheme.background.copy(alpha = 0.96f)
-                                } else {
-                                    Color.Black.copy(alpha = 0.50f)
-                                }
-                            )
+                            if (palette.isLightSurface) {
+                                colorScheme.background.copy(alpha = 0.90f)
+                            } else {
+                                Color.Black.copy(alpha = 0.46f)
+                            }
                         )
                 )
             }
         }
 
-        // LAYER 2: Atmospheric scrim when Lyrics or Queue feed is open (backdrop breathes softly behind)
-        AnimatedVisibility(
-            visible = activePage != PlayerOverlayPage.PLAYER,
-            enter = fadeIn(tween(220)),
-            exit = fadeOut(tween(180)),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Spacer(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        if (palette.isLightSurface) {
-                            colorScheme.background.copy(alpha = 0.90f)
-                        } else {
-                            Color.Black.copy(alpha = 0.46f)
-                        }
-                    )
-            )
-        }
-
-        // LAYER 3: Unified Foreground Layout — Upper Stage (Player / Lyrics / Queue) + Shared Real SeekBar & Transport
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // Upper Dynamic Area
-            AnimatedContent(
-                targetState = activePage,
-                transitionSpec = {
-                    fadeIn(tween(220)) togetherWith fadeOut(tween(160))
-                },
-                label = "mochyPlayerPageSwitch",
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) { page ->
-                when (page) {
-                    PlayerOverlayPage.PLAYER -> {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            if (studioPrefs.coverStyle == MochyCoverStyle.EDGE_TO_EDGE) {
-                                // Pass-through upper window so touches hit Layer 1's full-bleed cover cleanly
-                                Spacer(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth()
+        // LAYER 3–6: All interactive player controls sample LIVE playerOverlayBlur directly behind them!
+        CompositionLocalProvider(LocalOverlayBackdropState provides playerOverlayBlur) {
+            val coverStageSlot: @Composable (Modifier) -> Unit = { stageMod ->
+                Box(
+                    modifier = stageMod.then(collapseGestureModifier),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val effectiveStyle = if (metrics.useWidePlayerLayout && studioPrefs.coverStyle == MochyCoverStyle.EDGE_TO_EDGE) {
+                        MochyCoverStyle.SQUARED
+                    } else {
+                        studioPrefs.coverStyle
+                    }
+                    AnimatedContent(
+                        targetState = effectiveStyle,
+                        transitionSpec = {
+                            (fadeIn(tween(240)) + scaleIn(initialScale = 0.96f, animationSpec = tween(240))) togetherWith
+                                (fadeOut(tween(180)) + scaleOut(targetScale = 0.97f, animationSpec = tween(180)))
+                        },
+                        label = "mochyCoverStyleStage"
+                    ) { coverStyle ->
+                        when (coverStyle) {
+                            MochyCoverStyle.SQUARED, MochyCoverStyle.EDGE_TO_EDGE -> {
+                                MochySquaredCoverStage(
+                                    track = currentTrack,
+                                    isPlaying = audioState.isPlaying,
+                                    accentColor = palette.accent,
+                                    isLightSolidBackdrop = palette.isLightSurface,
+                                    onDoubleTapLike = {
+                                        if (!isFavorite) onToggleFavorite(currentTrack)
+                                    },
+                                    onSwipeNext = onNextTrack,
+                                    onSwipePrevious = onPreviousTrack,
+                                    onLongPressStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO }
                                 )
-                            } else {
-                                // Non-edge Cover Stage (SQUARED, VINYL, POSTER, STUDIO_WAVE) aligned to 28.dp margins
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth()
-                                        .then(collapseGestureModifier)
-                                        .statusBarsPadding()
-                                        .padding(
-                                            top = 46.dp,
-                                            bottom = 10.dp,
-                                            start = 28.dp,
-                                            end = 28.dp
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    AnimatedContent(
-                                        targetState = studioPrefs.coverStyle,
-                                        transitionSpec = {
-                                            (fadeIn(tween(240)) + scaleIn(initialScale = 0.96f, animationSpec = tween(240))) togetherWith
-                                                (fadeOut(tween(180)) + scaleOut(targetScale = 0.97f, animationSpec = tween(180)))
-                                        },
-                                        label = "mochyCoverStyleStage"
-                                    ) { coverStyle ->
-                                        when (coverStyle) {
-                                            MochyCoverStyle.SQUARED -> {
-                                                MochySquaredCoverStage(
-                                                    track = currentTrack,
-                                                    isPlaying = audioState.isPlaying,
-                                                    accentColor = palette.accent,
-                                                    isLightSolidBackdrop = palette.isLightSurface,
-                                                    onDoubleTapLike = {
-                                                        if (!isFavorite) onToggleFavorite(currentTrack)
-                                                    },
-                                                    onSwipeNext = onNextTrack,
-                                                    onSwipePrevious = onPreviousTrack,
-                                                    onLongPressStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO }
-                                                )
-                                            }
-
-                                            MochyCoverStyle.VINYL -> {
-                                                VinylDiscPlayerSkin(
-                                                    track = currentTrack,
-                                                    isPlaying = audioState.isPlaying,
-                                                    accentColor = palette.accent,
-                                                    onDoubleTapLike = {
-                                                        if (!isFavorite) onToggleFavorite(currentTrack)
-                                                    },
-                                                    onSwipeNext = onNextTrack,
-                                                    onSwipePrevious = onPreviousTrack,
-                                                    onLongPressStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO }
-                                                )
-                                            }
-
-                                            MochyCoverStyle.POSTER -> {
-                                                SanctuaryPosterSkin(
-                                                    track = currentTrack,
-                                                    isPlaying = audioState.isPlaying,
-                                                    accentColor = palette.accent,
-                                                    onDoubleTapLike = {
-                                                        if (!isFavorite) onToggleFavorite(currentTrack)
-                                                    },
-                                                    onSwipeNext = onNextTrack,
-                                                    onSwipePrevious = onPreviousTrack,
-                                                    onLongPressStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO }
-                                                )
-                                            }
-
-                                            MochyCoverStyle.STUDIO_WAVE -> {
-                                                LiveFftWaveformCover(
-                                                    track = currentTrack,
-                                                    isPlaying = audioState.isPlaying,
-                                                    fftActive = audioState.isPlaying && activePage == PlayerOverlayPage.PLAYER,
-                                                    accentColor = palette.accent,
-                                                    onDoubleTapLike = {
-                                                        if (!isFavorite) onToggleFavorite(currentTrack)
-                                                    },
-                                                    onSwipeNext = onNextTrack,
-                                                    onSwipePrevious = onPreviousTrack,
-                                                    onLongPressStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO }
-                                                )
-                                            }
-
-                                            MochyCoverStyle.EDGE_TO_EDGE -> Unit
-                                        }
-                                    }
-                                }
                             }
 
-                            // Unified Song Info Row (28.dp horizontal margins, inline codec badge, borderless 36.dp circles)
+                            MochyCoverStyle.VINYL -> {
+                                VinylDiscPlayerSkin(
+                                    track = currentTrack,
+                                    isPlaying = audioState.isPlaying,
+                                    accentColor = palette.accent,
+                                    onDoubleTapLike = {
+                                        if (!isFavorite) onToggleFavorite(currentTrack)
+                                    },
+                                    onSwipeNext = onNextTrack,
+                                    onSwipePrevious = onPreviousTrack,
+                                    onLongPressStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO }
+                                )
+                            }
+
+                            MochyCoverStyle.POSTER -> {
+                                SanctuaryPosterSkin(
+                                    track = currentTrack,
+                                    isPlaying = audioState.isPlaying,
+                                    accentColor = palette.accent,
+                                    onDoubleTapLike = {
+                                        if (!isFavorite) onToggleFavorite(currentTrack)
+                                    },
+                                    onSwipeNext = onNextTrack,
+                                    onSwipePrevious = onPreviousTrack,
+                                    onLongPressStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO }
+                                )
+                            }
+
+                            MochyCoverStyle.STUDIO_WAVE -> {
+                                LiveFftWaveformCover(
+                                    track = currentTrack,
+                                    isPlaying = audioState.isPlaying,
+                                    fftActive = audioState.isPlaying && activePage == PlayerOverlayPage.PLAYER,
+                                    accentColor = palette.accent,
+                                    onDoubleTapLike = {
+                                        if (!isFavorite) onToggleFavorite(currentTrack)
+                                    },
+                                    onSwipeNext = onNextTrack,
+                                    onSwipePrevious = onPreviousTrack,
+                                    onLongPressStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (metrics.useWidePlayerLayout && activePage == PlayerOverlayPage.PLAYER) {
+                // TABLET & LANDSCAPE TWO-PANE SANCTUARY PLAYER + Large-Tablet Simultaneous Split-View (Lyrics / Queue)
+                val supportsSplitSidePanel = metrics.maxWidth >= 960.dp && !metrics.isShortHeight
+                var splitSideMode by remember { mutableIntStateOf(0) } // 0 = Cover + Controls, 1 = Live Lyrics, 2 = Live Queue
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(
+                            horizontal = metrics.horizontalPadding,
+                            vertical = if (metrics.isShortHeight) 10.dp else 20.dp
+                        )
+                        .widthIn(max = if (supportsSplitSidePanel && splitSideMode != 0) 1320.dp else 1140.dp)
+                        .align(Alignment.Center),
+                    horizontalArrangement = Arrangement.spacedBy(if (metrics.isLargeTablet) 28.dp else 22.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (supportsSplitSidePanel && splitSideMode != 0) {
+                        // Left Pane: Compact Cover + SongInfo + SeekBar + Transport + Split Switcher
+                        Column(
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
+                        ) {
+                            coverStageSlot(
+                                Modifier
+                                    .fillMaxWidth(0.76f)
+                                    .height(260.dp)
+                            )
                             MochySongInfoRow(
                                 track = currentTrack,
                                 audioState = audioState,
@@ -711,301 +729,642 @@ fun MochyFullPlayerOverlay(
                                     }
                                 },
                                 onChevronPositioned = { chevronBoundsInRoot = it },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 28.dp, vertical = 6.dp)
+                                modifier = Modifier.fillMaxWidth()
                             )
-                        }
-                    }
-
-                    PlayerOverlayPage.LYRICS -> {
-                        MochyLyricsFeedPanel(
-                            track = currentTrack,
-                            lyricsResult = lyricsResult,
-                            lyricsLoading = lyricsLoading,
-                            offsetMs = lyricsOffsetMs,
-                            timelineFlow = timelineFlow,
-                            palette = palette,
-                            onAdjustOffsetMs = { delta ->
-                                lyricsOffsetMs = (lyricsOffsetMs + delta).coerceIn(-10_000L, 10_000L)
-                            },
-                            onResetOffsetMs = { lyricsOffsetMs = 0L },
-                            onSeekTo = onSeekTo,
-                            onCollapseToPlayer = { activePage = PlayerOverlayPage.PLAYER }
-                        )
-                    }
-
-                    PlayerOverlayPage.QUEUE -> {
-                        MochyQueueFeedPanel(
-                            currentTrack = currentTrack,
-                            audioState = audioState,
-                            queue = queue,
-                            palette = palette,
-                            onToggleShuffle = onToggleShuffle,
-                            onCycleRepeat = onCycleRepeat,
-                            onStartRadio = { onStartRadio(currentTrack) },
-                            onPlayQueueIndex = onPlayQueueIndex,
-                            onPlayHistoryTrack = onPlayHistoryTrack,
-                            onRemoveFromQueue = onRemoveFromQueue,
-                            onMoveQueueItem = onMoveQueueItem,
-                            onClearQueueHistory = onClearQueueHistory,
-                            onCollapseToPlayer = { activePage = PlayerOverlayPage.PLAYER }
-                        )
-                    }
-                }
-            }
-
-            // Shared Real Isolated SeekBar across PLAYER, LYRICS, and QUEUE
-            IsolatedMochySeekBar(
-                style = studioPrefs.seekBarStyle,
-                timelineFlow = timelineFlow,
-                isPlaying = audioState.isPlaying,
-                isBuffering = audioState.isBuffering,
-                isLiveStream = currentTrack.isLiveStream,
-                palette = palette,
-                onSeekCommit = onSeekTo,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 28.dp)
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Shared Real Flagship Transport Row across PLAYER, LYRICS, and QUEUE
-            MochyFlagshipTransportRow(
-                layout = studioPrefs.transportLayout,
-                audioState = audioState,
-                hasQueueItems = queue.tracks.size > 1,
-                palette = palette,
-                onTogglePauseResume = onTogglePauseResume,
-                onNextTrack = onNextTrack,
-                onPreviousTrack = onPreviousTrack,
-                onSeekByDeltaMs = onSeekByDeltaMs,
-                onStartHoldSpeed = onStartHoldSpeed,
-                onEndHoldSpeed = onEndHoldSpeed,
-                onOpenQueue = {
-                    activePage = if (activePage == PlayerOverlayPage.QUEUE) {
-                        PlayerOverlayPage.PLAYER
-                    } else {
-                        PlayerOverlayPage.QUEUE
-                    }
-                },
-                onCycleRepeat = onCycleRepeat,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Flush Bottom Bar Slot (Player: CARD_STACK or VOLUME_PILLS; Lyrics/Queue: sleek PagesPill switcher)
-            AnimatedContent(
-                targetState = activePage == PlayerOverlayPage.PLAYER,
-                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
-                label = "mochyBottomBarMode"
-            ) { isPlayerPage ->
-                if (isPlayerPage) {
-                    when (studioPrefs.bottomBarStyle) {
-                        MochyBottomBarStyle.CARD_STACK -> {
-                            MochyBottomCardStack(
-                                frontCard = frontCard,
-                                lyricsResult = lyricsResult,
-                                lyricsLoading = lyricsLoading,
+                            IsolatedMochySeekBar(
+                                style = studioPrefs.seekBarStyle,
                                 timelineFlow = timelineFlow,
-                                nextTrack = nextQueueTrack,
-                                queueCount = queue.tracks.size,
+                                isPlaying = audioState.isPlaying,
+                                isBuffering = audioState.isBuffering,
+                                isLiveStream = currentTrack.isLiveStream,
                                 palette = palette,
-                                onFlipCard = {
+                                onSeekCommit = onSeekTo,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            MochyFlagshipTransportRow(
+                                layout = studioPrefs.transportLayout,
+                                audioState = audioState,
+                                hasQueueItems = queue.tracks.size > 1,
+                                palette = palette,
+                                onTogglePauseResume = onTogglePauseResume,
+                                onNextTrack = onNextTrack,
+                                onPreviousTrack = onPreviousTrack,
+                                onSeekByDeltaMs = onSeekByDeltaMs,
+                                onStartHoldSpeed = onStartHoldSpeed,
+                                onEndHoldSpeed = onEndHoldSpeed,
+                                onOpenQueue = { splitSideMode = if (splitSideMode == 2) 0 else 2 },
+                                onCycleRepeat = onCycleRepeat,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                listOf(
+                                    Triple(0, "الغلاف فقط", Icons.Filled.Palette),
+                                    Triple(1, "كلمات حيّة", Icons.Filled.Lyrics),
+                                    Triple(2, "القائمة (${toArabicDigits(queue.tracks.size)})", Icons.AutoMirrored.Filled.QueueMusic)
+                                ).forEach { (modeIdx, label, icon) ->
+                                    val sel = splitSideMode == modeIdx
+                                    Surface(
+                                        onClick = { splitSideMode = modeIdx },
+                                        shape = CircleShape,
+                                        color = if (sel) palette.accent else palette.pillFill
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = null,
+                                                tint = if (sel) palette.onAccent else palette.fgPrimary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = CairoFontFamily),
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (sel) palette.onAccent else palette.fgPrimary,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Right Pane: Simultaneous Live Frosted Glass Lyrics or Queue Feed!
+                        Box(
+                            modifier = Modifier
+                                .weight(1.05f)
+                                .fillMaxHeight()
+                                .raqeemBackdropBlur(
+                                    shape = RoundedCornerShape(28.dp),
+                                    tintColor = if (palette.isLightSurface) colorScheme.surface else Color(0xFF0E141B),
+                                    tintAlpha = if (palette.isLightSurface) 0.64f else 0.46f,
+                                    preferOverlaySource = true
+                                )
+                                .padding(vertical = 8.dp)
+                        ) {
+                            if (splitSideMode == 1) {
+                                MochyLyricsFeedPanel(
+                                    track = currentTrack,
+                                    lyricsResult = lyricsResult,
+                                    lyricsLoading = lyricsLoading,
+                                    offsetMs = lyricsOffsetMs,
+                                    timelineFlow = timelineFlow,
+                                    palette = palette,
+                                    onAdjustOffsetMs = { delta ->
+                                        lyricsOffsetMs = (lyricsOffsetMs + delta).coerceIn(-10_000L, 10_000L)
+                                    },
+                                    onResetOffsetMs = { lyricsOffsetMs = 0L },
+                                    onSeekTo = onSeekTo,
+                                    onCollapseToPlayer = { splitSideMode = 0 }
+                                )
+                            } else {
+                                MochyQueueFeedPanel(
+                                    currentTrack = currentTrack,
+                                    audioState = audioState,
+                                    queue = queue,
+                                    palette = palette,
+                                    onToggleShuffle = onToggleShuffle,
+                                    onCycleRepeat = onCycleRepeat,
+                                    onStartRadio = { onStartRadio(currentTrack) },
+                                    onPlayQueueIndex = onPlayQueueIndex,
+                                    onPlayHistoryTrack = onPlayHistoryTrack,
+                                    onRemoveFromQueue = onRemoveFromQueue,
+                                    onMoveQueueItem = onMoveQueueItem,
+                                    onClearQueueHistory = onClearQueueHistory,
+                                    onCollapseToPlayer = { splitSideMode = 0 }
+                                )
+                            }
+                        }
+                    } else {
+                        coverStageSlot(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .padding(vertical = if (metrics.isShortHeight) 16.dp else 28.dp)
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .widthIn(max = 520.dp)
+                                .verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(if (metrics.isShortHeight) 8.dp else 14.dp)
+                        ) {
+                            Spacer(Modifier.height(if (metrics.isShortHeight) 22.dp else 8.dp))
+                            MochySongInfoRow(
+                                track = currentTrack,
+                                audioState = audioState,
+                                isFavorite = isFavorite,
+                                isDownloaded = isDownloaded,
+                                quickMenuOpen = activeSheet == PlayerUtilitySheet.QUICK_MENU,
+                                palette = palette,
+                                onOpenStreamInfo = { activeSheet = PlayerUtilitySheet.STREAM_INFO },
+                                onToggleFavorite = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    frontCard = if (frontCard == BottomStackCard.LYRICS) {
-                                        BottomStackCard.QUEUE
+                                    onToggleFavorite(currentTrack)
+                                },
+                                onToggleQuickMenu = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    activeSheet = if (activeSheet == PlayerUtilitySheet.QUICK_MENU) {
+                                        PlayerUtilitySheet.NONE
                                     } else {
-                                        BottomStackCard.LYRICS
+                                        PlayerUtilitySheet.QUICK_MENU
                                     }
                                 },
-                                onOpenLyrics = { activePage = PlayerOverlayPage.LYRICS },
-                                onOpenQueue = { activePage = PlayerOverlayPage.QUEUE },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
+                                onChevronPositioned = { chevronBoundsInRoot = it },
+                                modifier = Modifier.fillMaxWidth()
                             )
-                        }
-
-                        MochyBottomBarStyle.VOLUME_PILLS -> {
-                            MochyVolumeAndActionPillsBar(
-                                dspActive = dspHasActiveEnhancements,
+                            IsolatedMochySeekBar(
+                                style = studioPrefs.seekBarStyle,
+                                timelineFlow = timelineFlow,
+                                isPlaying = audioState.isPlaying,
+                                isBuffering = audioState.isBuffering,
+                                isLiveStream = currentTrack.isLiveStream,
                                 palette = palette,
-                                onOpenLyrics = { activePage = PlayerOverlayPage.LYRICS },
-                                onOpenQueue = { activePage = PlayerOverlayPage.QUEUE },
-                                onOpenAudioLab = onOpenAudioLab,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .navigationBarsPadding()
-                                    .padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
+                                onSeekCommit = onSeekTo,
+                                modifier = Modifier.fillMaxWidth()
                             )
+                            MochyFlagshipTransportRow(
+                                layout = studioPrefs.transportLayout,
+                                audioState = audioState,
+                                hasQueueItems = queue.tracks.size > 1,
+                                palette = palette,
+                                onTogglePauseResume = onTogglePauseResume,
+                                onNextTrack = onNextTrack,
+                                onPreviousTrack = onPreviousTrack,
+                                onSeekByDeltaMs = onSeekByDeltaMs,
+                                onStartHoldSpeed = onStartHoldSpeed,
+                                onEndHoldSpeed = onEndHoldSpeed,
+                                onOpenQueue = {
+                                    if (supportsSplitSidePanel) splitSideMode = 2 else activePage = PlayerOverlayPage.QUEUE
+                                },
+                                onCycleRepeat = onCycleRepeat,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (supportsSplitSidePanel) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        onClick = { splitSideMode = 1 },
+                                        shape = CircleShape,
+                                        color = palette.pillFill
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Lyrics, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                            Text(
+                                                text = "عرض الكلمات بجانب المشغّل",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = CairoFontFamily),
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.fgPrimary,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        onClick = { splitSideMode = 2 },
+                                        shape = CircleShape,
+                                        color = palette.pillFill
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                            Text(
+                                                text = "عرض القائمة (${toArabicDigits(queue.tracks.size)})",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = CairoFontFamily),
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.fgPrimary,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            when (studioPrefs.bottomBarStyle) {
+                                MochyBottomBarStyle.CARD_STACK -> {
+                                    MochyBottomCardStack(
+                                        frontCard = frontCard,
+                                        lyricsResult = lyricsResult,
+                                        lyricsLoading = lyricsLoading,
+                                        timelineFlow = timelineFlow,
+                                        nextTrack = nextQueueTrack,
+                                        queueCount = queue.tracks.size,
+                                        palette = palette,
+                                        onFlipCard = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            frontCard = if (frontCard == BottomStackCard.LYRICS) {
+                                                BottomStackCard.QUEUE
+                                            } else {
+                                                BottomStackCard.LYRICS
+                                            }
+                                        },
+                                        onOpenLyrics = {
+                                            if (supportsSplitSidePanel) splitSideMode = 1 else activePage = PlayerOverlayPage.LYRICS
+                                        },
+                                        onOpenQueue = {
+                                            if (supportsSplitSidePanel) splitSideMode = 2 else activePage = PlayerOverlayPage.QUEUE
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+
+                                MochyBottomBarStyle.VOLUME_PILLS -> {
+                                    MochyVolumeAndActionPillsBar(
+                                        dspActive = dspHasActiveEnhancements,
+                                        palette = palette,
+                                        onOpenLyrics = {
+                                            if (supportsSplitSidePanel) splitSideMode = 1 else activePage = PlayerOverlayPage.LYRICS
+                                        },
+                                        onOpenQueue = {
+                                            if (supportsSplitSidePanel) splitSideMode = 2 else activePage = PlayerOverlayPage.QUEUE
+                                        },
+                                        onOpenAudioLab = onOpenAudioLab,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
                         }
                     }
-                } else {
-                    MochyOverlayPagesFooter(
-                        activePage = activePage,
-                        palette = palette,
-                        onSelectLyrics = {
-                            activePage = if (activePage == PlayerOverlayPage.LYRICS) {
-                                PlayerOverlayPage.PLAYER
-                            } else {
-                                PlayerOverlayPage.LYRICS
-                            }
+                }
+            } else {
+                // PORTRAIT / LYRICS / QUEUE UNIFIED LAYOUT (cleanly constrained on tablets)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = if (activePage == PlayerOverlayPage.PLAYER) 580.dp else 820.dp)
+                        .align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // Upper Dynamic Area
+                    AnimatedContent(
+                        targetState = activePage,
+                        transitionSpec = {
+                            fadeIn(tween(220)) togetherWith fadeOut(tween(160))
                         },
-                        onSelectQueue = {
+                        label = "mochyPlayerPageSwitch",
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) { page ->
+                        when (page) {
+                            PlayerOverlayPage.PLAYER -> {
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    if (studioPrefs.coverStyle == MochyCoverStyle.EDGE_TO_EDGE) {
+                                        Spacer(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxWidth()
+                                        )
+                                    } else {
+                                        coverStageSlot(
+                                            Modifier
+                                                .weight(1f)
+                                                .fillMaxWidth()
+                                                .statusBarsPadding()
+                                                .padding(
+                                                    top = 46.dp,
+                                                    bottom = 10.dp,
+                                                    start = if (metrics.isNarrowPhone) 18.dp else 28.dp,
+                                                    end = if (metrics.isNarrowPhone) 18.dp else 28.dp
+                                                )
+                                        )
+                                    }
+
+                                    MochySongInfoRow(
+                                        track = currentTrack,
+                                        audioState = audioState,
+                                        isFavorite = isFavorite,
+                                        isDownloaded = isDownloaded,
+                                        quickMenuOpen = activeSheet == PlayerUtilitySheet.QUICK_MENU,
+                                        palette = palette,
+                                        onOpenStreamInfo = { activeSheet = PlayerUtilitySheet.STREAM_INFO },
+                                        onToggleFavorite = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onToggleFavorite(currentTrack)
+                                        },
+                                        onToggleQuickMenu = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            activeSheet = if (activeSheet == PlayerUtilitySheet.QUICK_MENU) {
+                                                PlayerUtilitySheet.NONE
+                                            } else {
+                                                PlayerUtilitySheet.QUICK_MENU
+                                            }
+                                        },
+                                        onChevronPositioned = { chevronBoundsInRoot = it },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = if (metrics.isNarrowPhone) 18.dp else 28.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+
+                            PlayerOverlayPage.LYRICS -> {
+                                MochyLyricsFeedPanel(
+                                    track = currentTrack,
+                                    lyricsResult = lyricsResult,
+                                    lyricsLoading = lyricsLoading,
+                                    offsetMs = lyricsOffsetMs,
+                                    timelineFlow = timelineFlow,
+                                    palette = palette,
+                                    onAdjustOffsetMs = { delta ->
+                                        lyricsOffsetMs = (lyricsOffsetMs + delta).coerceIn(-10_000L, 10_000L)
+                                    },
+                                    onResetOffsetMs = { lyricsOffsetMs = 0L },
+                                    onSeekTo = onSeekTo,
+                                    onCollapseToPlayer = { activePage = PlayerOverlayPage.PLAYER }
+                                )
+                            }
+
+                            PlayerOverlayPage.QUEUE -> {
+                                MochyQueueFeedPanel(
+                                    currentTrack = currentTrack,
+                                    audioState = audioState,
+                                    queue = queue,
+                                    palette = palette,
+                                    onToggleShuffle = onToggleShuffle,
+                                    onCycleRepeat = onCycleRepeat,
+                                    onStartRadio = { onStartRadio(currentTrack) },
+                                    onPlayQueueIndex = onPlayQueueIndex,
+                                    onPlayHistoryTrack = onPlayHistoryTrack,
+                                    onRemoveFromQueue = onRemoveFromQueue,
+                                    onMoveQueueItem = onMoveQueueItem,
+                                    onClearQueueHistory = onClearQueueHistory,
+                                    onCollapseToPlayer = { activePage = PlayerOverlayPage.PLAYER }
+                                )
+                            }
+                        }
+                    }
+
+                    // Shared Real Isolated SeekBar across PLAYER, LYRICS, and QUEUE
+                    IsolatedMochySeekBar(
+                        style = studioPrefs.seekBarStyle,
+                        timelineFlow = timelineFlow,
+                        isPlaying = audioState.isPlaying,
+                        isBuffering = audioState.isBuffering,
+                        isLiveStream = currentTrack.isLiveStream,
+                        palette = palette,
+                        onSeekCommit = onSeekTo,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = if (metrics.isNarrowPhone) 18.dp else 28.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Shared Real Flagship Transport Row across PLAYER, LYRICS, and QUEUE
+                    MochyFlagshipTransportRow(
+                        layout = studioPrefs.transportLayout,
+                        audioState = audioState,
+                        hasQueueItems = queue.tracks.size > 1,
+                        palette = palette,
+                        onTogglePauseResume = onTogglePauseResume,
+                        onNextTrack = onNextTrack,
+                        onPreviousTrack = onPreviousTrack,
+                        onSeekByDeltaMs = onSeekByDeltaMs,
+                        onStartHoldSpeed = onStartHoldSpeed,
+                        onEndHoldSpeed = onEndHoldSpeed,
+                        onOpenQueue = {
                             activePage = if (activePage == PlayerOverlayPage.QUEUE) {
                                 PlayerOverlayPage.PLAYER
                             } else {
                                 PlayerOverlayPage.QUEUE
                             }
                         },
+                        onCycleRepeat = onCycleRepeat,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 24.dp, vertical = 10.dp)
+                            .padding(horizontal = if (metrics.isNarrowPhone) 12.dp else 20.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Flush Bottom Bar Slot
+                    AnimatedContent(
+                        targetState = activePage == PlayerOverlayPage.PLAYER,
+                        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                        label = "mochyBottomBarMode"
+                    ) { isPlayerPage ->
+                        if (isPlayerPage) {
+                            when (studioPrefs.bottomBarStyle) {
+                                MochyBottomBarStyle.CARD_STACK -> {
+                                    MochyBottomCardStack(
+                                        frontCard = frontCard,
+                                        lyricsResult = lyricsResult,
+                                        lyricsLoading = lyricsLoading,
+                                        timelineFlow = timelineFlow,
+                                        nextTrack = nextQueueTrack,
+                                        queueCount = queue.tracks.size,
+                                        palette = palette,
+                                        onFlipCard = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            frontCard = if (frontCard == BottomStackCard.LYRICS) {
+                                                BottomStackCard.QUEUE
+                                            } else {
+                                                BottomStackCard.LYRICS
+                                            }
+                                        },
+                                        onOpenLyrics = { activePage = PlayerOverlayPage.LYRICS },
+                                        onOpenQueue = { activePage = PlayerOverlayPage.QUEUE },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp)
+                                    )
+                                }
+
+                                MochyBottomBarStyle.VOLUME_PILLS -> {
+                                    MochyVolumeAndActionPillsBar(
+                                        dspActive = dspHasActiveEnhancements,
+                                        palette = palette,
+                                        onOpenLyrics = { activePage = PlayerOverlayPage.LYRICS },
+                                        onOpenQueue = { activePage = PlayerOverlayPage.QUEUE },
+                                        onOpenAudioLab = onOpenAudioLab,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .navigationBarsPadding()
+                                            .padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            MochyOverlayPagesFooter(
+                                activePage = activePage,
+                                palette = palette,
+                                onSelectLyrics = {
+                                    activePage = if (activePage == PlayerOverlayPage.LYRICS) {
+                                        PlayerOverlayPage.PLAYER
+                                    } else {
+                                        PlayerOverlayPage.LYRICS
+                                    }
+                                },
+                                onSelectQueue = {
+                                    activePage = if (activePage == PlayerOverlayPage.QUEUE) {
+                                        PlayerOverlayPage.PLAYER
+                                    } else {
+                                        PlayerOverlayPage.QUEUE
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 24.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // LAYER 4: Sleek Floating Top Player Handle + Optional Subtle Active Status Pill (Sleep / Speed)
+            AnimatedVisibility(
+                visible = activePage == PlayerOverlayPage.PLAYER,
+                enter = fadeIn(tween(200)),
+                exit = fadeOut(tween(140)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(top = 6.dp)
+                ) {
+                    MochyPlayerHandle(
+                        interactionTick = handleInteractionTick,
+                        isDragging = isDraggingDismiss,
+                        dragFraction = (dismissDragY.value / dismissThresholdPx).coerceIn(0f, 1f),
+                        tint = palette.fgPrimary,
+                        onCollapse = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCollapse()
+                        },
+                        modifier = collapseGestureModifier
+                    )
+
+                    MochyFloatingTopStatusPill(
+                        sleepTimerRemainingFlow = sleepTimerRemainingFlow,
+                        sleepAtEndOfTrack = audioState.sleepAtEndOfTrack,
+                        speedModified = speedModified,
+                        playbackSpeed = audioState.playbackSpeed,
+                        palette = palette,
+                        onOpenSleepTimer = { activeSheet = PlayerUtilitySheet.SLEEP_TIMER },
+                        onOpenSpeedPitch = { activeSheet = PlayerUtilitySheet.SPEED_PITCH }
                     )
                 }
             }
-        }
 
-        // LAYER 4: Sleek Floating Top Player Handle + Optional Subtle Active Status Pill (Sleep / Speed)
-        AnimatedVisibility(
-            visible = activePage == PlayerOverlayPage.PLAYER,
-            enter = fadeIn(tween(200)),
-            exit = fadeOut(tween(140)),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 6.dp)
+            // LAYER 5: Anchored Floating Frosted Bubble Menu (rising upward from rotating chevron)
+            AnimatedVisibility(
+                visible = activeSheet == PlayerUtilitySheet.QUICK_MENU,
+                enter = fadeIn(tween(170)),
+                exit = fadeOut(tween(150)),
+                modifier = Modifier.fillMaxSize()
             ) {
-                MochyPlayerHandle(
-                    interactionTick = handleInteractionTick,
-                    isDragging = isDraggingDismiss,
-                    dragFraction = (dismissDragY.value / dismissThresholdPx).coerceIn(0f, 1f),
-                    tint = palette.fgPrimary,
-                    onCollapse = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onCollapse()
-                    },
-                    modifier = collapseGestureModifier
-                )
-
-                MochyFloatingTopStatusPill(
-                    sleepTimerRemainingFlow = sleepTimerRemainingFlow,
-                    sleepAtEndOfTrack = audioState.sleepAtEndOfTrack,
-                    speedModified = speedModified,
-                    playbackSpeed = audioState.playbackSpeed,
-                    palette = palette,
-                    onOpenSleepTimer = { activeSheet = PlayerUtilitySheet.SLEEP_TIMER },
-                    onOpenSpeedPitch = { activeSheet = PlayerUtilitySheet.SPEED_PITCH }
-                )
-            }
-        }
-
-        // LAYER 5: Anchored Floating Frosted Bubble Menu (rising upward from rotating chevron)
-        AnimatedVisibility(
-            visible = activeSheet == PlayerUtilitySheet.QUICK_MENU,
-            enter = fadeIn(tween(170)),
-            exit = fadeOut(tween(150)),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            MochyExpandMenuOverlay(
-                track = currentTrack,
-                audioState = audioState,
-                shuffleEnabled = queue.shuffleEnabled,
-                isFavorite = isFavorite,
-                isDownloaded = isDownloaded,
-                downloadProgress = downloadProgress,
-                anchorBoundsInRoot = chevronBoundsInRoot,
-                overlayOriginInRoot = overlayOriginInRoot,
-                overlaySizePx = overlaySizePx,
-                palette = palette,
-                onDismiss = { activeSheet = PlayerUtilitySheet.NONE },
-                onToggleShuffle = onToggleShuffle,
-                onCycleRepeat = onCycleRepeat,
-                onToggleFavorite = { onToggleFavorite(currentTrack) },
-                onDownloadTrack = { onDownloadTrack(currentTrack) },
-                onOpenSpeedPitch = { activeSheet = PlayerUtilitySheet.SPEED_PITCH },
-                onOpenSleepTimer = { activeSheet = PlayerUtilitySheet.SLEEP_TIMER },
-                onOpenAudioLab = {
-                    activeSheet = PlayerUtilitySheet.NONE
-                    onOpenAudioLab()
-                },
-                onOpenPlayerStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO },
-                onAddToPlaylist = {
-                    activeSheet = PlayerUtilitySheet.NONE
-                    onAddToPlaylistRequest(currentTrack)
-                },
-                onStartRadio = {
-                    activeSheet = PlayerUtilitySheet.NONE
-                    onStartRadio(currentTrack)
-                },
-                onOpenStreamInfo = { activeSheet = PlayerUtilitySheet.STREAM_INFO }
-            )
-        }
-
-        // LAYER 6: Focused Utility Modal Bottom Sheets
-        when (activeSheet) {
-            PlayerUtilitySheet.NONE, PlayerUtilitySheet.QUICK_MENU -> Unit
-
-            PlayerUtilitySheet.STREAM_INFO -> {
-                MochyStreamInfoSheet(
+                MochyExpandMenuOverlay(
                     track = currentTrack,
                     audioState = audioState,
-                    fxState = fxState,
+                    shuffleEnabled = queue.shuffleEnabled,
+                    isFavorite = isFavorite,
                     isDownloaded = isDownloaded,
+                    downloadProgress = downloadProgress,
+                    anchorBoundsInRoot = chevronBoundsInRoot,
+                    overlayOriginInRoot = overlayOriginInRoot,
+                    overlaySizePx = overlaySizePx,
+                    palette = palette,
                     onDismiss = { activeSheet = PlayerUtilitySheet.NONE },
+                    onToggleShuffle = onToggleShuffle,
+                    onCycleRepeat = onCycleRepeat,
+                    onToggleFavorite = { onToggleFavorite(currentTrack) },
+                    onDownloadTrack = { onDownloadTrack(currentTrack) },
+                    onOpenSpeedPitch = { activeSheet = PlayerUtilitySheet.SPEED_PITCH },
+                    onOpenSleepTimer = { activeSheet = PlayerUtilitySheet.SLEEP_TIMER },
                     onOpenAudioLab = {
                         activeSheet = PlayerUtilitySheet.NONE
                         onOpenAudioLab()
-                    }
+                    },
+                    onOpenPlayerStudio = { activeSheet = PlayerUtilitySheet.PLAYER_STUDIO },
+                    onAddToPlaylist = {
+                        activeSheet = PlayerUtilitySheet.NONE
+                        onAddToPlaylistRequest(currentTrack)
+                    },
+                    onStartRadio = {
+                        activeSheet = PlayerUtilitySheet.NONE
+                        onStartRadio(currentTrack)
+                    },
+                    onOpenStreamInfo = { activeSheet = PlayerUtilitySheet.STREAM_INFO }
                 )
             }
 
-            PlayerUtilitySheet.SLEEP_TIMER -> {
-                MochySleepTimerSheet(
-                    audioState = audioState,
-                    sleepTimerRemainingFlow = sleepTimerRemainingFlow,
-                    onDismiss = { activeSheet = PlayerUtilitySheet.NONE },
-                    onSetSleepTimerMinutes = onSetSleepTimerMinutes,
-                    onSetSleepTimerSeconds = onSetSleepTimerSeconds,
-                    onSetSleepAtEndOfTrack = onSetSleepAtEndOfTrack,
-                    onTogglePauseSleepTimer = onTogglePauseSleepTimer,
-                    onAdjustSleepTimerMinutes = onAdjustSleepTimerMinutes
-                )
-            }
+            // LAYER 6: Focused Utility Modal Bottom Sheets
+            when (activeSheet) {
+                PlayerUtilitySheet.NONE, PlayerUtilitySheet.QUICK_MENU -> Unit
 
-            PlayerUtilitySheet.SPEED_PITCH -> {
-                MochySpeedPitchSheet(
-                    track = currentTrack,
-                    audioState = audioState,
-                    hasSavedTrackTuning = studioPrefs.trackTunings.containsKey(currentTrack.id),
-                    onDismiss = { activeSheet = PlayerUtilitySheet.NONE },
-                    onPlaybackSpeedChange = onPlaybackSpeedChange,
-                    onPitchSemitonesChange = onPitchSemitonesChange,
-                    onPreservePitchToggle = onPreservePitchToggle,
-                    onApplySlowedReverbPreset = onApplySlowedReverbPreset,
-                    onSaveTrackTuning = onSaveTrackTuning
-                )
-            }
+                PlayerUtilitySheet.STREAM_INFO -> {
+                    MochyStreamInfoSheet(
+                        track = currentTrack,
+                        audioState = audioState,
+                        fxState = fxState,
+                        isDownloaded = isDownloaded,
+                        onDismiss = { activeSheet = PlayerUtilitySheet.NONE },
+                        onOpenAudioLab = {
+                            activeSheet = PlayerUtilitySheet.NONE
+                            onOpenAudioLab()
+                        }
+                    )
+                }
 
-            PlayerUtilitySheet.PLAYER_STUDIO -> {
-                MochyPlayerStudioSheet(
-                    studioPrefs = studioPrefs,
-                    onDismiss = { activeSheet = PlayerUtilitySheet.NONE },
-                    onSelectCoverStyle = onSelectCoverStyle,
-                    onSelectBackgroundStyle = onSelectBackgroundStyle,
-                    onSelectSeekBarStyle = onSelectSeekBarStyle,
-                    onSelectTransportLayout = onSelectTransportLayout,
-                    onSelectBottomBarStyle = onSelectBottomBarStyle
-                )
+                PlayerUtilitySheet.SLEEP_TIMER -> {
+                    MochySleepTimerSheet(
+                        audioState = audioState,
+                        sleepTimerRemainingFlow = sleepTimerRemainingFlow,
+                        onDismiss = { activeSheet = PlayerUtilitySheet.NONE },
+                        onSetSleepTimerMinutes = onSetSleepTimerMinutes,
+                        onSetSleepTimerSeconds = onSetSleepTimerSeconds,
+                        onSetSleepAtEndOfTrack = onSetSleepAtEndOfTrack,
+                        onTogglePauseSleepTimer = onTogglePauseSleepTimer,
+                        onAdjustSleepTimerMinutes = onAdjustSleepTimerMinutes
+                    )
+                }
+
+                PlayerUtilitySheet.SPEED_PITCH -> {
+                    MochySpeedPitchSheet(
+                        track = currentTrack,
+                        audioState = audioState,
+                        hasSavedTrackTuning = studioPrefs.trackTunings.containsKey(currentTrack.id),
+                        onDismiss = { activeSheet = PlayerUtilitySheet.NONE },
+                        onPlaybackSpeedChange = onPlaybackSpeedChange,
+                        onPitchSemitonesChange = onPitchSemitonesChange,
+                        onPreservePitchToggle = onPreservePitchToggle,
+                        onApplySlowedReverbPreset = onApplySlowedReverbPreset,
+                        onSaveTrackTuning = onSaveTrackTuning
+                    )
+                }
+
+                PlayerUtilitySheet.PLAYER_STUDIO -> {
+                    MochyPlayerStudioSheet(
+                        studioPrefs = studioPrefs,
+                        onDismiss = { activeSheet = PlayerUtilitySheet.NONE },
+                        onSelectCoverStyle = onSelectCoverStyle,
+                        onSelectBackgroundStyle = onSelectBackgroundStyle,
+                        onSelectSeekBarStyle = onSelectSeekBarStyle,
+                        onSelectTransportLayout = onSelectTransportLayout,
+                        onSelectBottomBarStyle = onSelectBottomBarStyle
+                    )
+                }
             }
         }
     }
@@ -1046,21 +1405,10 @@ fun MochyMiniPlayerPill(
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.background.luminance() < 0.3f
     val pillShape = remember { RoundedCornerShape(20.dp) }
-    val pillBg = if (isDark) {
-        lerp(colorScheme.surface, colorScheme.primaryContainer, 0.16f).copy(alpha = 0.88f)
+    val pillTint = if (isDark) {
+        lerp(colorScheme.surface, colorScheme.primaryContainer, 0.16f)
     } else {
-        colorScheme.surface.copy(alpha = 0.90f)
-    }
-    val specularHairline = remember(isDark, colorScheme.outlineVariant) {
-        if (isDark) {
-            Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f))
-            )
-        } else {
-            Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.92f), colorScheme.outlineVariant.copy(alpha = 0.45f))
-            )
-        }
+        colorScheme.surface
     }
 
     Box(
@@ -1073,12 +1421,15 @@ fun MochyMiniPlayerPill(
             .shadow(
                 elevation = if (isDark) 12.dp else 6.dp,
                 shape = pillShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.18f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.18f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.16f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.16f)
             )
-            .clip(pillShape)
-            .background(pillBg)
-            .border(0.75.dp, specularHairline, pillShape)
+            .raqeemBackdropBlur(
+                shape = pillShape,
+                tintColor = pillTint,
+                tintAlpha = if (isDark) 0.56f else 0.68f,
+                preferOverlaySource = true
+            )
             .clickable(onClick = onExpand)
             .pointerInput(swipeThresholdPx) {
                 detectHorizontalDragGestures(
@@ -1451,7 +1802,6 @@ private fun MochyFloatingTopStatusPill(
                     onClick = onOpenSleepTimer,
                     shape = CircleShape,
                     color = palette.glassFill,
-                    border = BorderStroke(0.75.dp, palette.glassBorder)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp),
@@ -1483,7 +1833,6 @@ private fun MochyFloatingTopStatusPill(
                     onClick = onOpenSpeedPitch,
                     shape = CircleShape,
                     color = palette.glassFill,
-                    border = BorderStroke(0.75.dp, palette.glassBorder)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp),
@@ -1659,15 +2008,16 @@ private fun MochySongInfoRow(
                         .basicMarquee(initialDelayMillis = 3000, velocity = 30.dp)
                 )
 
-                // Sleek outlined codec badge inline beside title
+                // Sleek borderless GPU-blurred codec pill inline beside title
                 Box(
                     modifier = Modifier
-                        .border(
-                            width = 0.75.dp,
-                            color = palette.fgSecondary.copy(alpha = 0.42f),
-                            shape = RoundedCornerShape(6.dp)
+                        .raqeemBackdropBlur(
+                            shape = RoundedCornerShape(6.dp),
+                            tintColor = palette.pillFill,
+                            tintAlpha = if (palette.isLightSurface) 0.55f else 0.24f,
+                            preferOverlaySource = true
                         )
-                        .padding(horizontal = 5.5.dp, vertical = 1.5.dp)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = codecLabel,
@@ -1697,7 +2047,7 @@ private fun MochySongInfoRow(
             )
         }
 
-        // Borderless 36.dp frosted Like circle (inner-only 0.86f press-shrink)
+        // Borderless 38.dp live-artwork GPU-blurred Like circle
         val likeInteraction = remember { MutableInteractionSource() }
         val likePressed by likeInteraction.collectIsPressedAsState()
         val likePressScale by animateFloatAsState(
@@ -1708,9 +2058,13 @@ private fun MochySongInfoRow(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(if (isFavorite) HeartFavoriteRed.copy(alpha = 0.16f) else palette.pillFill)
+                .size(38.dp)
+                .raqeemBackdropBlur(
+                    shape = CircleShape,
+                    tintColor = if (isFavorite) HeartFavoriteRed else palette.pillFill,
+                    tintAlpha = if (isFavorite) 0.28f else if (palette.isLightSurface) 0.56f else 0.22f,
+                    preferOverlaySource = true
+                )
                 .clickable(
                     interactionSource = likeInteraction,
                     indication = null,
@@ -1731,7 +2085,7 @@ private fun MochySongInfoRow(
             )
         }
 
-        // Borderless 36.dp frosted Rotating Chevron circle (anchor for MochyExpandMenuOverlay)
+        // Borderless 38.dp live-artwork GPU-blurred Rotating Chevron circle
         val chevronInteraction = remember { MutableInteractionSource() }
         val chevronPressed by chevronInteraction.collectIsPressedAsState()
         val chevronPressScale by animateFloatAsState(
@@ -1742,10 +2096,14 @@ private fun MochySongInfoRow(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(36.dp)
+                .size(38.dp)
                 .onGloballyPositioned { onChevronPositioned(it.boundsInRoot()) }
-                .clip(CircleShape)
-                .background(if (quickMenuOpen) palette.accent.copy(alpha = 0.24f) else palette.pillFill)
+                .raqeemBackdropBlur(
+                    shape = CircleShape,
+                    tintColor = if (quickMenuOpen) palette.accent else palette.pillFill,
+                    tintAlpha = if (quickMenuOpen) 0.34f else if (palette.isLightSurface) 0.56f else 0.22f,
+                    preferOverlaySource = true
+                )
                 .clickable(
                     interactionSource = chevronInteraction,
                     indication = null,
@@ -1899,12 +2257,18 @@ private fun MochyExpandMenuOverlay(
                             action.onClick()
                         },
                         shape = CircleShape,
-                        color = palette.bubbleFill,
-                        shadowElevation = if (palette.isLightSurface) 8.dp else 12.dp,
-                        border = BorderStroke(0.75.dp, palette.glassBorder)
+                        color = Color.Transparent,
+                        shadowElevation = if (palette.isLightSurface) 8.dp else 12.dp
                     ) {
                         Row(
-                            modifier = Modifier.padding(start = 15.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
+                            modifier = Modifier
+                                .raqeemBackdropBlur(
+                                    shape = CircleShape,
+                                    tintColor = palette.bubbleFill,
+                                    tintAlpha = if (palette.isLightSurface) 0.76f else 0.62f,
+                                    preferOverlaySource = true
+                                )
+                                .padding(start = 15.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
@@ -1934,12 +2298,18 @@ private fun MochyExpandMenuOverlay(
             StaggeredFloatingBubble(staggerIndex = 0) {
                 Surface(
                     shape = CircleShape,
-                    color = palette.bubbleFill,
-                    shadowElevation = if (palette.isLightSurface) 10.dp else 14.dp,
-                    border = BorderStroke(0.75.dp, palette.glassBorder)
+                    color = Color.Transparent,
+                    shadowElevation = if (palette.isLightSurface) 10.dp else 14.dp
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .raqeemBackdropBlur(
+                                shape = CircleShape,
+                                tintColor = palette.bubbleFill,
+                                tintAlpha = if (palette.isLightSurface) 0.78f else 0.64f,
+                                preferOverlaySource = true
+                            )
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -2490,16 +2860,21 @@ private fun PressShrinkIconSlot(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(sizeDp.dp)
-            .clip(CircleShape)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .raqeemBackdropBlur(
+                shape = CircleShape,
+                tintColor = MaterialTheme.colorScheme.surface,
+                tintAlpha = 0.22f,
+                preferOverlaySource = true
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 onClick = onClick
             )
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
     ) {
         content()
     }
@@ -2530,11 +2905,16 @@ private fun HoldSpeedTransportButton(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(50.dp)
-            .clip(CircleShape)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
+            .raqeemBackdropBlur(
+                shape = CircleShape,
+                tintColor = MaterialTheme.colorScheme.surface,
+                tintAlpha = 0.24f,
+                preferOverlaySource = true
+            )
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -2680,7 +3060,7 @@ private fun MochyBottomCardStack(
                 )
         )
 
-        // Front bottom-bleeding whisper-glass card (52.dp visible + navigationBarsPadding bleed)
+        // Front bottom-bleeding frosted GPU-blurred card (52.dp visible + navigationBarsPadding bleed)
         Column(
             modifier = Modifier
                 .padding(top = 8.dp)
@@ -2688,9 +3068,12 @@ private fun MochyBottomCardStack(
                 .graphicsLayer {
                     translationY = flipDragY.value.coerceIn(-22f, 8f)
                 }
-                .clip(topShape)
-                .background(frontFill)
-                .drawTopRoundedSpecularEdge(cornerRadiusDp = 24f, color = topEdgeStroke)
+                .raqeemBackdropBlur(
+                    shape = topShape,
+                    tintColor = if (palette.isLightSurface) MaterialTheme.colorScheme.surface else Color(0xFF141B24),
+                    tintAlpha = if (palette.isLightSurface) 0.72f else 0.44f,
+                    preferOverlaySource = true
+                )
                 .clickable {
                     if (frontCard == BottomStackCard.LYRICS) onOpenLyrics() else onOpenQueue()
                 }
@@ -3091,17 +3474,24 @@ private fun MochyVolumeAndActionPillsBar(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Pill 1: Audio Lab / Equalizer
+            // Pill 1: Audio Lab / Equalizer (borderless GPU backdrop blur)
             Surface(
                 onClick = onOpenAudioLab,
                 shape = CircleShape,
-                color = palette.glassFill,
-                border = BorderStroke(0.75.dp, palette.glassBorder),
+                color = Color.Transparent,
                 modifier = Modifier
                     .height(40.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 15.dp),
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .raqeemBackdropBlur(
+                            shape = CircleShape,
+                            tintColor = palette.glassFill,
+                            tintAlpha = if (palette.isLightSurface) 0.62f else 0.28f,
+                            preferOverlaySource = true
+                        )
+                        .padding(horizontal = 15.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -3153,10 +3543,15 @@ private fun MochySplitPagesPill(
 ) {
     Surface(
         shape = CircleShape,
-        color = palette.glassFill,
-        border = BorderStroke(0.75.dp, palette.glassBorder),
+        color = Color.Transparent,
         modifier = modifier
             .height(40.dp)
+            .raqeemBackdropBlur(
+                shape = CircleShape,
+                tintColor = palette.glassFill,
+                tintAlpha = if (palette.isLightSurface) 0.62f else 0.28f,
+                preferOverlaySource = true
+            )
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -3403,12 +3798,40 @@ private fun MochyLyricsFeedPanel(
             palette = palette,
             onCollapseToPlayer = onCollapseToPlayer,
             trailing = {
+                val shareContext = LocalContext.current
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Collapsed toggleable timing-offset pill
                     if (lines.isNotEmpty()) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .raqeemBackdropBlur(
+                                    shape = CircleShape,
+                                    tintColor = palette.pillFill,
+                                    tintAlpha = 0.56f,
+                                    preferOverlaySource = true
+                                )
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val body = lines.joinToString("\n") { it.textAr }
+                                    com.example.service.ExportUtils.sharePlainText(
+                                        shareContext,
+                                        track.titleAr,
+                                        "${track.titleAr} — ${track.artistAr}\n\n$body\n\n— ستوديو رقيم الصوتي"
+                                    )
+                                }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = "مشاركة الكلمات",
+                                tint = palette.fgPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        // Collapsed toggleable timing-offset pill
                         OffsetChip(
                             label = offsetBadgeText,
                             palette = palette,
@@ -3420,8 +3843,12 @@ private fun MochyLyricsFeedPanel(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(34.dp)
-                            .clip(CircleShape)
-                            .background(palette.pillFill)
+                            .raqeemBackdropBlur(
+                                shape = CircleShape,
+                                tintColor = palette.pillFill,
+                                tintAlpha = 0.56f,
+                                preferOverlaySource = true
+                            )
                             .clickable(onClick = onCollapseToPlayer)
                     ) {
                         Icon(
@@ -3638,7 +4065,6 @@ private fun OffsetChip(
         onClick = onClick,
         shape = CircleShape,
         color = if (highlighted) palette.accent.copy(alpha = 0.22f) else palette.pillFill,
-        border = BorderStroke(width = 0.7.dp, color = if (highlighted) palette.accent else palette.glassBorder)
     ) {
         Text(
             text = label,
@@ -4064,7 +4490,6 @@ private fun QueueActionPill(
         onClick = onClick,
         shape = CircleShape,
         color = if (active) palette.accent.copy(alpha = 0.20f) else palette.pillFill,
-        border = BorderStroke(width = 0.75.dp, color = if (active) palette.accent.copy(alpha = 0.65f) else palette.glassBorder)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.5.dp),
@@ -5074,7 +5499,6 @@ private fun MochyPlayerStudioSheet(
                         onClick = { onSelectSeekBarStyle(style) },
                         shape = RoundedCornerShape(16.dp),
                         color = if (selected) primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        border = BorderStroke(width = if (selected) 1.5.dp else 0.8.dp, color = if (selected) primary else MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                     ) {
@@ -5199,7 +5623,6 @@ private fun StudioOptionCard(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         color = if (selected) primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        border = BorderStroke(width = if (selected) 1.5.dp else 0.8.dp, color = if (selected) primary else MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
     ) {
@@ -5216,7 +5639,6 @@ private fun StudioOptionCard(
                         .size(34.dp)
                         .clip(CircleShape)
                         .background(leadingSwatch)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                 )
             }
             Column(modifier = Modifier.weight(1f)) {

@@ -6,9 +6,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,18 +47,18 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material3.Button
+import com.example.ui.components.RaqeemGlassButton as Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import com.example.ui.components.RaqeemGlassOutlinedButton as OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -111,7 +109,8 @@ import kotlinx.coroutines.flow.StateFlow
 private enum class QuranPaperMode(val labelAr: String) {
     THEME("أبيض زمردي"),
     SEPIA("ورقي دافئ"),
-    NIGHT("ليلي هادئ")
+    NIGHT("ليلي هادئ"),
+    AMOLED("AMOLED")
 }
 
 @Composable
@@ -209,20 +208,23 @@ fun SurahReaderPane(
     var showSleepTimerSheet by remember { mutableStateOf(false) }
     var paperMode by remember { mutableStateOf(QuranPaperMode.THEME) }
 
+    val isDarkPaper = isDark || paperMode == QuranPaperMode.NIGHT || paperMode == QuranPaperMode.AMOLED
     val paperBg = when (paperMode) {
-        QuranPaperMode.THEME -> MaterialTheme.colorScheme.background
+        QuranPaperMode.THEME -> Color.Transparent
         QuranPaperMode.SEPIA -> Color(0xFFF3E7CE)
         QuranPaperMode.NIGHT -> Color(0xFF071614)
+        QuranPaperMode.AMOLED -> Color(0xFF000000)
     }
     val cardBg = when (paperMode) {
         QuranPaperMode.THEME -> MaterialTheme.colorScheme.surface
         QuranPaperMode.SEPIA -> Color(0xFFFAF1DC)
         QuranPaperMode.NIGHT -> Color(0xFF0F2420)
+        QuranPaperMode.AMOLED -> Color(0xFF0B0F0E)
     }
     val primaryInk = when (paperMode) {
         QuranPaperMode.THEME -> MaterialTheme.colorScheme.onSurface
         QuranPaperMode.SEPIA -> Color(0xFF231A0C)
-        QuranPaperMode.NIGHT -> Color(0xFFF3EEE2)
+        QuranPaperMode.NIGHT, QuranPaperMode.AMOLED -> Color(0xFFF5EFE4)
     }
 
     val ayahsList = (surahState as? SurahContentState.Success)?.ayahs.orEmpty()
@@ -267,6 +269,7 @@ fun SurahReaderPane(
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             RaqeemSubScreenTopBar(
                 title = "سورة ${surahMeta.nameAr}",
@@ -335,7 +338,7 @@ fun SurahReaderPane(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Compact Mode Switcher Bar
-            val wellColor = if (isDark || paperMode == QuranPaperMode.NIGHT) Color(0xFF0D201C) else Color(0xFFEAF0ED)
+            val wellColor = if (isDarkPaper) Color(0xFF0D201C) else Color(0xFFEAF0ED)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -350,7 +353,7 @@ fun SurahReaderPane(
                         .softNeumorphInset(
                             cornerRadius = 16.dp,
                             wellColor = wellColor,
-                            isDark = isDark || paperMode == QuranPaperMode.NIGHT,
+                            isDark = isDarkPaper,
                             style = LocalUiSurfaceStyle.current,
                                 primaryAccent = MaterialTheme.colorScheme.primary,
                                 secondaryAccent = MaterialTheme.colorScheme.secondary
@@ -362,7 +365,7 @@ fun SurahReaderPane(
                         label = "آيات وتفسير",
                         icon = Icons.Filled.ViewAgenda,
                         selected = !isMushafContinuous,
-                        isDark = isDark || paperMode == QuranPaperMode.NIGHT,
+                        isDark = isDarkPaper,
                         isFlat = isFlat,
                         testTagName = "mode_verse_tafsir",
                         onClick = { isMushafContinuous = false },
@@ -372,7 +375,7 @@ fun SurahReaderPane(
                         label = "وضع المصحف",
                         icon = Icons.Filled.MenuBook,
                         selected = isMushafContinuous,
-                        isDark = isDark || paperMode == QuranPaperMode.NIGHT,
+                        isDark = isDarkPaper,
                         isFlat = isFlat,
                         testTagName = "mode_mushaf_flow",
                         onClick = { isMushafContinuous = true },
@@ -383,7 +386,7 @@ fun SurahReaderPane(
                             label = "٦٠٤ ص",
                             icon = Icons.Filled.MenuBook,
                             selected = false,
-                            isDark = isDark || paperMode == QuranPaperMode.NIGHT,
+                            isDark = isDarkPaper,
                             isFlat = isFlat,
                             testTagName = "mode_mushaf_604_pages",
                             onClick = {
@@ -638,11 +641,13 @@ fun SurahReaderPane(
                         ) {
                             Text(
                                 text = mode.labelAr,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp)
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp)
                             )
                         }
                     }
@@ -893,7 +898,6 @@ private fun MushafAudioStudioDock(
         tonalElevation = 0.dp,
         shadowElevation = 6.dp,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-        border = BorderStroke(width = 0.9.dp, color = if (isSurahActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.32f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("mushaf_audio_studio_dock")

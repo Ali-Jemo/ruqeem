@@ -240,6 +240,23 @@ enum class AudioEqPreset(
         defaultBassStrength = 700,
         defaultReverbEnabled = false
     ),
+    LATMIYA_PRESENCE(
+        id = "latmiya_presence",
+        labelAr = "حسينية وعزاء",
+        subtitleAr = "نبض جهير دافئ مع حضور صوتي نقي للرادود والقصائد",
+        bandGainsDb = listOf(4.5f, 2.5f, 1.5f, 3.5f, 2.0f),
+        defaultBassStrength = 520,
+        defaultReverbEnabled = true,
+        defaultReverbPreset = MochyReverbPreset.ROOM
+    ),
+    RADIO_BROADCAST(
+        id = "radio_broadcast",
+        labelAr = "بث إذاعي صافي",
+        subtitleAr = "دفء إذاعي متوازن لإذاعات القرآن الكريم والعتبات",
+        bandGainsDb = listOf(-1.5f, 1.0f, 3.0f, 3.5f, 1.0f),
+        defaultBassStrength = 100,
+        defaultReverbEnabled = false
+    ),
     CUSTOM(
         id = "custom",
         labelAr = "مخصص",

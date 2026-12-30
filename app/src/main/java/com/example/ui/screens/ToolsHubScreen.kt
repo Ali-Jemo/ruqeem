@@ -5,7 +5,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,20 +65,20 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.example.ui.components.RaqeemGlassButton as Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import com.example.ui.components.RaqeemGlassOutlinedButton as OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.example.ui.components.RaqeemGlassTextButton as TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -160,7 +159,11 @@ fun MediaGalleryScreen(
     var previewWallpaper by remember { mutableStateOf<WallpaperItem?>(null) }
     var isApplyingWallpaper by remember { mutableStateOf(false) }
 
+    val galleryMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
+    val wallpaperCols = galleryMetrics.gridColumns.coerceIn(2, 4)
+
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             RaqeemSubScreenTopBar(
                 title = "خلفيات ونغمات إسلامية",
@@ -173,14 +176,14 @@ fun MediaGalleryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(MaterialTheme.colorScheme.background),
+                .background(Color.Transparent),
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 680.dp),
-                contentPadding = PaddingValues(16.dp),
+                    .widthIn(max = galleryMetrics.contentMaxWidth),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 if (onOpenAudioStudio != null) {
@@ -228,12 +231,12 @@ fun MediaGalleryScreen(
 
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        RaqeemStaticData.wallpapers.chunked(2).forEach { pair ->
+                        RaqeemStaticData.wallpapers.chunked(wallpaperCols).forEach { rowItems ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                pair.forEach { wp ->
+                                rowItems.forEach { wp ->
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
@@ -274,7 +277,9 @@ fun MediaGalleryScreen(
                                         }
                                     }
                                 }
-                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                repeat((wallpaperCols - rowItems.size).coerceAtLeast(0)) {
+                                    Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -454,18 +459,24 @@ fun SettingsScreen(
     val versionAr = toArabicDigits(BuildConfig.VERSION_NAME)
     val audioSizeMb = String.format(Locale.US, "%.1f", downloadedAudioBytes / (1024f * 1024f))
 
+    val settingsMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colorScheme.background),
+            .background(Color.Transparent),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 720.dp)
+                .widthIn(max = settingsMetrics.contentMaxWidth.coerceAtMost(980.dp))
                 .testTag("settings_list"),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 36.dp),
+            contentPadding = PaddingValues(
+                start = settingsMetrics.horizontalPadding,
+                end = settingsMetrics.horizontalPadding,
+                top = 16.dp,
+                bottom = if (settingsMetrics.useNavigationRail) 104.dp else 142.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             // Header
@@ -495,7 +506,6 @@ fun SettingsScreen(
                         onClick = { showAboutSheet = true },
                         shape = CircleShape,
                         color = colorScheme.primaryContainer.copy(alpha = if (isDark) 0.55f else 0.80f),
-                        border = BorderStroke(0.75.dp, colorScheme.primary.copy(alpha = 0.28f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
@@ -580,59 +590,88 @@ fun SettingsScreen(
                                 }
                             }
 
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .softNeumorphInset(
-                                        cornerRadius = 16.dp,
-                                        wellColor = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.58f else 0.85f),
-                                        isDark = isDark,
-                                        style = activeStyle,
-                                        primaryAccent = colorScheme.primary,
-                                        secondaryAccent = colorScheme.secondary
-                                    )
-                                    .padding(4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                ThemeMode.entries.forEach { mode ->
-                                    val selected = settings.themeMode == mode
-                                    val modeIcon = when (mode) {
-                                        ThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
-                                        ThemeMode.LIGHT -> Icons.Filled.LightMode
-                                        ThemeMode.DARK -> Icons.Filled.Brightness2
-                                        ThemeMode.AMOLED -> Icons.Filled.Brightness4
-                                    }
-                                    Surface(
-                                        onClick = {
-                                            tapHaptic()
-                                            onThemeChange(mode)
-                                        },
-                                        shape = RoundedCornerShape(activeStyle.resolveCornerRadius(12.dp)),
-                                        color = if (selected) colorScheme.primary else Color.Transparent,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("settings_mode_${mode.name.lowercase(Locale.US)}")
+                            val settingsAdaptive = com.example.ui.components.LocalAdaptiveMetrics.current
+                            val renderModeChip: @Composable (ThemeMode, Modifier) -> Unit = { mode, mod ->
+                                val selected = settings.themeMode == mode
+                                val modeIcon = when (mode) {
+                                    ThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
+                                    ThemeMode.LIGHT -> Icons.Filled.LightMode
+                                    ThemeMode.DARK -> Icons.Filled.Brightness2
+                                    ThemeMode.AMOLED -> Icons.Filled.Brightness4
+                                }
+                                Surface(
+                                    onClick = {
+                                        tapHaptic()
+                                        onThemeChange(mode)
+                                    },
+                                    shape = RoundedCornerShape(activeStyle.resolveCornerRadius(12.dp)),
+                                    color = if (selected) colorScheme.primary else Color.Transparent,
+                                    modifier = mod.testTag("settings_mode_${mode.name.lowercase(Locale.US)}")
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 3.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
-                                        Column(
-                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 3.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        Icon(
+                                            imageVector = modeIcon,
+                                            contentDescription = mode.labelAr,
+                                            tint = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = mode.labelAr,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                            color = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (settingsAdaptive.isNarrowPhone || settingsAdaptive.isLargeFont) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .softNeumorphInset(
+                                            cornerRadius = 16.dp,
+                                            wellColor = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.58f else 0.85f),
+                                            isDark = isDark,
+                                            style = activeStyle,
+                                            primaryAccent = colorScheme.primary,
+                                            secondaryAccent = colorScheme.secondary
+                                        )
+                                        .padding(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    ThemeMode.entries.chunked(2).forEach { pair ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Icon(
-                                                imageVector = modeIcon,
-                                                contentDescription = mode.labelAr,
-                                                tint = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Text(
-                                                text = mode.labelAr,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                                                color = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            pair.forEach { mode -> renderModeChip(mode, Modifier.weight(1f)) }
                                         }
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .softNeumorphInset(
+                                            cornerRadius = 16.dp,
+                                            wellColor = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.58f else 0.85f),
+                                            isDark = isDark,
+                                            style = activeStyle,
+                                            primaryAccent = colorScheme.primary,
+                                            secondaryAccent = colorScheme.secondary
+                                        )
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    ThemeMode.entries.forEach { mode ->
+                                        renderModeChip(mode, Modifier.weight(1f))
                                     }
                                 }
                             }
@@ -811,7 +850,6 @@ fun SettingsScreen(
                                         },
                                         shape = CircleShape,
                                         color = if (selected) colorScheme.primary else colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.50f else 0.72f),
-                                        border = if (selected) null else BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.65f))
                                     ) {
                                         Text(
                                             text = backdrop.titleAr,
@@ -895,42 +933,54 @@ fun SettingsScreen(
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
+                                val previewFontSp = settings.quranFontSizeSp.coerceIn(19f, 34f)
                                 Text(
                                     text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
                                     fontFamily = AmiriFontFamily,
-                                    fontSize = settings.quranFontSizeSp.coerceIn(19f, 34f).sp,
+                                    fontSize = previewFontSp.sp,
+                                    lineHeight = (previewFontSp * 1.48f).sp,
                                     color = colorScheme.onSurface,
                                     textAlign = TextAlign.Center,
-                                    maxLines = 1
+                                    maxLines = 2
                                 )
                             }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                val currentPreset = settings.currentFontPreset()
-                                FontSizePreset.entries.forEach { preset ->
-                                    val selected = currentPreset == preset
-                                    Surface(
-                                        onClick = {
-                                            tapHaptic()
-                                            onFontPresetChange(preset)
-                                        },
-                                        shape = RoundedCornerShape(activeStyle.resolveCornerRadius(12.dp)),
-                                        color = if (selected) colorScheme.primary else colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.48f else 0.68f),
-                                        border = if (selected) null else BorderStroke(0.7.dp, colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                                        modifier = Modifier.weight(1f)
+                            val currentPreset = settings.currentFontPreset()
+                            val fontRows = if (settingsMetrics.isNarrowPhone || settingsMetrics.isLargeFont) {
+                                FontSizePreset.entries.chunked(2)
+                            } else {
+                                listOf(FontSizePreset.entries.toList())
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                fontRows.forEach { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Text(
-                                            text = preset.labelAr,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (selected) colorScheme.onPrimary else colorScheme.onSurface,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 1,
-                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
-                                        )
+                                        rowItems.forEach { preset ->
+                                            val selected = currentPreset == preset
+                                            Surface(
+                                                onClick = {
+                                                    tapHaptic()
+                                                    onFontPresetChange(preset)
+                                                },
+                                                shape = RoundedCornerShape(activeStyle.resolveCornerRadius(12.dp)),
+                                                color = if (selected) colorScheme.primary else colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.48f else 0.68f),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(
+                                                    text = preset.labelAr,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (selected) colorScheme.onPrimary else colorScheme.onSurface,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1280,7 +1330,6 @@ fun SettingsScreen(
                             },
                             shape = CircleShape,
                             color = if (active) colorScheme.primary else colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.72f),
-                            border = if (active) null else BorderStroke(0.7.dp, colorScheme.outlineVariant)
                         ) {
                             Text(
                                 text = cat,
@@ -1592,7 +1641,6 @@ fun SettingsScreen(
                         Surface(
                             shape = CircleShape,
                             color = Color.White.copy(alpha = 0.16f),
-                            border = BorderStroke(0.8.dp, GoldLight.copy(alpha = 0.65f))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
@@ -1711,7 +1759,6 @@ private fun LiveAppearancePreviewCard(
                     Surface(
                         shape = CircleShape,
                         color = Color.White.copy(alpha = 0.18f),
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.34f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1803,7 +1850,6 @@ private fun ThemeSwatchMiniCard(
         } else {
             colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.42f else 0.55f)
         },
-        border = BorderStroke(if (selected) 1.6.dp else 0.8.dp, borderColor),
         modifier = Modifier
             .width(114.dp)
             .testTag("settings_palette_${palette.name.lowercase(Locale.US)}")
@@ -1894,10 +1940,6 @@ private fun ThemeGalleryGridCard(
         } else {
             colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.42f else 0.56f)
         },
-        border = BorderStroke(
-            width = if (selected) 1.7.dp else 0.8.dp,
-            color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.65f)
-        ),
         modifier = modifier
     ) {
         Column(

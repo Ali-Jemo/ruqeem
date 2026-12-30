@@ -5,9 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,19 +44,19 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.example.ui.components.RaqeemGlassButton as Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import com.example.ui.components.RaqeemGlassOutlinedButton as OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.example.ui.components.RaqeemGlassTextButton as TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -128,15 +126,23 @@ private enum class MushafPaperTheme(
         frameBg = Color(0xFF0D201C),
         ink = Color(0xFFF2ECE0),
         accent = GoldLight
+    ),
+    AMOLED_OBSIDIAN(
+        labelAr = "AMOLED",
+        pageBg = Color(0xFF000000),
+        frameBg = Color(0xFF090D0C),
+        ink = Color(0xFFF5EFE4),
+        accent = GoldLight
     )
 }
 
 /**
  * 604-Page Madinah Mushaf Reader:
  * - Authentic RTL HorizontalPager across all 604 Madinah Mushaf pages (100% offline)
+ * - True Two-Page Open-Mushaf Spread on landscape tablets (>= 880dp) with 1-tap single/dual toggle
  * - Inline Illuminated Surah Banners + Basmalah whenever a Surah begins on a page
  * - Interactive tap-on-any-Ayah for instant offline Al-Muyassar Tafsir, audio playback, bookmark, copy, & PNG card share
- * - Smooth 1..604 page scrubber + quick Surah / Juz jump picker + 3 reading paper themes
+ * - Smooth 1..604 page scrubber + quick Surah / Juz jump picker + 4 reading paper themes (incl. AMOLED)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -157,11 +163,54 @@ fun MushafReaderScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val safeInitialIndex = (initialPage.coerceIn(1, OfflineQuranStore.TOTAL_MUSHAF_PAGES) - 1)
-    val pagerState = rememberPagerState(
-        initialPage = safeInitialIndex,
+    val metrics = com.example.ui.components.LocalAdaptiveMetrics.current
+    val canUseTwoPageSpread = metrics.maxWidth >= 880.dp
+    var preferTwoPageSpread by remember { mutableStateOf(true) }
+    val isTwoPageSpread = canUseTwoPageSpread && preferTwoPageSpread
+
+    var trackedPageNumber by remember {
+        mutableStateOf(initialPage.coerceIn(1, OfflineQuranStore.TOTAL_MUSHAF_PAGES))
+    }
+
+    val singlePagerState = rememberPagerState(
+        initialPage = (trackedPageNumber - 1).coerceIn(0, OfflineQuranStore.TOTAL_MUSHAF_PAGES - 1),
         pageCount = { OfflineQuranStore.TOTAL_MUSHAF_PAGES }
     )
+    val spreadPagerState = rememberPagerState(
+        initialPage = ((trackedPageNumber - 1) / 2).coerceIn(0, (OfflineQuranStore.TOTAL_MUSHAF_PAGES / 2) - 1),
+        pageCount = { OfflineQuranStore.TOTAL_MUSHAF_PAGES / 2 }
+    )
+
+    // Keep Single-Page and Two-Page Open-Mushaf pagers seamlessly synced on toggle or rotation
+    LaunchedEffect(isTwoPageSpread) {
+        if (isTwoPageSpread) {
+            val targetSpread = ((trackedPageNumber - 1) / 2).coerceIn(0, (OfflineQuranStore.TOTAL_MUSHAF_PAGES / 2) - 1)
+            if (spreadPagerState.currentPage != targetSpread) {
+                spreadPagerState.scrollToPage(targetSpread)
+            }
+        } else {
+            val targetSingle = (trackedPageNumber - 1).coerceIn(0, OfflineQuranStore.TOTAL_MUSHAF_PAGES - 1)
+            if (singlePagerState.currentPage != targetSingle) {
+                singlePagerState.scrollToPage(targetSingle)
+            }
+        }
+    }
+
+    fun jumpToMushafPage(targetPageNumber: Int, animate: Boolean = false) {
+        val safePage = targetPageNumber.coerceIn(1, OfflineQuranStore.TOTAL_MUSHAF_PAGES)
+        trackedPageNumber = safePage
+        scope.launch {
+            if (isTwoPageSpread) {
+                val targetSpread = ((safePage - 1) / 2).coerceIn(0, (OfflineQuranStore.TOTAL_MUSHAF_PAGES / 2) - 1)
+                if (animate) spreadPagerState.animateScrollToPage(targetSpread)
+                else spreadPagerState.scrollToPage(targetSpread)
+            } else {
+                val targetIdx = (safePage - 1).coerceIn(0, OfflineQuranStore.TOTAL_MUSHAF_PAGES - 1)
+                if (animate) singlePagerState.animateScrollToPage(targetIdx)
+                else singlePagerState.scrollToPage(targetIdx)
+            }
+        }
+    }
 
     var paperTheme by remember { mutableStateOf(MushafPaperTheme.MADINAH_PARCHMENT) }
     var showAppearanceSheet by remember { mutableStateOf(false) }
@@ -172,7 +221,14 @@ fun MushafReaderScreen(
         value = OfflineQuranStore.ensureQuranLoaded(context)
     }
 
-    val currentPageNumber = pagerState.currentPage + 1
+    val currentPageNumber = if (isTwoPageSpread) {
+        (spreadPagerState.currentPage * 2 + 1).coerceIn(1, OfflineQuranStore.TOTAL_MUSHAF_PAGES)
+    } else {
+        (singlePagerState.currentPage + 1).coerceIn(1, OfflineQuranStore.TOTAL_MUSHAF_PAGES)
+    }
+    LaunchedEffect(currentPageNumber) {
+        trackedPageNumber = currentPageNumber
+    }
     var scrubberPage by remember(currentPageNumber) { mutableFloatStateOf(currentPageNumber.toFloat()) }
 
     val currentPageAyahs by produceState(
@@ -185,10 +241,13 @@ fun MushafReaderScreen(
         }
     }
 
-    // Persist last-read Surah & Ayah whenever user settles on a Mushaf page
-    LaunchedEffect(pagerState, isReady) {
+    // Persist last-read Surah & Ayah whenever user settles on a Mushaf page or spread
+    LaunchedEffect(isTwoPageSpread, singlePagerState, spreadPagerState, isReady) {
         if (!isReady) return@LaunchedEffect
-        snapshotFlow { pagerState.settledPage + 1 }
+        snapshotFlow {
+            if (isTwoPageSpread) spreadPagerState.settledPage * 2 + 1
+            else singlePagerState.settledPage + 1
+        }
             .distinctUntilChanged()
             .collect { pageNum ->
                 val pageAyahs = OfflineQuranStore.getPageAyahs(context, pageNum)
@@ -250,16 +309,41 @@ fun MushafReaderScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val pageSummary = if (isTwoPageSpread) {
+                        val rightPg = currentPageNumber
+                        val leftPg = (currentPageNumber + 1).coerceAtMost(OfflineQuranStore.TOTAL_MUSHAF_PAGES)
+                        "الجزء ${toArabicDigits(currentJuz)} • صفحتان ${toArabicDigits(rightPg)}–${toArabicDigits(leftPg)}"
+                    } else {
+                        "الجزء ${toArabicDigits(currentJuz)} • الحزب ${toArabicDigits(currentHizb)} • ص ${toArabicDigits(currentPageNumber)}"
+                    }
                     Text(
-                        text = "الجزء ${toArabicDigits(currentJuz)} • الحزب ${toArabicDigits(currentHizb)} • ص ${toArabicDigits(currentPageNumber)}",
+                        text = pageSummary,
                         style = MaterialTheme.typography.labelSmall,
                         color = paperTheme.accent,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (canUseTwoPageSpread) {
+                    Surface(
+                        onClick = { preferTwoPageSpread = !preferTwoPageSpread },
+                        shape = CircleShape,
+                        color = if (isTwoPageSpread) paperTheme.accent.copy(alpha = 0.22f) else paperTheme.frameBg,
+                        modifier = Modifier.testTag("mushaf_two_page_toggle_btn")
+                    ) {
+                        Text(
+                            text = if (isTwoPageSpread) "صفحتان ✓" else "صفحة واحدة",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = paperTheme.accent,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
                 IconButton(
                     onClick = { onOpenSurahListMode(primarySurahOnPage.number) },
                     modifier = Modifier.testTag("mushaf_switch_to_list_btn")
@@ -293,7 +377,7 @@ fun MushafReaderScreen(
             }
         }
 
-        // Main 604-Page Horizontal Pager
+        // Main 604-Page Horizontal Pager (Single Page on Phones, Open-Mushaf Two-Page Spread on Tablets!)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -312,9 +396,64 @@ fun MushafReaderScreen(
                         color = paperTheme.ink
                     )
                 }
+            } else if (isTwoPageSpread) {
+                HorizontalPager(
+                    state = spreadPagerState,
+                    beyondViewportPageCount = 1,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("mushaf_two_page_pager")
+                ) { spreadIdx ->
+                    val rightPageNum = (spreadIdx * 2 + 1).coerceIn(1, OfflineQuranStore.TOTAL_MUSHAF_PAGES)
+                    val leftPageNum = (spreadIdx * 2 + 2).coerceIn(1, OfflineQuranStore.TOTAL_MUSHAF_PAGES)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 1360.dp)
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // In RTL LayoutDirection, first child is on the RIGHT (odd page) and second on the LEFT (even page)!
+                        Box(modifier = Modifier.weight(1f)) {
+                            MushafSinglePage(
+                                pageNumber = rightPageNum,
+                                paperTheme = paperTheme,
+                                fontSizeSp = fontSizeSp,
+                                activeAudioKey = audioState.activeKey,
+                                onTapAyah = { ayah -> selectedAyahForSheet = ayah }
+                            )
+                        }
+                        // Subtle open-book center spine shadow
+                        Box(
+                            modifier = Modifier
+                                .width(4.dp)
+                                .fillMaxSize(0.92f)
+                                .clip(CircleShape)
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                        listOf(
+                                            Color.Transparent,
+                                            paperTheme.accent.copy(alpha = 0.22f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                )
+                        )
+                        Box(modifier = Modifier.weight(1f)) {
+                            MushafSinglePage(
+                                pageNumber = leftPageNum,
+                                paperTheme = paperTheme,
+                                fontSizeSp = fontSizeSp,
+                                activeAudioKey = audioState.activeKey,
+                                onTapAyah = { ayah -> selectedAyahForSheet = ayah }
+                            )
+                        }
+                    }
+                }
             } else {
                 HorizontalPager(
-                    state = pagerState,
+                    state = singlePagerState,
                     beyondViewportPageCount = 1,
                     modifier = Modifier.fillMaxSize()
                 ) { pageIdx ->
@@ -330,7 +469,7 @@ fun MushafReaderScreen(
             }
         }
 
-        // Bottom 1..604 Page Scrubber Chrome
+        // Bottom 1..604 Page Scrubber Chrome (supports both Single-Page and Two-Page Spread seamlessly!)
         Surface(
             color = paperTheme.frameBg,
             shadowElevation = 6.dp,
@@ -343,13 +482,19 @@ fun MushafReaderScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                val canGoPrev = if (isTwoPageSpread) spreadPagerState.currentPage > 0 else singlePagerState.currentPage > 0
+                val canGoNext = if (isTwoPageSpread) {
+                    spreadPagerState.currentPage < (OfflineQuranStore.TOTAL_MUSHAF_PAGES / 2) - 1
+                } else {
+                    singlePagerState.currentPage < OfflineQuranStore.TOTAL_MUSHAF_PAGES - 1
+                }
+
                 IconButton(
                     onClick = {
-                        if (pagerState.currentPage > 0) {
-                            scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
-                        }
+                        val step = if (isTwoPageSpread) 2 else 1
+                        jumpToMushafPage(currentPageNumber - step, animate = true)
                     },
-                    enabled = pagerState.currentPage > 0
+                    enabled = canGoPrev
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ChevronRight,
@@ -362,9 +507,7 @@ fun MushafReaderScreen(
                     value = scrubberPage,
                     onValueChange = { scrubberPage = it },
                     onValueChangeFinished = {
-                        val targetIdx = (scrubberPage.roundToInt() - 1)
-                            .coerceIn(0, OfflineQuranStore.TOTAL_MUSHAF_PAGES - 1)
-                        scope.launch { pagerState.scrollToPage(targetIdx) }
+                        jumpToMushafPage(scrubberPage.roundToInt(), animate = false)
                     },
                     valueRange = 1f..OfflineQuranStore.TOTAL_MUSHAF_PAGES.toFloat(),
                     modifier = Modifier.weight(1f)
@@ -383,11 +526,10 @@ fun MushafReaderScreen(
 
                 IconButton(
                     onClick = {
-                        if (pagerState.currentPage < OfflineQuranStore.TOTAL_MUSHAF_PAGES - 1) {
-                            scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-                        }
+                        val step = if (isTwoPageSpread) 2 else 1
+                        jumpToMushafPage(currentPageNumber + step, animate = true)
                     },
-                    enabled = pagerState.currentPage < OfflineQuranStore.TOTAL_MUSHAF_PAGES - 1
+                    enabled = canGoNext
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ChevronLeft,
@@ -594,7 +736,6 @@ fun MushafReaderScreen(
                             onClick = { paperTheme = mode },
                             shape = RoundedCornerShape(14.dp),
                             color = mode.frameBg,
-                            border = BorderStroke(width = if (selected) 2.dp else 1.dp, color = if (selected) EmeraldPrimary else mode.accent.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .weight(1f)
                         ) {
@@ -653,7 +794,7 @@ fun MushafReaderScreen(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(360.dp),
+                        .height((metrics.maxHeight * 0.45f).coerceIn(180.dp, 380.dp)),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (jumpMode == 0) {
@@ -666,7 +807,7 @@ fun MushafReaderScreen(
                                         showJumpDialog = false
                                         scope.launch {
                                             val targetPage = OfflineQuranStore.pageForSurahAyah(context, surah.number, 1)
-                                            pagerState.scrollToPage((targetPage - 1).coerceIn(0, 603))
+                                            jumpToMushafPage(targetPage, animate = false)
                                         }
                                     }
                                     .padding(horizontal = 10.dp, vertical = 10.dp),
@@ -696,7 +837,7 @@ fun MushafReaderScreen(
                                         showJumpDialog = false
                                         scope.launch {
                                             val targetPage = OfflineQuranStore.firstPageForJuz(context, juz)
-                                            pagerState.scrollToPage((targetPage - 1).coerceIn(0, 603))
+                                            jumpToMushafPage(targetPage, animate = false)
                                         }
                                     }
                                     .padding(horizontal = 10.dp, vertical = 11.dp),
@@ -775,11 +916,6 @@ private fun MushafSinglePage(
                 .widthIn(max = 720.dp)
                 .clip(RoundedCornerShape(22.dp))
                 .background(paperTheme.frameBg)
-                .border(
-                    width = 1.4.dp,
-                    color = GoldAntique.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(22.dp)
-                )
                 .padding(horizontal = 16.dp, vertical = 14.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)

@@ -4,9 +4,7 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,18 +29,18 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.example.ui.components.RaqeemGlassButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.example.ui.components.RaqeemGlassOutlinedButton as OutlinedButton
+import com.example.ui.components.RaqeemGlassTextField as OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.example.ui.components.RaqeemGlassTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,7 +94,9 @@ fun KhatmahScreen(
         (1..30).firstOrNull { !completedJuz.contains(it) } ?: 1
     }
 
+    val khatmahMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             RaqeemSubScreenTopBar(
                 title = "الختمات القرآنية",
@@ -125,14 +125,14 @@ fun KhatmahScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(MaterialTheme.colorScheme.background),
+                .background(Color.Transparent),
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 700.dp),
-                contentPadding = PaddingValues(16.dp),
+                    .widthIn(max = khatmahMetrics.contentMaxWidth.coerceAtMost(920.dp)),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Photographic Illuminated Quran & Collective Fatiha Dedication Card
@@ -141,13 +141,6 @@ fun KhatmahScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(26.dp))
-                            .border(
-                                width = 1.3.dp,
-                                brush = Brush.linearGradient(
-                                    listOf(GoldLight.copy(alpha = 0.8f), Color.White.copy(alpha = 0.25f))
-                                ),
-                                shape = RoundedCornerShape(26.dp)
-                            )
                     ) {
                         RaqeemAsyncImage(
                             resId = R.drawable.img_wallpaper_quran_1798542812053,
@@ -181,8 +174,7 @@ fun KhatmahScreen(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(CircleShape)
-                                        .background(GoldLight.copy(alpha = 0.2f))
-                                        .border(1.dp, GoldLight.copy(alpha = 0.5f), CircleShape),
+                                        .background(GoldLight.copy(alpha = 0.2f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -312,8 +304,13 @@ fun KhatmahScreen(
                     }
                 }
 
-                // Interactive 30-Juz Grid (5 columns x 6 rows)
+                // Interactive 30-Juz Grid (responsive: 4 cols narrow, 5 cols phone, 6 cols tablet)
                 item {
+                    val juzCols = when {
+                        khatmahMetrics.isNarrowPhone || khatmahMetrics.isLargeFont -> 4
+                        khatmahMetrics.gridColumns >= 3 -> 6
+                        else -> 5
+                    }
                     SoftNeumorphCard(
                         cornerRadius = 24.dp,
                         modifier = Modifier.fillMaxWidth()
@@ -322,7 +319,7 @@ fun KhatmahScreen(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            (1..30).chunked(5).forEach { rowItems ->
+                            (1..30).chunked(juzCols).forEach { rowItems ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -336,7 +333,6 @@ fun KhatmahScreen(
                                             },
                                             shape = RoundedCornerShape(16.dp),
                                             color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background,
-                                            border = BorderStroke(width = 1.dp, color = if (done) GoldLight else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .aspectRatio(1f)
@@ -369,6 +365,9 @@ fun KhatmahScreen(
                                                 }
                                             }
                                         }
+                                    }
+                                    repeat((juzCols - rowItems.size).coerceAtLeast(0)) {
+                                        Spacer(modifier = Modifier.weight(1f))
                                     }
                                 }
                             }

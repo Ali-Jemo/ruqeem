@@ -112,8 +112,9 @@ fun UiSurfaceStyle.resolveCornerRadius(base: Dp): Dp = when (this) {
 }
 
 /**
- * GPU-cached Adaptive Surface Renderer supporting all 7 Raqeem visual styles:
+ * GPU-cached Borderless Adaptive Surface Renderer supporting all 7 Raqeem visual styles:
  * Soft Neumorph, Crisp Flat, Frosted Glass, Neon Aura, Royal Ornate, Architectural Sharp, and Pillow Plush.
+ * Zero borders/strokes — pure optical depth, tinted illumination, and frosted glass refraction.
  */
 fun Modifier.softNeumorphBevel(
     cornerRadius: Dp = 22.dp,
@@ -133,120 +134,62 @@ fun Modifier.softNeumorphBevel(
 
     when (style) {
         UiSurfaceStyle.CRISP_FLAT -> {
-            val hairlinePx = 0.9.dp.toPx()
-            val flatBorderColor = accentRim?.copy(alpha = if (isDark) 0.42f else 0.36f)
-                ?: if (isDark) Color.White.copy(alpha = 0.10f) else primaryAccent.copy(alpha = 0.14f)
+            val flatTint = surfaceColor.copy(alpha = if (isDark) 0.56f else 0.70f)
             onDrawBehind {
-                drawRoundRect(color = surfaceColor, cornerRadius = corner)
-                drawRoundRect(
-                    color = flatBorderColor,
-                    topLeft = Offset(hairlinePx / 2f, hairlinePx / 2f),
-                    size = Size(size.width - hairlinePx, size.height - hairlinePx),
-                    cornerRadius = corner,
-                    style = Stroke(width = hairlinePx)
-                )
+                drawRoundRect(color = flatTint, cornerRadius = corner)
             }
         }
 
         UiSurfaceStyle.FROSTED_GLASS -> {
-            val strokePx = 1.dp.toPx()
-            val glassFill = surfaceColor.copy(alpha = if (isDark) 0.70f else 0.80f)
+            val glassFill = surfaceColor.copy(alpha = if (isDark) 0.44f else 0.58f)
             val topGloss = Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = if (isDark) 0.11f else 0.72f),
-                    0.42f to Color.White.copy(alpha = if (isDark) 0.02f else 0.12f),
+                    0.0f to Color.White.copy(alpha = if (isDark) 0.14f else 0.62f),
+                    0.45f to Color.White.copy(alpha = if (isDark) 0.02f else 0.10f),
                     1.0f to Color.Transparent
                 )
-            )
-            val glassRim = Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = if (isDark) 0.32f else 0.95f),
-                    (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.24f else 0.22f),
-                    Color.White.copy(alpha = if (isDark) 0.08f else 0.45f)
-                ),
-                start = Offset.Zero,
-                end = Offset(size.width, size.height)
             )
             onDrawBehind {
                 drawRoundRect(color = glassFill, cornerRadius = corner)
                 drawRoundRect(brush = topGloss, cornerRadius = corner)
-                drawRoundRect(
-                    brush = glassRim,
-                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                    size = Size(size.width - strokePx, size.height - strokePx),
-                    cornerRadius = corner,
-                    style = Stroke(width = strokePx)
-                )
             }
         }
 
         UiSurfaceStyle.NEON_AURA -> {
-            val strokePx = 1.35.dp.toPx()
+            val auraBase = surfaceColor.copy(alpha = if (isDark) 0.58f else 0.68f)
             val auraGlow = Brush.radialGradient(
                 colors = listOf(
-                    (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.18f else 0.10f),
-                    secondaryAccent.copy(alpha = if (isDark) 0.06f else 0.03f),
+                    (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.24f else 0.14f),
+                    secondaryAccent.copy(alpha = if (isDark) 0.10f else 0.05f),
                     Color.Transparent
                 ),
-                center = Offset(size.width * 0.18f, size.height * 0.12f),
-                radius = size.maxDimension * 0.75f
-            )
-            val neonRim = Brush.linearGradient(
-                colors = listOf(
-                    (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.78f else 0.62f),
-                    secondaryAccent.copy(alpha = if (isDark) 0.62f else 0.45f),
-                    (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.42f else 0.34f)
-                ),
-                start = Offset.Zero,
-                end = Offset(size.width, size.height)
+                center = Offset(size.width * 0.18f, size.height * 0.14f),
+                radius = size.maxDimension * 0.82f
             )
             onDrawBehind {
-                drawRoundRect(color = surfaceColor, cornerRadius = corner)
+                drawRoundRect(color = auraBase, cornerRadius = corner)
                 drawRoundRect(brush = auraGlow, cornerRadius = corner)
-                drawRoundRect(
-                    brush = neonRim,
-                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                    size = Size(size.width - strokePx, size.height - strokePx),
-                    cornerRadius = corner,
-                    style = Stroke(width = strokePx)
-                )
             }
         }
 
         UiSurfaceStyle.ROYAL_ORNATE -> {
-            val strokePx = 1.2.dp.toPx()
+            val royalBase = surfaceColor.copy(alpha = if (isDark) 0.60f else 0.72f)
             val goldWash = Brush.linearGradient(
                 colors = listOf(
-                    goldLight.copy(alpha = if (isDark) 0.08f else 0.09f),
+                    goldLight.copy(alpha = if (isDark) 0.13f else 0.14f),
                     Color.Transparent,
-                    goldAntique.copy(alpha = if (isDark) 0.05f else 0.04f)
-                ),
-                start = Offset.Zero,
-                end = Offset(size.width, size.height)
-            )
-            val goldRim = Brush.linearGradient(
-                colors = listOf(
-                    goldLight.copy(alpha = if (isDark) 0.72f else 0.80f),
-                    goldAntique.copy(alpha = if (isDark) 0.55f else 0.62f),
-                    goldLight.copy(alpha = if (isDark) 0.68f else 0.75f)
+                    goldAntique.copy(alpha = if (isDark) 0.08f else 0.07f)
                 ),
                 start = Offset.Zero,
                 end = Offset(size.width, size.height)
             )
             val showCorners = size.minDimension >= 48.dp.toPx()
             val dotInset = 9.dp.toPx()
-            val dotRadius = 1.8.dp.toPx()
-            val dotColor = goldLight.copy(alpha = if (isDark) 0.55f else 0.65f)
+            val dotRadius = 1.9.dp.toPx()
+            val dotColor = goldLight.copy(alpha = if (isDark) 0.60f else 0.68f)
             onDrawBehind {
-                drawRoundRect(color = surfaceColor, cornerRadius = corner)
+                drawRoundRect(color = royalBase, cornerRadius = corner)
                 drawRoundRect(brush = goldWash, cornerRadius = corner)
-                drawRoundRect(
-                    brush = goldRim,
-                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                    size = Size(size.width - strokePx, size.height - strokePx),
-                    cornerRadius = corner,
-                    style = Stroke(width = strokePx)
-                )
                 if (showCorners) {
                     drawCircle(color = dotColor, radius = dotRadius, center = Offset(dotInset, dotInset))
                     drawCircle(color = dotColor, radius = dotRadius, center = Offset(size.width - dotInset, dotInset))
@@ -257,117 +200,75 @@ fun Modifier.softNeumorphBevel(
         }
 
         UiSurfaceStyle.ARCHITECTURAL_SHARP -> {
-            val strokePx = 1.35.dp.toPx()
-            val frameColor = (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.44f else 0.36f)
-            val stripeW = 2.8.dp.toPx()
+            val sharpBase = surfaceColor.copy(alpha = if (isDark) 0.62f else 0.74f)
+            val stripeW = 3.dp.toPx()
             val showAccentBar = size.minDimension >= 50.dp.toPx()
-            val barColor = (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.80f else 0.75f)
+            val barColor = (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.82f else 0.76f)
             onDrawBehind {
-                drawRoundRect(color = surfaceColor, cornerRadius = corner)
+                drawRoundRect(color = sharpBase, cornerRadius = corner)
                 if (showAccentBar) {
                     drawRoundRect(
                         color = barColor,
-                        topLeft = Offset(size.width - stripeW - strokePx, radiusPx * 0.6f),
-                        size = Size(stripeW, (size.height - radiusPx * 1.2f).coerceAtLeast(8f)),
+                        topLeft = Offset(size.width - stripeW - 2.dp.toPx(), radiusPx * 0.65f),
+                        size = Size(stripeW, (size.height - radiusPx * 1.3f).coerceAtLeast(8f)),
                         cornerRadius = CornerRadius(stripeW / 2f, stripeW / 2f)
                     )
                 }
-                drawRoundRect(
-                    color = frameColor,
-                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                    size = Size(size.width - strokePx, size.height - strokePx),
-                    cornerRadius = corner,
-                    style = Stroke(width = strokePx)
-                )
             }
         }
 
         UiSurfaceStyle.PILLOW_PLUSH -> {
-            val strokePx = 0.9.dp.toPx()
+            val plushBase = surfaceColor.copy(alpha = if (isDark) 0.56f else 0.68f)
             val plushTint = Brush.verticalGradient(
                 colors = if (isDark) {
                     listOf(
-                        primaryAccent.copy(alpha = 0.08f),
+                        primaryAccent.copy(alpha = 0.11f),
                         Color.Transparent,
-                        Color.Black.copy(alpha = 0.12f)
+                        Color.Black.copy(alpha = 0.14f)
                     )
                 } else {
                     listOf(
-                        Color.White.copy(alpha = 0.75f),
-                        primaryAccent.copy(alpha = 0.03f),
-                        secondaryAccent.copy(alpha = 0.04f)
+                        Color.White.copy(alpha = 0.72f),
+                        primaryAccent.copy(alpha = 0.04f),
+                        secondaryAccent.copy(alpha = 0.05f)
                     )
                 }
             )
-            val plushRim = (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.24f else 0.18f)
             onDrawBehind {
-                drawRoundRect(color = surfaceColor, cornerRadius = corner)
+                drawRoundRect(color = plushBase, cornerRadius = corner)
                 drawRoundRect(brush = plushTint, cornerRadius = corner)
-                drawRoundRect(
-                    color = plushRim,
-                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                    size = Size(size.width - strokePx, size.height - strokePx),
-                    cornerRadius = corner,
-                    style = Stroke(width = strokePx)
-                )
             }
         }
 
         UiSurfaceStyle.SOFT_NEUMORPH -> {
-            val strokePx = 1.dp.toPx()
-
-            val topLight = if (isDark) Color.White.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.92f)
-            val bottomShadow = if (isDark) Color.Black.copy(alpha = 0.42f) else primaryAccent.copy(alpha = 0.14f)
-            val midBevel = accentRim?.copy(alpha = if (isDark) 0.24f else 0.18f)
-                ?: if (isDark) Color.White.copy(alpha = 0.05f) else primaryAccent.copy(alpha = 0.08f)
-
+            val softBase = surfaceColor.copy(alpha = if (isDark) 0.56f else 0.68f)
             val sheenBrush = Brush.linearGradient(
                 colors = if (isDark) {
                     listOf(
-                        Color.White.copy(alpha = 0.035f),
+                        Color.White.copy(alpha = 0.06f),
                         Color.Transparent,
-                        Color.Black.copy(alpha = 0.10f)
+                        Color.Black.copy(alpha = 0.14f)
                     )
                 } else {
                     listOf(
-                        Color.White.copy(alpha = 0.60f),
+                        Color.White.copy(alpha = 0.58f),
                         surfaceColor.copy(alpha = 0.0f),
-                        primaryAccent.copy(alpha = 0.025f)
+                        primaryAccent.copy(alpha = 0.04f)
                     )
                 },
                 start = Offset.Zero,
                 end = Offset(size.width, size.height)
             )
-
-            val rimBrush = Brush.linearGradient(
-                colors = listOf(topLight, midBevel, bottomShadow),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height)
-            )
-
             onDrawBehind {
-                drawRoundRect(
-                    color = surfaceColor,
-                    cornerRadius = corner
-                )
-                drawRoundRect(
-                    brush = sheenBrush,
-                    cornerRadius = corner
-                )
-                drawRoundRect(
-                    brush = rimBrush,
-                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                    size = Size(size.width - strokePx, size.height - strokePx),
-                    cornerRadius = corner,
-                    style = Stroke(width = strokePx)
-                )
+                drawRoundRect(color = softBase, cornerRadius = corner)
+                drawRoundRect(brush = sheenBrush, cornerRadius = corner)
             }
         }
     }
 }
 
 /**
- * GPU-cached Recessed / Inset Well supporting all 7 Raqeem visual styles.
+ * GPU-cached Borderless Recessed / Inset Well supporting all 7 Raqeem visual styles.
  */
 fun Modifier.softNeumorphInset(
     cornerRadius: Dp = 18.dp,
@@ -384,115 +285,59 @@ fun Modifier.softNeumorphInset(
 
     when (style) {
         UiSurfaceStyle.CRISP_FLAT, UiSurfaceStyle.ARCHITECTURAL_SHARP -> {
-            val hairlinePx = if (style == UiSurfaceStyle.ARCHITECTURAL_SHARP) 1.2.dp.toPx() else 0.85.dp.toPx()
-            val borderColor = if (style == UiSurfaceStyle.ARCHITECTURAL_SHARP) {
-                primaryAccent.copy(alpha = if (isDark) 0.36f else 0.28f)
-            } else if (isDark) {
-                Color.White.copy(alpha = 0.08f)
-            } else {
-                primaryAccent.copy(alpha = 0.11f)
-            }
+            val fill = wellColor.copy(alpha = if (isDark) 0.52f else 0.62f)
             onDrawBehind {
-                drawRoundRect(color = wellColor, cornerRadius = corner)
-                drawRoundRect(
-                    color = borderColor,
-                    topLeft = Offset(hairlinePx / 2f, hairlinePx / 2f),
-                    size = Size(size.width - hairlinePx, size.height - hairlinePx),
-                    cornerRadius = corner,
-                    style = Stroke(width = hairlinePx)
-                )
+                drawRoundRect(color = fill, cornerRadius = corner)
             }
         }
 
         UiSurfaceStyle.FROSTED_GLASS -> {
-            val hairlinePx = 0.9.dp.toPx()
-            val glassWell = wellColor.copy(alpha = if (isDark) 0.58f else 0.68f)
-            val rim = Color.White.copy(alpha = if (isDark) 0.20f else 0.72f)
+            val glassWell = wellColor.copy(alpha = if (isDark) 0.44f else 0.54f)
             onDrawBehind {
                 drawRoundRect(color = glassWell, cornerRadius = corner)
-                drawRoundRect(
-                    color = rim,
-                    topLeft = Offset(hairlinePx / 2f, hairlinePx / 2f),
-                    size = Size(size.width - hairlinePx, size.height - hairlinePx),
-                    cornerRadius = corner,
-                    style = Stroke(width = hairlinePx)
-                )
             }
         }
 
         UiSurfaceStyle.NEON_AURA -> {
-            val strokePx = 1.dp.toPx()
-            val rimBrush = Brush.horizontalGradient(
+            val auraWell = Brush.horizontalGradient(
                 listOf(
-                    primaryAccent.copy(alpha = if (isDark) 0.45f else 0.32f),
-                    secondaryAccent.copy(alpha = if (isDark) 0.38f else 0.26f)
+                    wellColor.copy(alpha = if (isDark) 0.54f else 0.62f),
+                    lerp(wellColor, primaryAccent, 0.10f).copy(alpha = if (isDark) 0.54f else 0.62f)
                 )
             )
             onDrawBehind {
-                drawRoundRect(color = wellColor, cornerRadius = corner)
-                drawRoundRect(
-                    brush = rimBrush,
-                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                    size = Size(size.width - strokePx, size.height - strokePx),
-                    cornerRadius = corner,
-                    style = Stroke(width = strokePx)
-                )
+                drawRoundRect(brush = auraWell, cornerRadius = corner)
             }
         }
 
         UiSurfaceStyle.ROYAL_ORNATE -> {
-            val strokePx = 1.dp.toPx()
-            val goldRim = Color(0xFFB88A36).copy(alpha = if (isDark) 0.42f else 0.38f)
+            val royalWell = lerp(wellColor, Color(0xFFB88A36), 0.06f).copy(alpha = if (isDark) 0.56f else 0.64f)
             onDrawBehind {
-                drawRoundRect(color = wellColor, cornerRadius = corner)
-                drawRoundRect(
-                    color = goldRim,
-                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                    size = Size(size.width - strokePx, size.height - strokePx),
-                    cornerRadius = corner,
-                    style = Stroke(width = strokePx)
-                )
+                drawRoundRect(color = royalWell, cornerRadius = corner)
             }
         }
 
         UiSurfaceStyle.SOFT_NEUMORPH, UiSurfaceStyle.PILLOW_PLUSH -> {
-            val strokePx = 1.dp.toPx()
-            val innerTopShadow = if (isDark) Color.Black.copy(alpha = 0.45f) else primaryAccent.copy(alpha = 0.12f)
-            val innerBottomLight = if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.88f)
-
+            val baseWell = wellColor.copy(alpha = if (isDark) 0.52f else 0.62f)
             val depthGradient = Brush.verticalGradient(
                 colors = if (isDark) {
-                    listOf(Color.Black.copy(alpha = 0.20f), Color.Transparent)
+                    listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent)
                 } else {
-                    listOf(primaryAccent.copy(alpha = 0.045f), Color.Transparent)
+                    listOf(primaryAccent.copy(alpha = 0.06f), Color.Transparent)
                 },
                 startY = 0f,
-                endY = size.height * 0.45f
+                endY = size.height * 0.48f
             )
-
-            val rimBrush = Brush.linearGradient(
-                colors = listOf(innerTopShadow, Color.Transparent, innerBottomLight),
-                start = Offset.Zero,
-                end = Offset(size.width, size.height)
-            )
-
             onDrawBehind {
-                drawRoundRect(color = wellColor, cornerRadius = corner)
+                drawRoundRect(color = baseWell, cornerRadius = corner)
                 drawRoundRect(brush = depthGradient, cornerRadius = corner)
-                drawRoundRect(
-                    brush = rimBrush,
-                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                    size = Size(size.width - strokePx, size.height - strokePx),
-                    cornerRadius = corner,
-                    style = Stroke(width = strokePx)
-                )
             }
         }
     }
 }
 
 /**
- * Tactile circular medallion supporting all 7 Raqeem visual styles.
+ * Borderless circular medallion supporting all 7 Raqeem visual styles.
  */
 fun Modifier.softNeumorphCircle(
     fillColor: Color,
@@ -505,145 +350,86 @@ fun Modifier.softNeumorphCircle(
 ): Modifier = this.drawWithCache {
     when (style) {
         UiSurfaceStyle.CRISP_FLAT -> {
-            val strokePx = 1.dp.toPx()
-            val flatRim = accentRim?.copy(alpha = if (isDark) 0.32f else 0.26f)
-                ?: if (isDark) Color.White.copy(alpha = 0.10f) else primaryAccent.copy(alpha = 0.14f)
+            val fill = fillColor.copy(alpha = if (isDark) 0.66f else 0.78f)
             onDrawBehind {
                 val radius = size.minDimension / 2f
                 val center = Offset(size.width / 2f, size.height / 2f)
-                drawCircle(color = fillColor, radius = radius, center = center)
-                drawCircle(
-                    color = flatRim,
-                    radius = radius - strokePx / 2f,
-                    center = center,
-                    style = Stroke(width = strokePx)
-                )
+                drawCircle(color = fill, radius = radius, center = center)
             }
         }
 
         UiSurfaceStyle.FROSTED_GLASS -> {
-            val strokePx = 1.dp.toPx()
-            val glassFill = fillColor.copy(alpha = if (isDark) 0.76f else 0.84f)
-            val rimBrush = Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = if (isDark) 0.38f else 0.92f),
-                    (accentRim ?: primaryAccent).copy(alpha = 0.25f)
-                )
+            val glassFill = fillColor.copy(alpha = if (isDark) 0.52f else 0.64f)
+            val topSheen = Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = if (isDark) 0.16f else 0.55f), Color.Transparent)
             )
             onDrawBehind {
                 val radius = size.minDimension / 2f
                 val center = Offset(size.width / 2f, size.height / 2f)
                 drawCircle(color = glassFill, radius = radius, center = center)
-                drawCircle(
-                    brush = rimBrush,
-                    radius = radius - strokePx / 2f,
-                    center = center,
-                    style = Stroke(width = strokePx)
-                )
+                drawCircle(brush = topSheen, radius = radius, center = center)
             }
         }
 
         UiSurfaceStyle.NEON_AURA -> {
-            val strokePx = 1.4.dp.toPx()
-            val neonRim = Brush.linearGradient(
+            val glow = Brush.radialGradient(
                 colors = listOf(
-                    (accentRim ?: primaryAccent).copy(alpha = 0.82f),
-                    secondaryAccent.copy(alpha = 0.65f)
-                ),
-                start = Offset.Zero,
-                end = Offset(size.width, size.height)
+                    (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.32f else 0.20f),
+                    fillColor.copy(alpha = if (isDark) 0.68f else 0.78f)
+                )
             )
             onDrawBehind {
                 val radius = size.minDimension / 2f
                 val center = Offset(size.width / 2f, size.height / 2f)
-                drawCircle(color = fillColor, radius = radius, center = center)
-                drawCircle(
-                    brush = neonRim,
-                    radius = radius - strokePx / 2f,
-                    center = center,
-                    style = Stroke(width = strokePx)
-                )
+                drawCircle(brush = glow, radius = radius, center = center)
             }
         }
 
         UiSurfaceStyle.ROYAL_ORNATE -> {
-            val strokePx = 1.3.dp.toPx()
-            val goldRim = Brush.linearGradient(
-                colors = listOf(Color(0xFFDFBC74), Color(0xFFB88A36), Color(0xFFDFBC74)),
-                start = Offset.Zero,
-                end = Offset(size.width, size.height)
+            val goldGlow = Brush.linearGradient(
+                colors = listOf(
+                    lerp(fillColor, Color(0xFFDFBC74), 0.16f),
+                    fillColor
+                )
             )
             onDrawBehind {
                 val radius = size.minDimension / 2f
                 val center = Offset(size.width / 2f, size.height / 2f)
-                drawCircle(color = fillColor, radius = radius, center = center)
-                drawCircle(
-                    brush = goldRim,
-                    radius = radius - strokePx / 2f,
-                    center = center,
-                    style = Stroke(width = strokePx)
-                )
+                drawCircle(brush = goldGlow, radius = radius, center = center)
             }
         }
 
         UiSurfaceStyle.ARCHITECTURAL_SHARP -> {
-            val strokePx = 1.4.dp.toPx()
-            val corner = CornerRadius(8.dp.toPx(), 8.dp.toPx())
-            val frameColor = (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.55f else 0.44f)
+            val corner = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+            val fill = fillColor.copy(alpha = if (isDark) 0.70f else 0.80f)
             onDrawBehind {
-                drawRoundRect(color = fillColor, cornerRadius = corner)
-                drawRoundRect(
-                    color = frameColor,
-                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                    size = Size(size.width - strokePx, size.height - strokePx),
-                    cornerRadius = corner,
-                    style = Stroke(width = strokePx)
-                )
+                drawRoundRect(color = fill, cornerRadius = corner)
             }
         }
 
         UiSurfaceStyle.SOFT_NEUMORPH, UiSurfaceStyle.PILLOW_PLUSH -> {
-            val strokePx = 1.1.dp.toPx()
-            val topLight = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.92f)
-            val bottomShadow = if (isDark) Color.Black.copy(alpha = 0.45f) else primaryAccent.copy(alpha = 0.16f)
-
-            val rimBrush = Brush.linearGradient(
-                colors = listOf(
-                    topLight,
-                    accentRim?.copy(alpha = if (isDark) 0.24f else 0.18f) ?: Color.Transparent,
-                    bottomShadow
-                ),
-                start = Offset.Zero,
-                end = Offset(size.width, size.height)
-            )
-
             val highlightSheen = Brush.radialGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (isDark) 0.08f else 0.48f),
+                    Color.White.copy(alpha = if (isDark) 0.10f else 0.48f),
                     Color.Transparent
                 ),
                 center = Offset(size.width * 0.30f, size.height * 0.26f),
                 radius = size.minDimension * 0.65f
             )
-
+            val fill = fillColor.copy(alpha = if (isDark) 0.68f else 0.80f)
             onDrawBehind {
                 val radius = size.minDimension / 2f
                 val center = Offset(size.width / 2f, size.height / 2f)
-                drawCircle(color = fillColor, radius = radius, center = center)
+                drawCircle(color = fill, radius = radius, center = center)
                 drawCircle(brush = highlightSheen, radius = radius, center = center)
-                drawCircle(
-                    brush = rimBrush,
-                    radius = radius - strokePx / 2f,
-                    center = center,
-                    style = Stroke(width = strokePx)
-                )
             }
         }
     }
 }
 
 /**
- * Convenience Adaptive Card automatically respecting [LocalUiSurfaceStyle] (all 7 styles) & active Palette.
+ * Convenience Borderless Adaptive Card with TRUE GPU Backdrop Blur automatically respecting
+ * [LocalUiSurfaceStyle] (all 7 styles) & active 12-theme Palette.
  */
 @Composable
 fun SoftNeumorphCard(
@@ -659,15 +445,22 @@ fun SoftNeumorphCard(
     val surfaceStyle = LocalUiSurfaceStyle.current
     val resolvedCorner = surfaceStyle.resolveCornerRadius(cornerRadius)
     val shape = remember(resolvedCorner) { RoundedCornerShape(resolvedCorner) }
-    val bevelMod = Modifier.softNeumorphBevel(
-        cornerRadius = cornerRadius,
-        surfaceColor = surfaceColor,
-        isDark = isDark,
-        accentRim = accentRim,
-        style = surfaceStyle,
-        primaryAccent = colorScheme.primary,
-        secondaryAccent = colorScheme.secondary
-    )
+    val blurAndStyleMod = Modifier
+        .raqeemBackdropBlur(
+            shape = shape,
+            tintColor = surfaceColor,
+            tintAlpha = if (isDark) 0.34f else 0.42f,
+            specularHighlight = false
+        )
+        .softNeumorphBevel(
+            cornerRadius = cornerRadius,
+            surfaceColor = surfaceColor,
+            isDark = isDark,
+            accentRim = accentRim,
+            style = surfaceStyle,
+            primaryAccent = colorScheme.primary,
+            secondaryAccent = colorScheme.secondary
+        )
 
     if (onClick != null) {
         val interactionSource = remember { MutableInteractionSource() }
@@ -680,7 +473,7 @@ fun SoftNeumorphCard(
             shadowElevation = 0.dp,
             modifier = modifier.pressBounce(interactionSource, pressedScale = 0.982f)
         ) {
-            Box(modifier = bevelMod) {
+            Box(modifier = blurAndStyleMod) {
                 content()
             }
         }
@@ -692,7 +485,7 @@ fun SoftNeumorphCard(
             shadowElevation = 0.dp,
             modifier = modifier
         ) {
-            Box(modifier = bevelMod) {
+            Box(modifier = blurAndStyleMod) {
                 content()
             }
         }
@@ -894,7 +687,8 @@ fun FloatingSanctuaryAudioPill(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center
         ) {
             Box(
                 modifier = Modifier
@@ -907,12 +701,23 @@ fun FloatingSanctuaryAudioPill(
                     .shadow(
                         elevation = if (isDark) 12.dp else 8.dp,
                         shape = pillShape,
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.24f),
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.24f)
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.20f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.20f)
                     )
-                    .clip(pillShape)
-                    .background(Brush.horizontalGradient(listOf(pillStart, pillEnd)))
-                    .border(0.85.dp, rimBrush, pillShape)
+                    .raqeemBackdropBlur(
+                        shape = pillShape,
+                        tintColor = pillStart,
+                        tintAlpha = if (isDark) 0.62f else 0.74f,
+                        preferOverlaySource = true
+                    )
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                pillStart.copy(alpha = 0.40f),
+                                pillEnd.copy(alpha = 0.48f)
+                            )
+                        )
+                    )
                     .clickable(
                         enabled = onOpenStudio != null,
                         interactionSource = pillInteraction,

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,12 +19,11 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
+import com.example.ui.components.RaqeemGlassTextField as OutlinedTextField
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,11 +84,13 @@ fun OfflineCityPickerDialog(
             }
         },
         text = {
+            val metrics = LocalAdaptiveMetrics.current
+            val listMaxHeight = (metrics.maxHeight * 0.44f).coerceIn(140.dp, 360.dp)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("ابحث بالعربية أو الإنجليزية (كربلاء، بغداد، لندن...)") },
+                    placeholder = { Text("ابحث بالعربية أو الإنجليزية (كربلاء، بغداد، لندن...)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Filled.Search,
@@ -105,6 +107,7 @@ fun OfflineCityPickerDialog(
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
+                    colors = raqeemBorderlessTextFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("offline_city_search_input")
@@ -114,7 +117,7 @@ fun OfflineCityPickerDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(140.dp),
+                            .height(120.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -131,7 +134,7 @@ fun OfflineCityPickerDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(340.dp)
+                            .heightIn(max = listMaxHeight)
                             .testTag("offline_city_results_list"),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -156,7 +159,7 @@ fun OfflineCityPickerDialog(
                                 },
                                 shape = RoundedCornerShape(14.dp),
                                 color = if (selected) {
-                                    MaterialTheme.colorScheme.primaryContainer
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
                                 } else {
                                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                                 },
@@ -196,7 +199,7 @@ fun OfflineCityPickerDialog(
                                     ) {
                                         Surface(
                                             shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)
+                                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)
                                         ) {
                                             Text(
                                                 text = tzBadge,
@@ -222,7 +225,7 @@ fun OfflineCityPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("إغلاق") }
+            RaqeemBlurButton(onClick = onDismiss) { Text("إغلاق") }
         }
     )
 }

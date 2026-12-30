@@ -290,6 +290,23 @@ class AudioFxEngine {
     }
 
     /**
+     * Master A/B DSP bypass toggle so users can instantly compare raw audio vs full 5-stage DSP.
+     */
+    @Synchronized
+    fun setDspMasterEnabled(enabled: Boolean) {
+        if (_state.value.dspActive == enabled) return
+        _state.value = _state.value.copy(dspActive = enabled)
+        syncDspFromState()
+    }
+
+    @Synchronized
+    fun toggleDspMaster(): Boolean {
+        val next = !_state.value.dspActive
+        setDspMasterEnabled(next)
+        return next
+    }
+
+    /**
      * Applies per-track loudness normalization from YouTube's reported [loudnessDb]
      * (positive = louder than target -> attenuate cleanly; negative = quieter -> lift up to +3 dB).
      * Passing null resets track normalization to unity (0 dB).
@@ -420,6 +437,20 @@ class AudioFxEngine {
 
     private fun syncDspFromState() {
         val st = _state.value
+
+        if (!st.dspActive) {
+            eqProcessor.disable()
+            reverbRuntime = MochyReverbRuntimeParams(enabled = false)
+            spatialRuntime = MochySpatialRuntimeParams(enabled = false, mono = false)
+            eightDRuntime = MochyEightDRuntimeParams(enabled = false)
+            loudnessRuntime = MochyLoudnessRuntimeParams(
+                enabled = false,
+                normalize = false,
+                trackBoostDb = 0f,
+                trackLinearGain = 1f
+            )
+            return
+        }
 
         // 1. Parametric EQ (5 bands + 85Hz Low-Shelf bass boost + smart auto-preamp headroom)
         val allBands = buildParametricBands(st)

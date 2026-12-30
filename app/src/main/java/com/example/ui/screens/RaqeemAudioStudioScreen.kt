@@ -20,7 +20,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -57,15 +56,15 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.example.ui.components.RaqeemGlassTextField as OutlinedTextField
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -114,6 +113,13 @@ import com.example.service.AudioQueueState
 import com.example.service.AudioTimelineState
 import com.example.service.OfflineAudioDownloadManager
 import com.example.service.mochy.MochyEqBand
+import com.example.ui.components.LocalAdaptiveMetrics
+import com.example.ui.components.LocalOverlayBackdropState
+import com.example.ui.components.RaqeemBlurButton
+import com.example.ui.components.backdropBlurSource
+import com.example.ui.components.raqeemBackdropBlur
+import com.example.ui.components.raqeemBorderlessTextFieldColors
+import com.example.ui.components.rememberBackdropBlurState
 import com.example.ui.screens.mochy.MochyAudioLabTab
 import com.example.ui.screens.mochy.MochyFullPlayerOverlay
 import com.example.ui.screens.mochy.MochyHomeTab
@@ -190,6 +196,7 @@ fun RaqeemAudioStudioScreen(
     onEightDToggle: (Boolean) -> Unit = {},
     onSkipSilenceToggle: (Boolean) -> Unit = {},
     onNormalizeToggle: (Boolean) -> Unit = {},
+    onToggleDspMaster: () -> Unit = {},
     onPlaybackSpeedChange: (Float) -> Unit = { onCycleSpeed() },
     onPitchSemitonesChange: (Float) -> Unit = {},
     onPreservePitchToggle: (Boolean) -> Unit = {},
@@ -351,16 +358,21 @@ fun RaqeemAudioStudioScreen(
     }
 
     val parametricBands = remember(fxState) { parametricBandsProvider() }
+    val metrics = LocalAdaptiveMetrics.current
+    val isDarkStudio = MaterialTheme.colorScheme.background.luminance() < 0.3f
+    val studioOverlayBlur = rememberBackdropBlurState(blurRadius = 26.dp, isDark = isDarkStudio)
 
-    // True Edge-to-Edge Root Shell (Zero double header, content flows cleanly beneath floating pills)
+    // True Edge-to-Edge Root Shell (Zero double header, content flows cleanly beneath floating GPU-blurred pills)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Color.Transparent)
     ) {
-        // Tab Content Layer (full-bleed edge-to-edge; each tab owns its single clean header + bottom padding)
+        // Tab Content Layer (captured into GPU blur layer so scrolling studio content visibly blurs behind floating pills)
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .backdropBlurSource(studioOverlayBlur),
             contentAlignment = Alignment.TopCenter
         ) {
             AnimatedContent(
@@ -369,7 +381,7 @@ fun RaqeemAudioStudioScreen(
                 label = "mochy_studio_tab_switch",
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 760.dp)
+                    .widthIn(max = metrics.contentMaxWidth)
             ) { tab ->
                 when (tab) {
                     MochyStudioTab.HOME -> MochyHomeTab(
@@ -498,6 +510,7 @@ fun RaqeemAudioStudioScreen(
                         onEightDToggle = onEightDToggle,
                         onSkipSilenceToggle = onSkipSilenceToggle,
                         onNormalizeToggle = onNormalizeToggle,
+                        onToggleDspMaster = onToggleDspMaster,
                         onPlaybackSpeedChange = onPlaybackSpeedChange,
                         onPitchSemitonesChange = onPitchSemitonesChange,
                         onPreservePitchToggle = onPreservePitchToggle,
@@ -512,32 +525,34 @@ fun RaqeemAudioStudioScreen(
             }
         }
 
-        // True Floating Bottom Chrome Overlay (content scrolls smoothly behind twin frosted pills)
-        MochyFloatingBottomChrome(
-            activeTab = activeTab,
-            currentTrack = currentTrack,
-            audioState = audioState,
-            timelineFlow = timelineFlow,
-            onSelectTab = { tab ->
-                if (tab == MochyStudioTab.SEARCH && activeTab == MochyStudioTab.SEARCH) {
-                    focusSearchNonce += 1
-                } else {
-                    activeTab = tab
-                }
-            },
-            onExpandPlayer = { isPlayerExpanded = true },
-            onTogglePauseResume = {
-                if (audioState.activeKey == currentTrack.id && (audioState.isPlaying || audioState.isPaused)) {
-                    onTogglePauseResume()
-                } else {
-                    val defaultQ = if (queue.tracks.isNotEmpty()) queue.tracks else RaqeemAudioCatalog.quranSurahTracks
-                    playAndNotify(currentTrack, defaultQ, false)
-                }
-            },
-            onNextTrack = onNextTrack,
-            onPreviousTrack = onPreviousTrack,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
+        // True Floating Bottom Chrome Overlay (scrolling Studio content visibly blurs behind twin glass pills)
+        CompositionLocalProvider(LocalOverlayBackdropState provides studioOverlayBlur) {
+            MochyFloatingBottomChrome(
+                activeTab = activeTab,
+                currentTrack = currentTrack,
+                audioState = audioState,
+                timelineFlow = timelineFlow,
+                onSelectTab = { tab ->
+                    if (tab == MochyStudioTab.SEARCH && activeTab == MochyStudioTab.SEARCH) {
+                        focusSearchNonce += 1
+                    } else {
+                        activeTab = tab
+                    }
+                },
+                onExpandPlayer = { isPlayerExpanded = true },
+                onTogglePauseResume = {
+                    if (audioState.activeKey == currentTrack.id && (audioState.isPlaying || audioState.isPaused)) {
+                        onTogglePauseResume()
+                    } else {
+                        val defaultQ = if (queue.tracks.isNotEmpty()) queue.tracks else RaqeemAudioCatalog.quranSurahTracks
+                        playAndNotify(currentTrack, defaultQ, false)
+                    }
+                },
+                onNextTrack = onNextTrack,
+                onPreviousTrack = onPreviousTrack,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
 
         // Full-Screen Mochy Flagship Player Overlay (slides smoothly from Mini-Player Pill)
         AnimatedVisibility(
@@ -683,12 +698,13 @@ fun RaqeemAudioStudioScreen(
                         OutlinedTextField(
                             value = newPlaylistName,
                             onValueChange = { newPlaylistName = it },
-                            placeholder = { Text("اسم قائمة تشغيل جديدة...") },
+                            placeholder = { Text("اسم قائمة تشغيل جديدة...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
+                            colors = raqeemBorderlessTextFieldColors(),
                             modifier = Modifier.weight(1f)
                         )
-                        Button(
+                        RaqeemBlurButton(
                             onClick = {
                                 val trimmed = newPlaylistName.trim()
                                 if (trimmed.isNotEmpty()) {
@@ -699,11 +715,11 @@ fun RaqeemAudioStudioScreen(
                                 }
                             },
                             enabled = newPlaylistName.isNotBlank() && pendingPlaylistName == null,
+                            emphasized = true,
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("إنشاء")
+                            Text("إنشاء", maxLines = 1)
                         }
                     }
 
@@ -716,7 +732,7 @@ fun RaqeemAudioStudioScreen(
                         )
                     } else {
                         LazyColumn(
-                            modifier = Modifier.heightIn(max = 300.dp),
+                            modifier = Modifier.heightIn(max = (metrics.maxHeight * 0.40f).coerceIn(140.dp, 300.dp)),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(studioPrefs.customPlaylists, key = { it.id }) { pl ->
@@ -823,35 +839,25 @@ private fun MochyFloatingBottomChrome(
 ) {
     val haptic = LocalHapticFeedback.current
     val colorScheme = MaterialTheme.colorScheme
+    val metrics = LocalAdaptiveMetrics.current
     val isDark = colorScheme.background.luminance() < 0.3f
     val primary = colorScheme.primary
 
-    val navBg = if (isDark) {
-        lerp(colorScheme.surface, colorScheme.primaryContainer, 0.14f).copy(alpha = 0.86f)
+    val navTint = if (isDark) {
+        lerp(colorScheme.surface, colorScheme.primaryContainer, 0.16f)
     } else {
-        colorScheme.surface.copy(alpha = 0.88f)
-    }
-    val navSpecularHairline = remember(isDark, colorScheme.outlineVariant) {
-        if (isDark) {
-            Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f))
-            )
-        } else {
-            Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.92f), colorScheme.outlineVariant.copy(alpha = 0.45f))
-            )
-        }
+        colorScheme.surface
     }
 
-    // Light translucent bottom fade scrim behind the twin floating frosted glass pills
+    // Light translucent bottom fade scrim behind the twin floating GPU-blurred pills
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
                     0.0f to Color.Transparent,
-                    0.48f to colorScheme.background.copy(alpha = if (isDark) 0.42f else 0.48f),
-                    1.0f to colorScheme.background.copy(alpha = if (isDark) 0.78f else 0.84f)
+                    0.48f to colorScheme.background.copy(alpha = if (isDark) 0.28f else 0.32f),
+                    1.0f to colorScheme.background.copy(alpha = if (isDark) 0.56f else 0.62f)
                 )
             )
             .navigationBarsPadding()
@@ -870,27 +876,29 @@ private fun MochyFloatingBottomChrome(
             onPreviousTrack = onPreviousTrack,
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 680.dp)
+                .widthIn(max = metrics.floatingPillMaxWidth)
                 .padding(horizontal = 16.dp)
         )
 
-        // Floating Stadium Navigation Bar (60.dp height, CircleShape, 20.dp horizontal padding,
-        // 0.75.dp specular hairline, translucent frosted glass + ONE animated sliding highlight pill)
+        // Borderless GPU Backdrop-Blurred Floating Stadium Navigation Bar
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 680.dp)
+                .widthIn(max = metrics.floatingPillMaxWidth)
                 .padding(horizontal = 20.dp)
                 .height(60.dp)
                 .shadow(
                     elevation = if (isDark) 12.dp else 6.dp,
                     shape = CircleShape,
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.16f),
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.16f)
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.14f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.14f)
                 )
-                .clip(CircleShape)
-                .background(navBg)
-                .border(0.75.dp, navSpecularHairline, CircleShape)
+                .raqeemBackdropBlur(
+                    shape = CircleShape,
+                    tintColor = navTint,
+                    tintAlpha = if (isDark) 0.56f else 0.68f,
+                    preferOverlaySource = true
+                )
                 .padding(4.dp)
         ) {
             val tabs = MochyStudioTab.entries
@@ -909,7 +917,7 @@ private fun MochyFloatingBottomChrome(
                         .width(slotWidth)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(primary.copy(alpha = if (isDark) 0.24f else 0.14f))
+                        .background(primary.copy(alpha = if (isDark) 0.24f else 0.15f))
                 )
 
                 Row(
@@ -960,11 +968,13 @@ private fun MochyFloatingBottomChrome(
                                     text = tab.labelAr,
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = CairoFontFamily,
-                                        fontSize = 10.5.sp
+                                        fontSize = if (metrics.isNarrowPhone || metrics.isLargeFont) 9.5.sp else 10.5.sp
                                     ),
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     color = if (selected) primary else colorScheme.onSurfaceVariant,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }

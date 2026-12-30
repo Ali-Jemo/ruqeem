@@ -184,6 +184,7 @@ class AudioPlayerController(
     private var radioFetchJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var timelinePollJob: Job? = null
+    private var volumeRampJob: Job? = null
     private var remainingRepeatsForCurrentTrack: Int = 0
     private var activeOnCompleted: (() -> Unit)? = null
     private var activeIsLiveStream: Boolean = false
@@ -220,13 +221,14 @@ class AudioPlayerController(
                     pauseFromSystemInterruption(transientLoss = true)
                 }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                    runCatching { exoPlayer?.volume = 0.22f }
+                    exoPlayer?.let { rampPlayerVolume(it, targetVolume = 0.22f, durationMs = 220L) }
                 }
                 AudioManager.AUDIOFOCUS_GAIN -> {
-                    runCatching { exoPlayer?.volume = 1.0f }
                     if (pausedByTransientFocusLoss && _state.value.isPaused) {
                         pausedByTransientFocusLoss = false
                         togglePauseResume()
+                    } else {
+                        exoPlayer?.let { rampPlayerVolume(it, targetVolume = 1.0f, durationMs = 260L) }
                     }
                 }
             }
@@ -761,12 +763,14 @@ class AudioPlayerController(
 
             activePlayerGeneration = myGen
             runCatching {
+                volumeRampJob?.cancel()
                 applyCurrentPlaybackParameters(player)
                 player.skipSilenceEnabled = _state.value.skipSilence
-                player.volume = 1.0f
+                player.volume = 0.05f
                 player.setMediaSource(mediaSource)
                 player.prepare()
                 player.playWhenReady = true
+                rampPlayerVolume(player, targetVolume = 1.0f, durationMs = 110L)
             }.onFailure {
                 stopTimelinePolling()
                 unregisterNoisyReceiver()
@@ -1087,24 +1091,61 @@ class AudioPlayerController(
         runCatching {
             if (current.isPlaying) {
                 pausedByTransientFocusLoss = false
-                player.playWhenReady = false
-                player.pause()
                 stopTimelinePolling()
                 unregisterNoisyReceiver()
-                abandonAudioFocus()
                 _state.value = current.copy(isPlaying = false, isPaused = true, holdSpeedFactor = null)
                 applyCurrentPlaybackParameters(player)
+                rampPlayerVolume(player, targetVolume = 0f, durationMs = 95L) {
+                    runCatching {
+                        player.playWhenReady = false
+                        player.pause()
+                        player.volume = 1.0f
+                    }
+                    abandonAudioFocus()
+                }
             } else if (current.isPaused) {
                 if (!requestAudioFocus()) return
                 registerNoisyReceiver()
                 applyCurrentPlaybackParameters(player)
-                player.volume = 1.0f
+                volumeRampJob?.cancel()
+                player.volume = 0.04f
                 player.playWhenReady = true
                 player.play()
                 _state.value = current.copy(isPlaying = true, isPaused = false)
                 notifyBackgroundService()
                 startTimelinePolling()
+                rampPlayerVolume(player, targetVolume = 1.0f, durationMs = 120L)
             }
+        }
+    }
+
+    private fun rampPlayerVolume(
+        player: ExoPlayer,
+        targetVolume: Float,
+        durationMs: Long,
+        onComplete: (() -> Unit)? = null
+    ) {
+        volumeRampJob?.cancel()
+        val clampedTarget = targetVolume.coerceIn(0f, 1f)
+        val startVolume = runCatching { player.volume }.getOrDefault(1f).coerceIn(0f, 1f)
+        if (durationMs <= 16L || kotlin.math.abs(clampedTarget - startVolume) < 0.01f) {
+            runCatching { player.volume = clampedTarget }
+            onComplete?.invoke()
+            return
+        }
+        volumeRampJob = scope.launch {
+            val steps = (durationMs / 16L).toInt().coerceIn(3, 18)
+            val stepDelayMs = (durationMs / steps).coerceAtLeast(10L)
+            for (i in 1..steps) {
+                val t = i.toFloat() / steps.toFloat()
+                // Smooth cubic ease-in-out curve for click-free audio envelope
+                val eased = t * t * (3f - 2f * t)
+                val nextVol = (startVolume + (clampedTarget - startVolume) * eased).coerceIn(0f, 1f)
+                runCatching { player.volume = nextVol }
+                delay(stepDelayMs)
+            }
+            runCatching { player.volume = clampedTarget }
+            onComplete?.invoke()
         }
     }
 
@@ -1119,6 +1160,8 @@ class AudioPlayerController(
         val current = _state.value
         if (!current.isPlaying && !current.isBuffering) return
         runCatching {
+            volumeRampJob?.cancel()
+            player?.volume = 1.0f
             player?.playWhenReady = false
             player?.pause()
             pausedByTransientFocusLoss = transientLoss
@@ -1342,6 +1385,7 @@ class AudioPlayerController(
         playbackGeneration.incrementAndGet()
         activePrepareJob?.cancel()
         radioFetchJob?.cancel()
+        volumeRampJob?.cancel()
         activeOnCompleted = null
         activeYouTubeVideoId = null
         activeIsLiveStream = false
@@ -1353,6 +1397,7 @@ class AudioPlayerController(
         fxEngine.setTrackLoudnessDb(null)
         fxEngine.release()
         runCatching {
+            exoPlayer?.volume = 1.0f
             exoPlayer?.stop()
             exoPlayer?.clearMediaItems()
         }
@@ -1382,6 +1427,7 @@ class AudioPlayerController(
         playbackGeneration.incrementAndGet()
         activePrepareJob?.cancel()
         radioFetchJob?.cancel()
+        volumeRampJob?.cancel()
         activeOnCompleted = null
         activeYouTubeVideoId = null
         remainingRepeatsForCurrentTrack = 0

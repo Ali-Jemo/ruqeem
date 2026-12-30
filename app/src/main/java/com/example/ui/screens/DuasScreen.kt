@@ -1,9 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,14 +32,14 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.FilterChip
+import com.example.ui.components.RaqeemGlassFilterChip as FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.example.ui.components.RaqeemGlassTextField as OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -104,11 +102,11 @@ fun DuasScreen(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(Color.Transparent)
         ) {
             Box(
                 modifier = Modifier
-                    .width(380.dp)
+                    .width(metrics.twoPaneMasterWidth)
                     .fillMaxHeight()
             ) {
                 DuasIndexPane(
@@ -120,7 +118,6 @@ fun DuasScreen(
                     onToggleFavorite = onToggleFavorite
                 )
             }
-            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -162,7 +159,7 @@ private fun DuasIndexPane(
     var selectedFilter by remember(initialCategoryFilter) { mutableStateOf(initialCategoryFilter) }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
+    val wellColor = MaterialTheme.colorScheme.surfaceVariant
 
     val ziyaratShowcase = remember {
         DuasCatalog.allDuas.filter { it.category == DuaCategory.ZIYARAT && it.backgroundRes != null }
@@ -199,7 +196,7 @@ private fun DuasIndexPane(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(Color.Transparent),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Column(
@@ -487,7 +484,6 @@ private fun ZiyaratShrinePhotoCard(
         shape = shape,
         color = Color(0xFF071B16),
         shadowElevation = if (isSelected) 8.dp else 4.dp,
-        border = BorderStroke(width = if (isSelected) 2.dp else 1.2.dp, brush = Brush.linearGradient( listOf( GoldLight.copy(alpha = if (isSelected) 0.95f else 0.55f), Color.White.copy(alpha = 0.22f), GoldLight.copy(alpha = 0.35f) ) )),
         modifier = modifier
             .height(cardHeight)
             .pressBounce(interactionSource, pressedScale = 0.978f)
@@ -528,7 +524,6 @@ private fun ZiyaratShrinePhotoCard(
                 Surface(
                     shape = CircleShape,
                     color = Color(0x9906241C),
-                    border = BorderStroke(0.75.dp, GoldLight.copy(alpha = 0.45f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -557,7 +552,6 @@ private fun ZiyaratShrinePhotoCard(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(Color(0x88041A14))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                         .testTag("fav_dua_${dua.id}")
                 ) {
                     Icon(
@@ -613,7 +607,6 @@ private fun ZiyaratShrinePhotoCard(
                     Surface(
                         shape = CircleShape,
                         color = GoldLight.copy(alpha = 0.20f),
-                        border = BorderStroke(0.8.dp, GoldLight.copy(alpha = 0.65f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -667,12 +660,5 @@ private fun DuaFilterPill(
             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
             selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
         ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-            selectedBorderColor = MaterialTheme.colorScheme.primary,
-            borderWidth = 0.75.dp
-        )
     )
 }

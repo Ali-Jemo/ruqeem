@@ -3,7 +3,6 @@ package com.example.ui.components
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +21,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -150,24 +148,24 @@ fun IlluminatedSurahBanner(
     val primary = MaterialTheme.colorScheme.primary
     val gold = MaterialTheme.colorScheme.secondary
     val surface = MaterialTheme.colorScheme.surface
+    val bannerShape = remember { RoundedCornerShape(22.dp) }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .raqeemBackdropBlur(
+                shape = bannerShape,
+                tintColor = primary,
+                tintAlpha = 0.16f
+            )
             .background(
                 Brush.horizontalGradient(
                     colors = listOf(
-                        primary.copy(alpha = 0.14f),
-                        gold.copy(alpha = 0.16f),
-                        primary.copy(alpha = 0.14f)
+                        primary.copy(alpha = 0.10f),
+                        gold.copy(alpha = 0.14f),
+                        primary.copy(alpha = 0.10f)
                     )
                 )
-            )
-            .border(
-                width = 1.5.dp,
-                brush = Brush.horizontalGradient(listOf(gold.copy(alpha = 0.5f), gold, gold.copy(alpha = 0.5f))),
-                shape = RoundedCornerShape(22.dp)
             )
             .islamicLatticeBackground(patternColor = gold.copy(alpha = 0.08f), cellSizeDp = 40.dp)
             .padding(vertical = 16.dp, horizontal = 18.dp)
@@ -206,16 +204,22 @@ fun IlluminatedSurahBanner(
                     "${toArabicDigits(ayahCount)} آية",
                     "الجزء ${toArabicDigits(juzNumber)}"
                 ).forEach { badge ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = surface.copy(alpha = 0.85f)
+                    Box(
+                        modifier = Modifier
+                            .raqeemBackdropBlur(
+                                shape = RoundedCornerShape(12.dp),
+                                tintColor = surface,
+                                tintAlpha = 0.65f
+                            )
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = badge,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -233,45 +237,61 @@ fun RaqeemSubScreenTopBar(
     showBackButton: Boolean = true,
     actions: @Composable () -> Unit = {}
 ) {
-    CenterAlignedTopAppBar(
-        title = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!subtitle.isNullOrBlank()) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .raqeemBackdropBlur(
+                shape = RoundedCornerShape(0.dp),
+                tintColor = MaterialTheme.colorScheme.surface,
+                tintAlpha = if (isDark) 0.56f else 0.72f
+            )
+    ) {
+        CenterAlignedTopAppBar(
+            title = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-            }
-        },
-        navigationIcon = {
-            if (showBackButton) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.testTag("back_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "رجوع"
-                    )
+            },
+            navigationIcon = {
+                if (showBackButton) {
+                    RaqeemBlurIconButton(
+                        onClick = onBack,
+                        size = 40.dp,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .testTag("back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "رجوع",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
-            }
-        },
-        actions = { actions() },
-        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = MaterialTheme.colorScheme.onSurface
+            },
+            actions = { actions() },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = Color.Transparent,
+                scrolledContainerColor = Color.Transparent,
+                titleContentColor = MaterialTheme.colorScheme.onSurface
+            )
         )
-    )
+    }
 }
 
 @Composable
@@ -288,7 +308,10 @@ fun IslamicSectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
             RubElHizbEmblem(
                 color = MaterialTheme.colorScheme.secondary,
                 size = 18.dp
@@ -298,21 +321,25 @@ fun IslamicSectionHeader(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         if (actionLabel != null && onActionClick != null) {
-            Surface(
+            Spacer(modifier = Modifier.width(8.dp))
+            RaqeemBlurButton(
                 onClick = onActionClick,
+                accent = MaterialTheme.colorScheme.primary,
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 Text(
                     text = actionLabel,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -367,32 +394,33 @@ fun QuickToolTile(
     badgeText: String? = null,
     modifier: Modifier = Modifier
 ) {
+    val surfaceStyle = LocalUiSurfaceStyle.current
+    val shape = RoundedCornerShape(surfaceStyle.resolveCornerRadius(22.dp))
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
+            .pressBounce(interactionSource, pressedScale = 0.97f)
             .testTag(testTagName),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(
-            width = 1.dp,
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    accentColor.copy(alpha = 0.35f),
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                )
-            )
-        ),
-        tonalElevation = 2.dp,
-        shadowElevation = 2.dp
+        shape = shape,
+        color = Color.Transparent,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .raqeemBackdropBlur(
+                    shape = shape,
+                    tintColor = MaterialTheme.colorScheme.surface,
+                    tintAlpha = 0.54f
+                )
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            accentColor.copy(alpha = 0.07f),
+                            accentColor.copy(alpha = 0.09f),
                             Color.Transparent
                         )
                     )
@@ -410,19 +438,10 @@ fun QuickToolTile(
                     Box(
                         modifier = Modifier
                             .size(46.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        accentColor.copy(alpha = 0.24f),
-                                        accentColor.copy(alpha = 0.10f)
-                                    )
-                                )
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = accentColor.copy(alpha = 0.28f),
-                                shape = RoundedCornerShape(14.dp)
+                            .raqeemBackdropBlur(
+                                shape = RoundedCornerShape(14.dp),
+                                tintColor = accentColor,
+                                tintAlpha = 0.20f
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -434,16 +453,22 @@ fun QuickToolTile(
                         )
                     }
                     if (!badgeText.isNullOrBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = accentColor.copy(alpha = 0.14f)
+                        Box(
+                            modifier = Modifier
+                                .raqeemBackdropBlur(
+                                    shape = RoundedCornerShape(10.dp),
+                                    tintColor = accentColor,
+                                    tintAlpha = 0.18f
+                                )
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(
                                 text = badgeText,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = accentColor,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -531,8 +556,7 @@ fun SumerianSteppedDivider(
 }
 
 /**
- * Tactile soft-neumorphic circular icon medallion for the Sections hub (الأقسام).
- * Sculpted dual-light porcelain circle with spring press depression, zero blur lag.
+ * Borderless GPU-blurred circular icon medallion for the Sections hub (الأقسام).
  */
 @Composable
 fun SectionCircleIconTile(
@@ -548,6 +572,8 @@ fun SectionCircleIconTile(
     val isDark = colorScheme.background.luminance() < 0.3f
     val surfaceStyle = LocalUiSurfaceStyle.current
     val interactionSource = remember { MutableInteractionSource() }
+    val circleShape = if (surfaceStyle == UiSurfaceStyle.ARCHITECTURAL_SHARP) RoundedCornerShape(14.dp) else CircleShape
+
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
@@ -567,6 +593,11 @@ fun SectionCircleIconTile(
             Box(
                 modifier = Modifier
                     .size(58.dp)
+                    .raqeemBackdropBlur(
+                        shape = circleShape,
+                        tintColor = tintBg,
+                        tintAlpha = if (isDark) 0.56f else 0.70f
+                    )
                     .softNeumorphCircle(
                         fillColor = tintBg,
                         isDark = isDark,
@@ -599,7 +630,7 @@ fun SectionCircleIconTile(
 }
 
 /**
- * Grouped rounded settings container automatically reflecting all 7 Raqeem surface styles.
+ * Borderless GPU-blurred grouped rounded settings container automatically reflecting all 7 Raqeem surface styles.
  */
 @Composable
 fun GroupedSettingsCard(
@@ -610,12 +641,19 @@ fun GroupedSettingsCard(
     val isDark = colorScheme.background.luminance() < 0.3f
     val surfaceStyle = LocalUiSurfaceStyle.current
     val resolvedCorner = surfaceStyle.resolveCornerRadius(22.dp)
+    val shape = remember(resolvedCorner) { RoundedCornerShape(resolvedCorner) }
     Surface(
-        shape = RoundedCornerShape(resolvedCorner),
+        shape = shape,
         color = Color.Transparent,
         tonalElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
+            .raqeemBackdropBlur(
+                shape = shape,
+                tintColor = colorScheme.surface,
+                tintAlpha = if (isDark) 0.36f else 0.44f,
+                specularHighlight = false
+            )
             .softNeumorphBevel(
                 cornerRadius = 22.dp,
                 surfaceColor = colorScheme.surface,

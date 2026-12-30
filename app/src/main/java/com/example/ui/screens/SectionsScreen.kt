@@ -1,9 +1,7 @@
 package com.example.ui.screens
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -50,11 +48,11 @@ import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.example.ui.components.RaqeemGlassTextField as OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -149,7 +147,7 @@ fun SectionsScreen(
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
     val wellColor = MaterialTheme.colorScheme.surfaceVariant
-    val columns = if (metrics.useTwoPane) 3 else 2
+    val columns = metrics.gridColumns
 
     var searchQuery by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf(SectionFilterGroup.ALL) }
@@ -468,15 +466,20 @@ fun SectionsScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(Color.Transparent),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 860.dp)
+                .widthIn(max = metrics.contentMaxWidth)
                 .testTag("sections_list"),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            contentPadding = PaddingValues(
+                start = metrics.horizontalPadding,
+                end = metrics.horizontalPadding,
+                top = 14.dp,
+                bottom = if (metrics.useNavigationRail) 104.dp else 140.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 1. Editorial Header + Smart Search + Category Filter Pills
@@ -585,7 +588,6 @@ fun SectionsScreen(
                                     onClick = { activeFilter = group },
                                     shape = CircleShape,
                                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                    border = if (selected) null else BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier
                                         .testTag("sec_filter_${group.name.lowercase()}")
                                 ) {
@@ -752,7 +754,6 @@ private fun MushafBentoBanner(
         shape = shape,
         color = EmeraldDeep,
         shadowElevation = 4.dp,
-        border = BorderStroke(width = 1.dp, brush = Brush.linearGradient( listOf(GoldLight.copy(alpha = 0.7f), Color.White.copy(alpha = 0.16f)) )),
         modifier = Modifier
             .fillMaxWidth()
             .height(146.dp)
@@ -794,7 +795,6 @@ private fun MushafBentoBanner(
                     Surface(
                         shape = CircleShape,
                         color = Color(0xAA062920),
-                        border = BorderStroke(0.7.dp, GoldLight.copy(alpha = 0.55f))
                     ) {
                         Text(
                             text = "١١٤ سورة • ٦٠٤ صفحات بدون إنترنت",
@@ -860,7 +860,6 @@ private fun MushafBentoBanner(
                             onClick = onOpenQuranIndex,
                             shape = CircleShape,
                             color = Color.White.copy(alpha = 0.18f),
-                            border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.35f))
                         ) {
                             Text(
                                 text = "فهرس السور والبحث",
@@ -895,7 +894,6 @@ private fun BentoArtworkTile(
         shape = shape,
         color = Color(0xFF071A15),
         shadowElevation = 3.dp,
-        border = BorderStroke(width = 0.9.dp, color = GoldLight.copy(alpha = 0.38f)),
         modifier = modifier
             .height(118.dp)
             .pressBounce(interactionSource, pressedScale = 0.975f)
@@ -925,7 +923,6 @@ private fun BentoArtworkTile(
             Surface(
                 shape = CircleShape,
                 color = Color(0xAA06241C),
-                border = BorderStroke(0.6.dp, GoldLight.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(9.dp)
@@ -983,7 +980,6 @@ private fun PilgrimageWideBanner(
         shape = shape,
         color = Color(0xFF071A15),
         shadowElevation = 3.dp,
-        border = BorderStroke(width = 0.9.dp, color = GoldAntique.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
             .height(104.dp)

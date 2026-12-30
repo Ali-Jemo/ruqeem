@@ -16,10 +16,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -51,7 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -645,8 +643,7 @@ fun VinylDiscPlayerSkin(
                     Box(
                         modifier = Modifier
                             .size(labelSize)
-                            .clip(CircleShape)
-                            .border(2.dp, metallicLight, CircleShape),
+                            .clip(CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         MochyArtworkImage(
@@ -659,7 +656,6 @@ fun VinylDiscPlayerSkin(
                                 .size(spindleSize)
                                 .clip(CircleShape)
                                 .background(spindleBg)
-                                .border(1.8.dp, metallicLight, CircleShape)
                         )
                     }
                 }
@@ -760,13 +756,6 @@ fun SanctuaryPosterSkin(
                         spotColor = accentColor
                     )
                     .clip(posterShape)
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.linearGradient(
-                            listOf(metallicLight.copy(alpha = 0.62f), accentColor.copy(alpha = 0.36f))
-                        ),
-                        shape = posterShape
-                    )
             ) {
                 MochyArtworkImage(
                     track = track,
@@ -789,7 +778,6 @@ fun SanctuaryPosterSkin(
                 Surface(
                     shape = CircleShape,
                     color = deepScrim.copy(alpha = 0.68f),
-                    border = BorderStroke(0.75.dp, metallicLight.copy(alpha = 0.48f)),
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(12.dp)
@@ -888,11 +876,6 @@ fun WaveformStudioSkin(
                     }
                     .clip(cardShape)
                     .background(Brush.verticalGradient(listOf(gradTop, gradMid, gradBottom)))
-                    .border(
-                        width = 1.dp,
-                        color = metallicLight.copy(alpha = 0.45f),
-                        shape = cardShape
-                    )
                     .padding(innerPad)
             ) {
                 Column(
@@ -933,7 +916,6 @@ fun WaveformStudioSkin(
                         modifier = Modifier
                             .size(medallionSize)
                             .clip(CircleShape)
-                            .border(2.2.dp, metallicLight, CircleShape)
                     ) {
                         MochyArtworkImage(
                             track = track,
@@ -1175,7 +1157,6 @@ fun SyncedTextLyricsCard(
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = Color.Black.copy(alpha = 0.28f),
-            border = BorderStroke(width = 1.dp, color = Color.White.copy(alpha = 0.14f)),
             modifier = modifier
                 .fillMaxWidth()
         ) {

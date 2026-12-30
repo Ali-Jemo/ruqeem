@@ -16,7 +16,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +48,7 @@ import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -284,7 +283,6 @@ fun DesktopWidgetPhoneStage(
             .fillMaxWidth()
             .height(318.dp)
             .clip(RoundedCornerShape(28.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(28.dp))
     ) {
         // Realistic phone wallpaper backdrop
         RaqeemAsyncImage(
@@ -419,11 +417,6 @@ fun DesktopWidgetPhoneStage(
                                 .heightIn(min = liveMinHeight)
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(animatedPalette.bgBrush)
-                                .border(
-                                    width = if (isDragging || isResizing) 1.6.dp else 1.dp,
-                                    color = if (isDragging || isResizing) animAccent else animatedPalette.borderColor,
-                                    shape = RoundedCornerShape(24.dp)
-                                )
                                 .padding(
                                     horizontal = if (widgetStyle.size == DesktopWidgetSize.COMPACT) 12.dp else 14.dp,
                                     vertical = if (widgetStyle.size == DesktopWidgetSize.LARGE) 18.dp else 13.dp
@@ -496,8 +489,7 @@ fun DesktopWidgetPhoneStage(
                                 .padding(4.dp)
                                 .size(26.dp)
                                 .clip(CircleShape)
-                                .background(animAccent)
-                                .border(1.5.dp, Color(0xCC0A0F12), CircleShape),
+                                .background(animAccent),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -527,7 +519,6 @@ fun DesktopWidgetPhoneStage(
                                 if (idx == 1) animAccent.copy(alpha = 0.48f)
                                 else Color.White.copy(alpha = 0.16f)
                             )
-                            .border(0.6.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
                     )
                 }
             }
@@ -672,8 +663,7 @@ private fun DesktopFaraidiLiveMock(log: DailyFardLogEntity, palette: DesktopPrev
                         modifier = Modifier
                             .size(30.dp)
                             .clip(CircleShape)
-                            .background(if (isDone) palette.pillBg else palette.cellColor)
-                            .border(1.dp, if (isDone) palette.accentText else palette.borderColor, CircleShape),
+                            .background(if (isDone) palette.pillBg else palette.cellColor),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(if (isDone) "✓" else "○", color = if (isDone) palette.accentText else palette.secondaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -884,7 +874,6 @@ private fun MiniBlockVisualSnippet(blockId: String, prayerState: LivePrayerUiSta
             .fillMaxWidth()
             .clip(glassShape)
             .background(Color(0xA60E1318))
-            .border(0.75.dp, Color.White.copy(alpha = 0.16f), glassShape)
             .padding(horizontal = 12.dp, vertical = 9.dp)
     ) {
         when (blockId) {

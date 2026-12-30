@@ -7,7 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -16,13 +16,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.GridView
@@ -33,7 +36,6 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -42,10 +44,9 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -57,18 +58,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.seed.RaqeemAudioCatalog
 import com.example.service.AudioPlaybackState
 import com.example.ui.components.AdaptiveMetrics
 import com.example.ui.components.FloatingSanctuaryAudioPill
 import com.example.ui.components.FluidWaveformBars
+import com.example.ui.components.LocalAdaptiveMetrics
+import com.example.ui.components.LocalAmbientBackdropState
+import com.example.ui.components.LocalOverlayBackdropState
+import com.example.ui.components.RaqeemAmbientBackdropCanvas
 import com.example.ui.components.RubElHizbEmblem
+import com.example.ui.components.backdropBlurSource
 import com.example.ui.components.calculateAdaptiveMetrics
+import com.example.ui.components.raqeemBackdropBlur
+import com.example.ui.components.rememberBackdropBlurState
 import kotlinx.coroutines.flow.StateFlow
 import com.example.ui.screens.AdhkarScreen
 import com.example.ui.screens.BlockStoreScreen
@@ -203,46 +215,74 @@ fun RaqeemApp(
         hapticsEnabled = themeConfig.hapticsEnabled
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val metrics = remember(maxWidth) { calculateAdaptiveMetrics(maxWidth) }
+            val fontScale = LocalDensity.current.fontScale
+            val metrics = remember(maxWidth, maxHeight, fontScale) {
+                calculateAdaptiveMetrics(maxWidth = maxWidth, maxHeight = maxHeight, fontScale = fontScale)
+            }
+            val ambientBackdropState = rememberBackdropBlurState(blurRadius = 26.dp)
             val activeSub = subStack.lastOrNull()
 
-            AnimatedContent(
-                targetState = activeSub,
-                transitionSpec = {
-                    fadeIn(tween(150)) togetherWith fadeOut(tween(110))
-                },
-                label = "root_subscreen_transition"
-            ) { sub ->
-                if (sub != null) {
-                    val showSubFloatingPill = sub !is SubRoute.AudioStudio && sub !is SubRoute.SurahReader
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        SubRouteHost(
-                            sub = sub,
-                            viewModel = viewModel,
-                            metrics = metrics,
-                            pushSub = pushSub,
-                            replaceTopSub = replaceTopSub,
-                            popSub = popSub
-                        )
-                        if (showSubFloatingPill) {
-                            IsolatedFloatingAudioPillHost(
+            Box(modifier = Modifier.fillMaxSize()) {
+                RaqeemAmbientBackdropCanvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .backdropBlurSource(ambientBackdropState)
+                )
+
+                CompositionLocalProvider(
+                    LocalAdaptiveMetrics provides metrics,
+                    LocalAmbientBackdropState provides ambientBackdropState
+                ) {
+                    AnimatedContent(
+                        targetState = activeSub,
+                        transitionSpec = {
+                            fadeIn(tween(150)) togetherWith fadeOut(tween(110))
+                        },
+                        label = "root_subscreen_transition"
+                    ) { sub ->
+                        if (sub != null) {
+                            val showSubFloatingPill = sub !is SubRoute.AudioStudio && sub !is SubRoute.SurahReader
+                            val subOverlayBlur = rememberBackdropBlurState(blurRadius = 24.dp)
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .backdropBlurSource(subOverlayBlur, enabled = showSubFloatingPill)
+                                ) {
+                                    SubRouteHost(
+                                        sub = sub,
+                                        viewModel = viewModel,
+                                        metrics = metrics,
+                                        pushSub = pushSub,
+                                        replaceTopSub = replaceTopSub,
+                                        popSub = popSub
+                                    )
+                                }
+                                if (showSubFloatingPill) {
+                                    CompositionLocalProvider(LocalOverlayBackdropState provides subOverlayBlur) {
+                                        IsolatedFloatingAudioPillHost(
+                                            viewModel = viewModel,
+                                            onOpenStudio = { pushSub(SubRoute.AudioStudio(startExpanded = true)) },
+                                            modifier = Modifier
+                                                .align(Alignment.BottomCenter)
+                                                .navigationBarsPadding()
+                                                .widthIn(max = metrics.floatingPillMaxWidth)
+                                                .padding(bottom = 10.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            MainTabsShell(
+                                currentTab = currentTab,
+                                themeConfig = themeConfig,
+                                metrics = metrics,
                                 viewModel = viewModel,
-                                onOpenStudio = { pushSub(SubRoute.AudioStudio(startExpanded = true)) },
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = 12.dp)
+                                onSelectTab = { currentTab = it },
+                                pushSub = pushSub
                             )
                         }
                     }
-                } else {
-                    MainTabsShell(
-                        currentTab = currentTab,
-                        themeConfig = themeConfig,
-                        metrics = metrics,
-                        viewModel = viewModel,
-                        onSelectTab = { currentTab = it },
-                        pushSub = pushSub
-                    )
                 }
             }
         }
@@ -589,6 +629,7 @@ private fun SubRouteHost(
                 onEightDToggle = viewModel::setAudioEightD,
                 onSkipSilenceToggle = viewModel::setAudioSkipSilence,
                 onNormalizeToggle = viewModel::setAudioNormalize,
+                onToggleDspMaster = { viewModel.audioController.fxEngine.toggleDspMaster() },
                 onPlaybackSpeedChange = viewModel::setAudioPlaybackSpeed,
                 onPitchSemitonesChange = viewModel::setAudioPitchSemitones,
                 onPreservePitchToggle = viewModel::setAudioPreservePitch,
@@ -626,85 +667,146 @@ private fun MainTabsShell(
     onSelectTab: (RaqeemTab) -> Unit,
     pushSub: (SubRoute) -> Unit
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
+    val overlayBlur = rememberBackdropBlurState(blurRadius = 26.dp, isDark = isDark)
+
     if (metrics.useNavigationRail) {
         Row(modifier = Modifier.fillMaxSize()) {
             NavigationRail(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .statusBarsPadding(),
-                containerColor = MaterialTheme.colorScheme.background,
+                    .raqeemBackdropBlur(
+                        shape = RoundedCornerShape(0.dp),
+                        tintColor = MaterialTheme.colorScheme.surface,
+                        tintAlpha = if (isDark) 0.56f else 0.68f
+                    )
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                containerColor = Color.Transparent,
                 header = {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    ) {
-                        RubElHizbEmblem(
-                            color = MaterialTheme.colorScheme.primary,
-                            size = 28.dp
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "رقيم",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
+                    if (!metrics.isShortHeight) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(vertical = 10.dp)
+                        ) {
+                            RubElHizbEmblem(
+                                color = MaterialTheme.colorScheme.primary,
+                                size = 26.dp
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "رقيم",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             ) {
-                RaqeemTab.entries.forEachIndexed { idx, tab ->
-                    if (idx == 2) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (metrics.isShortHeight) 2.dp else 6.dp)
+                ) {
+                    RaqeemTab.entries.forEachIndexed { idx, tab ->
+                        if (idx == 2) {
+                            NavigationRailItem(
+                                selected = false,
+                                onClick = { pushSub(SubRoute.AudioStudio()) },
+                                icon = {
+                                    CenterAudioTabEmblem(audioStateFlow = viewModel.audioState)
+                                },
+                                label = {
+                                    Text(
+                                        text = "الصوتيات",
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                modifier = Modifier.testTag("nav_tab_audio_studio")
+                            )
+                        }
+                        val selected = currentTab == tab
                         NavigationRailItem(
-                            selected = false,
-                            onClick = { pushSub(SubRoute.AudioStudio()) },
+                            selected = selected,
+                            onClick = { onSelectTab(tab) },
                             icon = {
-                                CenterAudioTabEmblem(audioStateFlow = viewModel.audioState)
+                                Icon(
+                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                    contentDescription = tab.labelAr
+                                )
                             },
                             label = {
                                 Text(
-                                    text = "الصوتيات",
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    text = tab.labelAr,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             },
-                            modifier = Modifier.testTag("nav_tab_audio_studio")
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            ),
+                            modifier = Modifier.testTag("nav_${tab.routeId}")
                         )
                     }
-                    val selected = currentTab == tab
-                    NavigationRailItem(
-                        selected = selected,
-                        onClick = { onSelectTab(tab) },
-                        icon = {
-                            Icon(
-                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                contentDescription = tab.labelAr
-                            )
-                        },
-                        label = { Text(tab.labelAr) },
-                        colors = NavigationRailItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                        ),
-                        modifier = Modifier.testTag("nav_${tab.routeId}")
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .backdropBlurSource(overlayBlur)
+                ) {
+                    TabContentHost(
+                        currentTab = currentTab,
+                        themeConfig = themeConfig,
+                        metrics = metrics,
+                        viewModel = viewModel,
+                        pushSub = pushSub,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .let { if (currentTab == RaqeemTab.HOME) it else it.statusBarsPadding() }
+                    )
+                }
+                CompositionLocalProvider(LocalOverlayBackdropState provides overlayBlur) {
+                    IsolatedFloatingAudioPillHost(
+                        viewModel = viewModel,
+                        onOpenStudio = { pushSub(SubRoute.AudioStudio(startExpanded = true)) },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .widthIn(max = metrics.floatingPillMaxWidth)
+                            .padding(bottom = 10.dp)
                     )
                 }
             }
-            VerticalDivider(
-                thickness = 0.6.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
-            Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
-                contentWindowInsets = if (currentTab == RaqeemTab.HOME) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing,
-                bottomBar = {
-                    IsolatedFloatingAudioPillHost(
-                        viewModel = viewModel,
-                        onOpenStudio = { pushSub(SubRoute.AudioStudio(startExpanded = true)) }
-                    )
-                }
-            ) { innerPadding ->
+        }
+    } else {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .backdropBlurSource(overlayBlur)
+            ) {
                 TabContentHost(
                     currentTab = currentTab,
                     themeConfig = themeConfig,
@@ -713,39 +815,28 @@ private fun MainTabsShell(
                     pushSub = pushSub,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
+                        .let { if (currentTab == RaqeemTab.HOME) it else it.statusBarsPadding() }
                 )
             }
-        }
-    } else {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = if (currentTab == RaqeemTab.HOME) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing,
-            bottomBar = {
-                Column {
+            CompositionLocalProvider(LocalOverlayBackdropState provides overlayBlur) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                ) {
                     IsolatedFloatingAudioPillHost(
                         viewModel = viewModel,
                         onOpenStudio = { pushSub(SubRoute.AudioStudio(startExpanded = true)) }
                     )
                     RaqeemBottomNavBar(
                         currentTab = currentTab,
+                        metrics = metrics,
                         audioStateFlow = viewModel.audioState,
                         onSelectTab = onSelectTab,
                         onOpenAudioStudio = { pushSub(SubRoute.AudioStudio()) }
                     )
                 }
             }
-        ) { innerPadding ->
-            TabContentHost(
-                currentTab = currentTab,
-                themeConfig = themeConfig,
-                metrics = metrics,
-                viewModel = viewModel,
-                pushSub = pushSub,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            )
         }
     }
 }
@@ -977,20 +1068,20 @@ private fun CenterAudioTabEmblem(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(width = 48.dp, height = 30.dp)
-            .clip(RoundedCornerShape(15.dp))
+            .raqeemBackdropBlur(
+                shape = RoundedCornerShape(15.dp),
+                tintColor = if (isLive) primary else primary,
+                tintAlpha = if (isLive) 0.84f else 0.18f,
+                preferOverlaySource = true
+            )
             .background(
                 Brush.horizontalGradient(
                     if (isLive) {
-                        listOf(primary, secondary.copy(alpha = 0.88f))
+                        listOf(primary.copy(alpha = 0.86f), secondary.copy(alpha = 0.78f))
                     } else {
-                        listOf(primary.copy(alpha = 0.22f), secondary.copy(alpha = 0.16f))
+                        listOf(primary.copy(alpha = 0.14f), secondary.copy(alpha = 0.10f))
                     }
                 )
-            )
-            .border(
-                width = 0.9.dp,
-                color = if (isLive) Color.White.copy(alpha = 0.35f) else primary.copy(alpha = 0.42f),
-                shape = RoundedCornerShape(15.dp)
             )
     ) {
         if (isLive) {
@@ -1013,17 +1104,30 @@ private fun CenterAudioTabEmblem(
 @Composable
 private fun RaqeemBottomNavBar(
     currentTab: RaqeemTab,
+    metrics: AdaptiveMetrics,
     audioStateFlow: StateFlow<AudioPlaybackState>,
     onSelectTab: (RaqeemTab) -> Unit,
     onOpenAudioStudio: () -> Unit
 ) {
-    Column {
-        HorizontalDivider(
-            thickness = 0.65.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-        )
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
+    val labelStyle = if (metrics.isNarrowPhone || metrics.isLargeFont) {
+        MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
+    } else {
+        MaterialTheme.typography.labelSmall
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .raqeemBackdropBlur(
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                tintColor = MaterialTheme.colorScheme.surface,
+                tintAlpha = if (isDark) 0.58f else 0.70f,
+                preferOverlaySource = true
+            )
+    ) {
         NavigationBar(
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = Color.Transparent,
             tonalElevation = 0.dp
         ) {
             RaqeemTab.entries.forEachIndexed { idx, tab ->
@@ -1038,10 +1142,12 @@ private fun RaqeemBottomNavBar(
                         label = {
                             Text(
                                 text = "الصوتيات",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = labelStyle,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         },
                         colors = NavigationBarItemDefaults.colors(
@@ -1068,9 +1174,11 @@ private fun RaqeemBottomNavBar(
                     label = {
                         Text(
                             text = tab.labelAr,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = labelStyle,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
@@ -1078,7 +1186,7 @@ private fun RaqeemBottomNavBar(
                         selectedTextColor = MaterialTheme.colorScheme.primary,
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                        indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                     ),
                     modifier = Modifier.testTag("nav_${tab.routeId}")
                 )

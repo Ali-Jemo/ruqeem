@@ -16,7 +16,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,15 +40,15 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.Button
+import com.example.ui.components.RaqeemGlassButton as Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
+import com.example.ui.components.RaqeemGlassTonalButton as FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.example.ui.components.RaqeemGlassOutlinedButton as OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -183,7 +182,9 @@ fun VisitorGuideScreen(
     val estimatedPole = ((distanceKm / 80.0) * 1452.0).roundToInt().coerceIn(0, 1452)
     val walkProgress = (distanceKm / 80.0).toFloat().coerceIn(0f, 1f)
 
+    val visitorMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             RaqeemSubScreenTopBar(
                 title = "دليل الزائر وعداد الخطوات",
@@ -196,14 +197,14 @@ fun VisitorGuideScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(MaterialTheme.colorScheme.background),
+                .background(Color.Transparent),
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 700.dp),
-                contentPadding = PaddingValues(16.dp),
+                    .widthIn(max = visitorMetrics.contentMaxWidth.coerceAtMost(840.dp)),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Photographic Pilgrim Walk Step Counter Card (طريق يا حسين)
@@ -212,13 +213,6 @@ fun VisitorGuideScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(26.dp))
-                            .border(
-                                width = 1.4.dp,
-                                brush = Brush.linearGradient(
-                                    listOf(GoldLight.copy(alpha = 0.85f), Color.White.copy(alpha = 0.25f))
-                                ),
-                                shape = RoundedCornerShape(26.dp)
-                            )
                     ) {
                         RaqeemAsyncImage(
                             resId = R.drawable.img_ziyarat_arbaeen_1798554792633,

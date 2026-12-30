@@ -29,18 +29,18 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import com.example.ui.components.RaqeemGlassButton as Button
+import com.example.ui.components.RaqeemGlassFilterChip as FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.example.ui.components.RaqeemGlassTextField as OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.example.ui.components.RaqeemGlassTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -87,7 +87,7 @@ fun AdhkarScreen(
 
     val context = LocalContext.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
+    val wellColor = MaterialTheme.colorScheme.surfaceVariant
 
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
     var selectedCategory by remember { mutableStateOf<DhikrCategory?>(null) }
@@ -99,7 +99,9 @@ fun AdhkarScreen(
         else AdhkarAndSeasonsCatalog.allAdhkar.filter { it.category == selectedCategory }
     }
 
+    val adhkarMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             RaqeemSubScreenTopBar(
                 title = if (selectedTab == 0) "الأذكار اليومية" else "أذكاري الخاصة",
@@ -124,14 +126,14 @@ fun AdhkarScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(MaterialTheme.colorScheme.background),
+                .background(Color.Transparent),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Recessed Segmented Tabs
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 700.dp)
+                    .widthIn(max = adhkarMetrics.contentMaxWidth.coerceAtMost(820.dp))
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .softNeumorphInset(
                         cornerRadius = 18.dp,
@@ -548,12 +550,5 @@ private fun AdhkarCategoryChip(
             selectedContainerColor = MaterialTheme.colorScheme.primary,
             selectedLabelColor = MaterialTheme.colorScheme.onPrimary
         ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-            selectedBorderColor = MaterialTheme.colorScheme.primary,
-            borderWidth = 0.75.dp
-        )
     )
 }

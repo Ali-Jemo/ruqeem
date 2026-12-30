@@ -24,11 +24,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -75,7 +75,7 @@ fun FaraidiScreen(
 
     val context = LocalContext.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val wellColor = if (isDark) Color(0xFF0E1B18) else Color(0xFFEAF0ED)
+    val wellColor = MaterialTheme.colorScheme.surfaceVariant
 
     var selectedTab by remember { mutableIntStateOf(0) }
 
@@ -91,7 +91,9 @@ fun FaraidiScreen(
     val totalQadaPrayers = qadaDebt.fajrMissed + qadaDebt.dhuhrMissed +
         qadaDebt.asrMissed + qadaDebt.maghribMissed + qadaDebt.ishaMissed
 
+    val faraidiMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             RaqeemSubScreenTopBar(
                 title = "فرائضي",
@@ -104,14 +106,14 @@ fun FaraidiScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(MaterialTheme.colorScheme.background),
+                .background(Color.Transparent),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Recessed Segmented Tab Switcher
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 700.dp)
+                    .widthIn(max = faraidiMetrics.contentMaxWidth.coerceAtMost(820.dp))
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .softNeumorphInset(
                         cornerRadius = 24.dp,
@@ -143,7 +145,9 @@ fun FaraidiScreen(
                             fontWeight = FontWeight.Bold,
                             color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 11.dp)
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(vertical = 11.dp, horizontal = 4.dp)
                         )
                     }
                 }
@@ -152,8 +156,8 @@ fun FaraidiScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 700.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    .widthIn(max = faraidiMetrics.contentMaxWidth.coerceAtMost(820.dp)),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (selectedTab == 0) {

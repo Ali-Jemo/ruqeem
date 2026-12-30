@@ -12,12 +12,10 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -87,23 +85,23 @@ import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.SurroundSound
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.example.ui.components.RaqeemGlassButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+import com.example.ui.components.RaqeemGlassTextField as OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.example.ui.components.RaqeemGlassTextButton as TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -262,7 +260,7 @@ fun MochyHomeTab(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(colorScheme.background)
+            .background(Color.Transparent)
             .testTag("mochy_home_tab"),
         contentPadding = PaddingValues(top = 0.dp, bottom = listBottomPadding),
         verticalArrangement = Arrangement.spacedBy(20.dp)
@@ -302,7 +300,6 @@ fun MochyHomeTab(
                     onClick = { onOpenSearchWithQuery("") },
                     shape = CircleShape,
                     color = if (isDark) colorScheme.surfaceVariant.copy(alpha = 0.65f) else colorScheme.surface,
-                    border = BorderStroke(width = 0.8.dp, color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.5f else 0.7f)),
                     modifier = Modifier
                         .size(40.dp)
                 ) {
@@ -336,7 +333,6 @@ fun MochyHomeTab(
                         } else {
                             colorScheme.surface
                         },
-                        border = BorderStroke(width = 0.75.dp, color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.42f else 0.62f))
                     ) {
                         Text(
                             text = chip,
@@ -351,70 +347,98 @@ fun MochyHomeTab(
             }
         }
 
-        // Compact 2x2 Mochy Hop-In Grid (60dp height, 16dp corner, flush 60dp artwork)
+        // Responsive Mochy Hop-In Grid (single 4-column bar on tablets, compact 2x2 on phones)
         item(key = "hop_in_grid") {
             val latestTrack = studioPrefs.recentTracks.firstOrNull()?.track
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            val homeMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
+            val tile1: @Composable (Modifier) -> Unit = { mod ->
+                HopInFlushTile(
+                    title = latestTrack?.titleAr ?: "مواصلة الاستماع",
+                    subtitle = if (audioState.isActive) "يعمل الآن" else latestTrack?.artistAr ?: "استمع لما تحب",
+                    artworkTrack = latestTrack ?: featuredPicks.firstOrNull(),
+                    fallbackIcon = Icons.Filled.PlayArrow,
+                    accentColor = colorScheme.primary,
+                    isPlayingBadge = audioState.isActive && audioState.isPlaying,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (audioState.isActive) {
+                            onOpenPlayerFull()
+                        } else if (latestTrack != null) {
+                            onPlayTrack(latestTrack, studioPrefs.recentTracks.map { it.track })
+                        } else {
+                            featuredPicks.firstOrNull()?.let { onPlayTrack(it, featuredPicks) }
+                        }
+                    },
+                    modifier = mod
+                )
+            }
+            val tile2: @Composable (Modifier) -> Unit = { mod ->
+                HopInFlushTile(
+                    title = "المفضلة",
+                    subtitle = "${toArabicDigits(studioPrefs.favoriteTrackIds.size)} مقطع",
+                    artworkTrack = firstFavoriteTrack,
+                    fallbackIcon = Icons.Filled.Favorite,
+                    accentColor = Color(0xFFE53935),
+                    onClick = { onJumpToLibrarySubTab(0) },
+                    modifier = mod
+                )
+            }
+            val tile3: @Composable (Modifier) -> Unit = { mod ->
+                HopInFlushTile(
+                    title = "المحفوظات",
+                    subtitle = "${toArabicDigits(downloadedIds.size)} بدون إنترنت",
+                    artworkTrack = firstDownloadedTrack,
+                    fallbackIcon = Icons.Filled.CloudDone,
+                    accentColor = colorScheme.secondary,
+                    onClick = { onJumpToLibrarySubTab(2) },
+                    modifier = mod
+                )
+            }
+            val tile4: @Composable (Modifier) -> Unit = { mod ->
+                HopInFlushTile(
+                    title = "البحث الشامل",
+                    subtitle = "قصائد، لطميات، بودكاست",
+                    artworkTrack = null,
+                    fallbackIcon = Icons.Filled.Search,
+                    accentColor = colorScheme.tertiary,
+                    onClick = { onOpenSearchWithQuery("") },
+                    modifier = mod
+                )
+            }
+
+            if (homeMetrics.gridColumns >= 3 && !homeMetrics.isLargeFont) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    HopInFlushTile(
-                        title = latestTrack?.titleAr ?: "مواصلة الاستماع",
-                        subtitle = if (audioState.isActive) "يعمل الآن" else latestTrack?.artistAr ?: "استمع لما تحب",
-                        artworkTrack = latestTrack ?: featuredPicks.firstOrNull(),
-                        fallbackIcon = Icons.Filled.PlayArrow,
-                        accentColor = colorScheme.primary,
-                        isPlayingBadge = audioState.isActive && audioState.isPlaying,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            if (audioState.isActive) {
-                                onOpenPlayerFull()
-                            } else if (latestTrack != null) {
-                                onPlayTrack(latestTrack, studioPrefs.recentTracks.map { it.track })
-                            } else {
-                                featuredPicks.firstOrNull()?.let { onPlayTrack(it, featuredPicks) }
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    HopInFlushTile(
-                        title = "المفضلة",
-                        subtitle = "${toArabicDigits(studioPrefs.favoriteTrackIds.size)} مقطع",
-                        artworkTrack = firstFavoriteTrack,
-                        fallbackIcon = Icons.Filled.Favorite,
-                        accentColor = Color(0xFFE53935),
-                        onClick = { onJumpToLibrarySubTab(0) },
-                        modifier = Modifier.weight(1f)
-                    )
+                    tile1(Modifier.weight(1f))
+                    tile2(Modifier.weight(1f))
+                    tile3(Modifier.weight(1f))
+                    tile4(Modifier.weight(1f))
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    HopInFlushTile(
-                        title = "المحفوظات",
-                        subtitle = "${toArabicDigits(downloadedIds.size)} بدون إنترنت",
-                        artworkTrack = firstDownloadedTrack,
-                        fallbackIcon = Icons.Filled.CloudDone,
-                        accentColor = colorScheme.secondary,
-                        onClick = { onJumpToLibrarySubTab(2) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    HopInFlushTile(
-                        title = "البحث الشامل",
-                        subtitle = "قصائد، لطميات، بودكاست",
-                        artworkTrack = null,
-                        fallbackIcon = Icons.Filled.Search,
-                        accentColor = colorScheme.tertiary,
-                        onClick = { onOpenSearchWithQuery("") },
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        tile1(Modifier.weight(1f))
+                        tile2(Modifier.weight(1f))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        tile3(Modifier.weight(1f))
+                        tile4(Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -551,7 +575,6 @@ fun MochyHomeTab(
                         onClick = { onOpenSearchWithQuery("") },
                         shape = RoundedCornerShape(18.dp),
                         color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.48f else 0.65f),
-                        border = BorderStroke(width = 0.8.dp, color = colorScheme.primary.copy(alpha = 0.30f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp)
@@ -763,7 +786,6 @@ private fun HopInFlushTile(
         interactionSource = interactionSource,
         shape = RoundedCornerShape(16.dp),
         color = if (isDark) colorScheme.surfaceVariant.copy(alpha = 0.56f) else colorScheme.surface,
-        border = BorderStroke(width = 0.75.dp, color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.42f else 0.62f)),
         modifier = modifier
             .height(60.dp)
             .pressBounce(interactionSource, pressedScale = 0.97f)
@@ -856,7 +878,6 @@ private fun MochyHeroMixCard(
         interactionSource = interactionSource,
         shape = RoundedCornerShape(24.dp),
         color = Color.Transparent,
-        border = BorderStroke(width = 0.9.dp, brush = Brush.linearGradient( listOf(Color.White.copy(alpha = 0.24f), colorScheme.primary.copy(alpha = 0.40f)) )),
         modifier = Modifier
             .fillMaxWidth()
             .height(228.dp)
@@ -897,7 +918,6 @@ private fun MochyHeroMixCard(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.40f))
-                            .border(0.7.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                             .padding(horizontal = 11.dp, vertical = 4.dp)
                     ) {
                         Text(
@@ -976,7 +996,6 @@ private fun MochyHeroMixCard(
                             onClick = onShuffleMix,
                             shape = CircleShape,
                             color = Color.White.copy(alpha = 0.18f),
-                            border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.28f))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
@@ -1029,11 +1048,6 @@ private fun MochySquareCoverCard(
             modifier = Modifier
                 .size(136.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .border(
-                    width = if (isActive) 1.5.dp else 0.7.dp,
-                    color = if (isActive) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f),
-                    shape = RoundedCornerShape(22.dp)
-                )
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -1139,7 +1153,6 @@ private fun LiveRadioMochyCard(
         interactionSource = interactionSource,
         shape = RoundedCornerShape(20.dp),
         color = Color.Transparent,
-        border = BorderStroke(width = if (isActive) 1.5.dp else 0.8.dp, color = if (isActive) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.5f)),
         modifier = Modifier
             .width(196.dp)
             .height(120.dp)
@@ -1386,7 +1399,7 @@ fun MochyLibraryTab(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colorScheme.background)
+            .background(Color.Transparent)
             .testTag("mochy_library_tab")
     ) {
         // Single Clean Mochy Top Bar + Inline Search Field (hidden on Stats tab)
@@ -1445,7 +1458,6 @@ fun MochyLibraryTab(
                 Surface(
                     shape = CircleShape,
                     color = if (isDark) Color(0xFF141416) else colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                    border = BorderStroke(width = 0.8.dp, color = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.42f else 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp)
@@ -1968,7 +1980,6 @@ fun MochyLibraryTab(
                                 onClick = { showCreatePlaylistDialog = true },
                                 shape = RoundedCornerShape(18.dp),
                                 color = colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.10f),
-                                border = BorderStroke(width = 0.85.dp, color = colorScheme.primary.copy(alpha = 0.35f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 20.dp)
@@ -2222,7 +2233,6 @@ fun MochyLibraryTab(
                             onClick = onImportLocalClicked,
                             shape = RoundedCornerShape(18.dp),
                             color = colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.10f),
-                            border = BorderStroke(width = 0.85.dp, color = colorScheme.primary.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp)
@@ -2340,7 +2350,6 @@ fun MochyLibraryTab(
                                     } else {
                                         colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.65f)
                                     },
-                                    border = BorderStroke(width = if (selected) 1.2.dp else 0.7.dp, color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f))
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -3062,6 +3071,7 @@ fun MochyAudioLabTab(
     onEightDToggle: (Boolean) -> Unit,
     onSkipSilenceToggle: (Boolean) -> Unit,
     onNormalizeToggle: (Boolean) -> Unit,
+    onToggleDspMaster: () -> Unit = {},
     onPlaybackSpeedChange: (Float) -> Unit,
     onPitchSemitonesChange: (Float) -> Unit,
     onPreservePitchToggle: (Boolean) -> Unit,
@@ -3096,12 +3106,12 @@ fun MochyAudioLabTab(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(colorScheme.background)
+            .background(Color.Transparent)
             .testTag("mochy_audio_lab_tab"),
         contentPadding = PaddingValues(top = 0.dp, bottom = listBottomPadding),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Single Clean Top Bar with Live DSP Status Badge
+        // Single Clean Top Bar with Interactive A/B Master DSP Toggle Pill
         item(key = "lab_header") {
             Row(
                 modifier = Modifier
@@ -3137,26 +3147,37 @@ fun MochyAudioLabTab(
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(colorScheme.primary.copy(alpha = if (isDark) 0.18f else 0.11f))
-                        .border(0.8.dp, colorScheme.primary.copy(alpha = 0.35f), CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                Surface(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleDspMaster()
+                    },
+                    shape = CircleShape,
+                    color = if (fxState.dspActive) {
+                        colorScheme.primary.copy(alpha = if (isDark) 0.24f else 0.16f)
+                    } else {
+                        colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.72f)
+                    },
+                    modifier = Modifier.testTag("audio_lab_dsp_master_toggle")
                 ) {
-                    PulsingLiveDot(
-                        color = if (fxState.dspActive) colorScheme.primary else colorScheme.outline,
-                        size = 6.dp
-                    )
-                    Text(
-                        text = if (fxState.dspActive) "معالج DSP نشط" else "DSP متوقف",
-                        fontFamily = CairoFontFamily,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colorScheme.primary
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                    ) {
+                        PulsingLiveDot(
+                            color = if (fxState.dspActive) colorScheme.primary else colorScheme.outline,
+                            size = 6.dp
+                        )
+                        Text(
+                            text = if (fxState.dspActive) "DSP نشط" else "DSP متجاوز",
+                            fontFamily = CairoFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (fxState.dspActive) colorScheme.primary else colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -3261,7 +3282,6 @@ fun MochyAudioLabTab(
                                     },
                                     shape = CircleShape,
                                     color = if (selected) colorScheme.primary else colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.50f else 0.72f),
-                                    border = if (selected) null else BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.5f))
                                 ) {
                                     Text(
                                         text = preset.labelAr,
@@ -3525,7 +3545,6 @@ fun MochyAudioLabTab(
                                             } else {
                                                 colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.48f else 0.60f)
                                             },
-                                            border = BorderStroke(width = if (selected) 1.3.dp else 0.7.dp, color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                             modifier = Modifier
                                                 .weight(1f)
                                         ) {
@@ -3699,7 +3718,6 @@ fun MochyAudioLabTab(
                                         } else {
                                             colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.48f else 0.60f)
                                         },
-                                        border = BorderStroke(width = if (selected) 1.3.dp else 0.7.dp, color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                         modifier = Modifier
                                             .weight(1f)
                                     ) {
@@ -4032,7 +4050,6 @@ fun MochyAudioLabTab(
                                             } else {
                                                 colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.48f else 0.60f)
                                             },
-                                            border = BorderStroke(width = if (isCurrent) 1.3.dp else 0.7.dp, color = if (isCurrent) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                             modifier = Modifier
                                                 .weight(1f)
                                         ) {
@@ -4158,7 +4175,6 @@ fun MochyAudioLabTab(
                                     } else {
                                         colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.44f else 0.55f)
                                     },
-                                    border = BorderStroke(width = if (selected) 1.3.dp else 0.7.dp, color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                 ) {
@@ -4230,7 +4246,6 @@ fun MochyAudioLabTab(
                                     } else {
                                         colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.44f else 0.55f)
                                     },
-                                    border = BorderStroke(width = if (selected) 1.3.dp else 0.7.dp, color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                 ) {
@@ -4294,7 +4309,6 @@ fun MochyAudioLabTab(
                                         } else {
                                             colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.44f else 0.55f)
                                         },
-                                        border = BorderStroke(width = if (selected) 1.3.dp else 0.7.dp, color = if (selected) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                         modifier = Modifier
                                             .weight(1f)
                                     ) {
@@ -4431,7 +4445,6 @@ private fun MochyLiveEqSpectrumCard(
                         .height(176.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(surfaceFill)
-                        .border(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
                 ) {
                     Canvas(
                         modifier = Modifier
@@ -4636,7 +4649,6 @@ private fun EditorialSurfaceCard(
             onClick = onClick,
             shape = shape,
             color = containerColor,
-            border = BorderStroke(0.8.dp, borderColor),
             modifier = modifier,
             content = content
         )
@@ -4644,7 +4656,6 @@ private fun EditorialSurfaceCard(
         Surface(
             shape = shape,
             color = containerColor,
-            border = BorderStroke(0.8.dp, borderColor),
             modifier = modifier,
             content = content
         )
@@ -4706,7 +4717,6 @@ private fun MochyLibraryCategoryTile(
         interactionSource = interactionSource,
         shape = RoundedCornerShape(16.dp),
         color = Color.Transparent,
-        border = BorderStroke(width = 0.8.dp, color = accentColor.copy(alpha = if (isDark) 0.32f else 0.24f)),
         modifier = modifier
             .height(82.dp)
             .pressBounce(interactionSource, pressedScale = 0.97f)
@@ -4788,7 +4798,6 @@ private fun MochyLibraryWideHighlightCard(
         interactionSource = interactionSource,
         shape = RoundedCornerShape(18.dp),
         color = Color.Transparent,
-        border = BorderStroke(width = 0.85.dp, color = accentColor.copy(alpha = if (isDark) 0.36f else 0.28f)),
         modifier = modifier
             .fillMaxWidth()
             .height(92.dp)
@@ -4880,8 +4889,7 @@ private fun FannedDualCoverStack(
                 .offset(x = (-12).dp, y = (-5).dp)
                 .graphicsLayer { rotationZ = -13f }
                 .clip(RoundedCornerShape(10.dp))
-                .background(accentColor.copy(alpha = if (isDark) 0.32f else 0.22f))
-                .border(0.8.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(10.dp)),
+                .background(accentColor.copy(alpha = if (isDark) 0.32f else 0.22f)),
             contentAlignment = Alignment.Center
         ) {
             if (backTrack != null) {
@@ -4901,8 +4909,7 @@ private fun FannedDualCoverStack(
                 .size(coverSize)
                 .graphicsLayer { rotationZ = 9f }
                 .clip(RoundedCornerShape(11.dp))
-                .background(accentColor.copy(alpha = if (isDark) 0.45f else 0.28f))
-                .border(1.dp, Color.White.copy(alpha = 0.32f), RoundedCornerShape(11.dp)),
+                .background(accentColor.copy(alpha = if (isDark) 0.45f else 0.28f)),
             contentAlignment = Alignment.Center
         ) {
             if (frontTrack != null) {
@@ -5476,7 +5483,6 @@ private fun AudioLabSectionPill(
         onClick = onClick,
         shape = CircleShape,
         color = bg,
-        border = if (selected) null else BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
@@ -5712,8 +5718,7 @@ private fun BackgroundStylePreviewCard(
                     .fillMaxWidth()
                     .height(64.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(swatchBrush)
-                    .border(0.8.dp, colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(14.dp)),
+                    .background(swatchBrush),
                 contentAlignment = Alignment.TopEnd
             ) {
                 if (selected) {

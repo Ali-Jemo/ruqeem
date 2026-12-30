@@ -15,9 +15,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -60,9 +58,9 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -197,11 +195,6 @@ fun EditableBlockWrapper(
                 if (isEditMode) {
                     Modifier
                         .clip(RoundedCornerShape(24.dp))
-                        .border(
-                            width = 1.25.dp,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                            shape = RoundedCornerShape(24.dp)
-                        )
                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f))
                         .padding(6.dp)
                 } else {
@@ -605,7 +598,6 @@ private fun PrayerHeroBlock(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
                 .background(heroBrush)
-                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
         ) {
             // Subtle bespoke Islamic geometric vector art & breathing luminous orb
             HeroSanctuaryArtOverlay(modifier = Modifier.matchParentSize())
@@ -751,7 +743,6 @@ private fun PrayerHeroBlock(
                         interactionSource = stripInteraction,
                         shape = RoundedCornerShape(20.dp),
                         color = Color.White.copy(alpha = 0.13f),
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .pressBounce(stripInteraction, 0.985f)
@@ -915,8 +906,7 @@ private fun QuickActionsBlock(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer)
-                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), CircleShape),
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -1505,12 +1495,7 @@ private fun FaraidiTrackerBlock(
                                         scaleY = bubbleScale
                                     }
                                     .clip(CircleShape)
-                                    .background(bubbleBg)
-                                    .border(
-                                        width = if (isDone) 0.dp else 1.dp,
-                                        color = if (isDone) Color.Transparent else MaterialTheme.colorScheme.outlineVariant,
-                                        shape = CircleShape
-                                    ),
+                                    .background(bubbleBg),
                                 contentAlignment = Alignment.Center
                             ) {
                                 AnimatedContent(
