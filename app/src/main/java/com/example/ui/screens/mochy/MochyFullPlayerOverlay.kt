@@ -472,8 +472,10 @@ fun MochyFullPlayerOverlay(
 
     val metrics = LocalAdaptiveMetrics.current
     val playerOverlayBlur = rememberBackdropBlurState(
-        blurRadius = 28.dp,
-        isDark = !palette.isLightSurface
+        blurRadius = 24.dp,
+        isDark = !palette.isLightSurface,
+        vibrancy = if (palette.isLightSurface) 1.38f else 1.56f,
+        captureZone = com.example.ui.components.BackdropCaptureZone.FULL
     )
 
     Box(
@@ -2014,7 +2016,7 @@ private fun MochySongInfoRow(
                         .raqeemBackdropBlur(
                             shape = RoundedCornerShape(6.dp),
                             tintColor = palette.pillFill,
-                            tintAlpha = if (palette.isLightSurface) 0.55f else 0.24f,
+                            tintAlpha = if (palette.isLightSurface) 0.42f else 0.20f,
                             preferOverlaySource = true
                         )
                         .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -2062,7 +2064,7 @@ private fun MochySongInfoRow(
                 .raqeemBackdropBlur(
                     shape = CircleShape,
                     tintColor = if (isFavorite) HeartFavoriteRed else palette.pillFill,
-                    tintAlpha = if (isFavorite) 0.28f else if (palette.isLightSurface) 0.56f else 0.22f,
+                    tintAlpha = if (isFavorite) 0.26f else if (palette.isLightSurface) 0.44f else 0.20f,
                     preferOverlaySource = true
                 )
                 .clickable(
@@ -2101,7 +2103,7 @@ private fun MochySongInfoRow(
                 .raqeemBackdropBlur(
                     shape = CircleShape,
                     tintColor = if (quickMenuOpen) palette.accent else palette.pillFill,
-                    tintAlpha = if (quickMenuOpen) 0.34f else if (palette.isLightSurface) 0.56f else 0.22f,
+                    tintAlpha = if (quickMenuOpen) 0.30f else if (palette.isLightSurface) 0.44f else 0.20f,
                     preferOverlaySource = true
                 )
                 .clickable(

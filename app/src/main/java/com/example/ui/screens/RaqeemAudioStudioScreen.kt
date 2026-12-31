@@ -360,7 +360,12 @@ fun RaqeemAudioStudioScreen(
     val parametricBands = remember(fxState) { parametricBandsProvider() }
     val metrics = LocalAdaptiveMetrics.current
     val isDarkStudio = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val studioOverlayBlur = rememberBackdropBlurState(blurRadius = 26.dp, isDark = isDarkStudio)
+    val studioOverlayBlur = rememberBackdropBlurState(
+        blurRadius = 22.dp,
+        isDark = isDarkStudio,
+        captureZone = com.example.ui.components.BackdropCaptureZone.BOTTOM_STRIP,
+        bottomStripHeight = 200.dp
+    )
 
     // True Edge-to-Edge Root Shell (Zero double header, content flows cleanly beneath floating GPU-blurred pills)
     Box(
@@ -368,11 +373,11 @@ fun RaqeemAudioStudioScreen(
             .fillMaxSize()
             .background(Color.Transparent)
     ) {
-        // Tab Content Layer (captured into GPU blur layer so scrolling studio content visibly blurs behind floating pills)
+        // Tab Content Layer (only bottom 200dp strip captured at 0.25x, paused completely while full player covers screen)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .backdropBlurSource(studioOverlayBlur),
+                .backdropBlurSource(studioOverlayBlur, enabled = !isPlayerExpanded),
             contentAlignment = Alignment.TopCenter
         ) {
             AnimatedContent(
@@ -896,7 +901,7 @@ private fun MochyFloatingBottomChrome(
                 .raqeemBackdropBlur(
                     shape = CircleShape,
                     tintColor = navTint,
-                    tintAlpha = if (isDark) 0.56f else 0.68f,
+                    tintAlpha = if (isDark) 0.28f else 0.46f,
                     preferOverlaySource = true
                 )
                 .padding(4.dp)

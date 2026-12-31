@@ -774,9 +774,21 @@ enum class PaletteStyle(
     }
 }
 
+@androidx.compose.runtime.Immutable
+data class RaqeemGlassColors(
+    val surface: Color = ParchmentSurface,
+    val surfaceVariant: Color = ParchmentSurfaceVariant,
+    val primary: Color = EmeraldPrimary,
+    val secondary: Color = GoldAntique,
+    val background: Color = ParchmentBackground,
+    val isDark: Boolean = false,
+    val isAmoled: Boolean = false
+)
+
 val LocalUiSurfaceStyle = staticCompositionLocalOf { UiSurfaceStyle.SOFT_NEUMORPH }
 val LocalPaletteStyle = staticCompositionLocalOf { PaletteStyle.EMERALD_ISLAMIC }
 val LocalHapticsEnabled = staticCompositionLocalOf { true }
+val LocalRaqeemGlassColors = staticCompositionLocalOf { RaqeemGlassColors() }
 
 @Composable
 fun RaqeemTheme(
@@ -794,6 +806,17 @@ fun RaqeemTheme(
     }
 
     val colorScheme = paletteStyle.colorScheme(darkTheme = darkTheme, amoled = isAmoled)
+    val glassColors = remember(colorScheme, darkTheme, isAmoled) {
+        RaqeemGlassColors(
+            surface = colorScheme.surface,
+            surfaceVariant = colorScheme.surfaceVariant,
+            primary = colorScheme.primary,
+            secondary = colorScheme.secondary,
+            background = colorScheme.background,
+            isDark = darkTheme,
+            isAmoled = isAmoled
+        )
+    }
     val dynamicShapes = when (surfaceStyle) {
         UiSurfaceStyle.ARCHITECTURAL_SHARP -> SharpShapes
         UiSurfaceStyle.PILLOW_PLUSH -> PlushShapes
@@ -826,7 +849,8 @@ fun RaqeemTheme(
         LocalUiSurfaceStyle provides surfaceStyle,
         LocalPaletteStyle provides paletteStyle,
         LocalHapticsEnabled provides hapticsEnabled,
-        LocalHapticFeedback provides effectiveHaptic
+        LocalHapticFeedback provides effectiveHaptic,
+        LocalRaqeemGlassColors provides glassColors
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

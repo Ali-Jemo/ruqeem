@@ -70,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.seed.RaqeemAudioCatalog
 import com.example.service.AudioPlaybackState
 import com.example.ui.components.AdaptiveMetrics
+import com.example.ui.components.BackdropCaptureZone
 import com.example.ui.components.FloatingSanctuaryAudioPill
 import com.example.ui.components.FluidWaveformBars
 import com.example.ui.components.LocalAdaptiveMetrics
@@ -80,6 +81,7 @@ import com.example.ui.components.RubElHizbEmblem
 import com.example.ui.components.backdropBlurSource
 import com.example.ui.components.calculateAdaptiveMetrics
 import com.example.ui.components.raqeemBackdropBlur
+import com.example.ui.components.rememberAmbientBackdropState
 import com.example.ui.components.rememberBackdropBlurState
 import kotlinx.coroutines.flow.StateFlow
 import com.example.ui.screens.AdhkarScreen
@@ -219,7 +221,7 @@ fun RaqeemApp(
             val metrics = remember(maxWidth, maxHeight, fontScale) {
                 calculateAdaptiveMetrics(maxWidth = maxWidth, maxHeight = maxHeight, fontScale = fontScale)
             }
-            val ambientBackdropState = rememberBackdropBlurState(blurRadius = 26.dp)
+            val ambientBackdropState = rememberAmbientBackdropState()
             val activeSub = subStack.lastOrNull()
 
             Box(modifier = Modifier.fillMaxSize()) {
@@ -242,7 +244,11 @@ fun RaqeemApp(
                     ) { sub ->
                         if (sub != null) {
                             val showSubFloatingPill = sub !is SubRoute.AudioStudio && sub !is SubRoute.SurahReader
-                            val subOverlayBlur = rememberBackdropBlurState(blurRadius = 24.dp)
+                            val subOverlayBlur = rememberBackdropBlurState(
+                                blurRadius = 22.dp,
+                                captureZone = BackdropCaptureZone.BOTTOM_STRIP,
+                                bottomStripHeight = 148.dp
+                            )
                             Box(modifier = Modifier.fillMaxSize()) {
                                 Box(
                                     modifier = Modifier
@@ -668,7 +674,12 @@ private fun MainTabsShell(
     pushSub: (SubRoute) -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val overlayBlur = rememberBackdropBlurState(blurRadius = 26.dp, isDark = isDark)
+    val overlayBlur = rememberBackdropBlurState(
+        blurRadius = 22.dp,
+        isDark = isDark,
+        captureZone = BackdropCaptureZone.BOTTOM_STRIP,
+        bottomStripHeight = 220.dp
+    )
 
     if (metrics.useNavigationRail) {
         Row(modifier = Modifier.fillMaxSize()) {
@@ -678,7 +689,8 @@ private fun MainTabsShell(
                     .raqeemBackdropBlur(
                         shape = RoundedCornerShape(0.dp),
                         tintColor = MaterialTheme.colorScheme.surface,
-                        tintAlpha = if (isDark) 0.56f else 0.68f
+                        tintAlpha = if (isDark) 0.36f else 0.50f,
+                        preferOverlaySource = false
                     )
                     .statusBarsPadding()
                     .navigationBarsPadding(),
@@ -1122,7 +1134,7 @@ private fun RaqeemBottomNavBar(
             .raqeemBackdropBlur(
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                 tintColor = MaterialTheme.colorScheme.surface,
-                tintAlpha = if (isDark) 0.58f else 0.70f,
+                tintAlpha = if (isDark) 0.30f else 0.48f,
                 preferOverlaySource = true
             )
     ) {

@@ -244,7 +244,8 @@ fun RaqeemSubScreenTopBar(
             .raqeemBackdropBlur(
                 shape = RoundedCornerShape(0.dp),
                 tintColor = MaterialTheme.colorScheme.surface,
-                tintAlpha = if (isDark) 0.56f else 0.72f
+                tintAlpha = if (isDark) 0.34f else 0.50f,
+                preferOverlaySource = false
             )
     ) {
         CenterAlignedTopAppBar(
@@ -397,6 +398,7 @@ fun QuickToolTile(
     val surfaceStyle = LocalUiSurfaceStyle.current
     val shape = RoundedCornerShape(surfaceStyle.resolveCornerRadius(22.dp))
     val interactionSource = remember { MutableInteractionSource() }
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
@@ -415,7 +417,8 @@ fun QuickToolTile(
                 .raqeemBackdropBlur(
                     shape = shape,
                     tintColor = MaterialTheme.colorScheme.surface,
-                    tintAlpha = 0.54f
+                    tintAlpha = if (isDark) 0.30f else 0.46f,
+                    preferOverlaySource = false
                 )
                 .background(
                     Brush.verticalGradient(
@@ -441,7 +444,8 @@ fun QuickToolTile(
                             .raqeemBackdropBlur(
                                 shape = RoundedCornerShape(14.dp),
                                 tintColor = accentColor,
-                                tintAlpha = 0.20f
+                                tintAlpha = 0.18f,
+                                preferOverlaySource = false
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -458,7 +462,8 @@ fun QuickToolTile(
                                 .raqeemBackdropBlur(
                                     shape = RoundedCornerShape(10.dp),
                                     tintColor = accentColor,
-                                    tintAlpha = 0.18f
+                                    tintAlpha = 0.16f,
+                                    preferOverlaySource = false
                                 )
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
@@ -556,7 +561,7 @@ fun SumerianSteppedDivider(
 }
 
 /**
- * Borderless GPU-blurred circular icon medallion for the Sections hub (الأقسام).
+ * Borderless Liquid-Glass circular icon medallion for the Sections hub (الأقسام).
  */
 @Composable
 fun SectionCircleIconTile(
@@ -596,7 +601,8 @@ fun SectionCircleIconTile(
                     .raqeemBackdropBlur(
                         shape = circleShape,
                         tintColor = tintBg,
-                        tintAlpha = if (isDark) 0.56f else 0.70f
+                        tintAlpha = if (isDark) 0.34f else 0.50f,
+                        preferOverlaySource = false
                     )
                     .softNeumorphCircle(
                         fillColor = tintBg,
@@ -604,7 +610,8 @@ fun SectionCircleIconTile(
                         accentRim = iconColor,
                         style = surfaceStyle,
                         primaryAccent = colorScheme.primary,
-                        secondaryAccent = colorScheme.secondary
+                        secondaryAccent = colorScheme.secondary,
+                        backdropBlurred = true
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -630,7 +637,7 @@ fun SectionCircleIconTile(
 }
 
 /**
- * Borderless GPU-blurred grouped rounded settings container automatically reflecting all 7 Raqeem surface styles.
+ * Borderless Liquid-Glass grouped rounded settings container automatically reflecting all 7 Raqeem surface styles.
  */
 @Composable
 fun GroupedSettingsCard(
@@ -651,8 +658,9 @@ fun GroupedSettingsCard(
             .raqeemBackdropBlur(
                 shape = shape,
                 tintColor = colorScheme.surface,
-                tintAlpha = if (isDark) 0.36f else 0.44f,
-                specularHighlight = false
+                tintAlpha = if (isDark) 0.28f else 0.44f,
+                preferOverlaySource = false,
+                specularHighlight = surfaceStyle != UiSurfaceStyle.FROSTED_GLASS
             )
             .softNeumorphBevel(
                 cornerRadius = 22.dp,
@@ -660,7 +668,8 @@ fun GroupedSettingsCard(
                 isDark = isDark,
                 style = surfaceStyle,
                 primaryAccent = colorScheme.primary,
-                secondaryAccent = colorScheme.secondary
+                secondaryAccent = colorScheme.secondary,
+                backdropBlurred = true
             )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

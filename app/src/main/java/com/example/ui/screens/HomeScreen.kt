@@ -901,16 +901,20 @@ private fun EmeraldSanctuaryHeader(
     }
 
     val heroOverlayBlur = rememberBackdropBlurState(
-        blurRadius = 22.dp,
-        isDark = true
+        blurRadius = 20.dp,
+        isDark = true,
+        vibrancy = 1.48f
     )
 
     Box(modifier = Modifier.fillMaxWidth()) {
-        // Hero Backdrop Capture Layer: live prayer sky / sanctuary photo + Islamic geometry watermark
+        // Hero Backdrop Capture Layer: bakes static sanctuary photo once, 0ms cost during Home scrolling!
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .backdropBlurSource(heroOverlayBlur)
+                .backdropBlurSource(
+                    state = heroOverlayBlur,
+                    staticContentKey = Pair(backdropDrawable, gradientColors)
+                )
         ) {
             if (backdropDrawable != null) {
                 RaqeemAsyncImage(

@@ -404,5 +404,63 @@ class RaqeemFullSystemAuditTest {
             "Opaque Scaffold found (blocks GPU backdrop blur canvas):\n${opaqueScaffoldViolations.joinToString("\n")}",
             opaqueScaffoldViolations.isEmpty()
         )
+
+        // Liquid Glass Engine v2 architectural speed guard:
+        // RaqeemBackdropBlur.kt must use pure ModifierNodeElement (no Modifier.composed, no AGSL sin() shader)
+        val blurEngineFile = File(uiDir, "components/RaqeemBackdropBlur.kt")
+        assertTrue("Expected RaqeemBackdropBlur.kt to exist", blurEngineFile.isFile)
+        val blurSourceCode = blurEngineFile.readText()
+        assertFalse(
+            "RaqeemBackdropBlur.kt must not use slow Modifier.composed",
+            blurSourceCode.contains("= composed {")
+        )
+        assertFalse(
+            "RaqeemBackdropBlur.kt must not use slow per-pixel AGSL sin() shader",
+            blurSourceCode.contains("RuntimeShader(")
+        )
+        assertTrue(
+            "RaqeemBackdropBlur.kt must implement pure ModifierNodeElement for zero scroll churn",
+            blurSourceCode.contains("ModifierNodeElement<RaqeemBackdropBlurNode>") &&
+                blurSourceCode.contains("ModifierNodeElement<BackdropBlurSourceNode>")
+        )
+    }
+
+    @Test
+    fun `liquid glass v2 engine verifies consumer gating, capture zones, and hardware vibrancy matrix`() {
+        val state = com.example.ui.components.BackdropBlurState(
+            captureZone = com.example.ui.components.BackdropCaptureZone.BOTTOM_STRIP,
+            bottomStripPx = 600f
+        )
+        var activatedCount = 0
+        state.onConsumersBecameActive = { activatedCount += 1 }
+
+        assertEquals(0, state.activeConsumers.get())
+        state.registerConsumer()
+        assertEquals(1, state.activeConsumers.get())
+        assertEquals("First consumer must trigger immediate source activation", 1, activatedCount)
+
+        state.registerConsumer()
+        assertEquals(2, state.activeConsumers.get())
+        assertEquals("Second consumer must not double-invalidate source", 1, activatedCount)
+
+        state.unregisterConsumer()
+        assertEquals(1, state.activeConsumers.get())
+        state.unregisterConsumer()
+        assertEquals(0, state.activeConsumers.get())
+
+        // Re-attaching from 0 -> 1 triggers immediate activation again
+        state.registerConsumer()
+        assertEquals(2, activatedCount)
+
+        // Verify hardware vibrancy ColorMatrix produces valid finite non-identity transforms for Dark & Light
+        val darkMatrix = com.example.ui.components.buildGlassVibrancyMatrix(vibrancy = 1.50f, isDark = true).array
+        val lightMatrix = com.example.ui.components.buildGlassVibrancyMatrix(vibrancy = 1.36f, isDark = false).array
+        assertEquals(20, darkMatrix.size)
+        assertEquals(20, lightMatrix.size)
+        assertTrue(darkMatrix.all { it.isFinite() })
+        assertTrue(lightMatrix.all { it.isFinite() })
+        // Dark mode preserves deep blacks (negative toe translation) while light mode gently lifts porcelain
+        assertTrue("Expected dark toe <= 0f, got ${darkMatrix[4]}", darkMatrix[4] <= 0f)
+        assertTrue("Expected light lift >= 0f, got ${lightMatrix[4]}", lightMatrix[4] >= 0f)
     }
 }
