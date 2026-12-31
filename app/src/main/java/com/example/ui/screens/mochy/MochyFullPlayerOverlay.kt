@@ -474,7 +474,7 @@ fun MochyFullPlayerOverlay(
     val playerOverlayBlur = rememberBackdropBlurState(
         blurRadius = 24.dp,
         isDark = !palette.isLightSurface,
-        vibrancy = if (palette.isLightSurface) 1.38f else 1.56f,
+        vibrancy = if (palette.isLightSurface) 1.12f else 1.22f,
         captureZone = com.example.ui.components.BackdropCaptureZone.FULL
     )
 

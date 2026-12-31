@@ -55,11 +55,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.example.domain.AudioTrackItem
 import com.example.domain.DuaCategory
-import com.example.domain.UiSurfaceStyle
 import com.example.domain.toArabicDigits
 import com.example.ui.components.SoftNeumorphCard
 import com.example.ui.components.softNeumorphCircle
-import com.example.ui.components.softNeumorphInset
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalUiSurfaceStyle
 
@@ -114,6 +112,26 @@ fun FavoritesScreen(
 ) {
     var selectedFilter by remember { mutableStateOf(FavoriteFilter.ALL) }
     var sortAlphabetical by remember { mutableStateOf(false) }
+    val favMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
+
+    val filterCounts = remember(bookmarks, favoriteDuaIds, favoriteDhikrIds, favoriteAudioTracks) {
+        val matchedDuas = DuasCatalog.allDuas.filter { favoriteDuaIds.contains(it.id) }
+        val ziyaratCount = matchedDuas.count { it.category == DuaCategory.ZIYARAT }
+        val duaCount = matchedDuas.size - ziyaratCount
+        val adhkarCount = AdhkarAndSeasonsCatalog.allAdhkar.count { favoriteDhikrIds.contains(it.id) }
+        val audioCount = favoriteAudioTracks.size
+        val quranCount = bookmarks.size
+        val total = audioCount + quranCount + duaCount + ziyaratCount + adhkarCount
+        mapOf(
+            FavoriteFilter.ALL to total,
+            FavoriteFilter.AUDIO to audioCount,
+            FavoriteFilter.QURAN to quranCount,
+            FavoriteFilter.DUAS to duaCount,
+            FavoriteFilter.ZIYARAT to ziyaratCount,
+            FavoriteFilter.ADHKAR to adhkarCount
+        )
+    }
+    val totalSaved = filterCounts[FavoriteFilter.ALL] ?: 0
 
     val itemsList = remember(bookmarks, favoriteDuaIds, favoriteDhikrIds, favoriteAudioTracks, selectedFilter, sortAlphabetical) {
         val raw = mutableListOf<UnifiedFavoriteRow>()
@@ -171,30 +189,68 @@ fun FavoritesScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 720.dp)
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .widthIn(max = favMetrics.contentMaxWidth)
+                .padding(horizontal = favMetrics.horizontalPadding, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "المفضلة",
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFamily = AmiriFontFamily,
-                    fontSize = 30.sp
-                ),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "المفضلة",
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontFamily = AmiriFontFamily,
+                            fontSize = 30.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "وصول سريع للآيات والأدعية والصوتيات المحفوظة",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.58f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Bookmark,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "${toArabicDigits(totalSaved)} محفوظ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(FavoriteFilter.entries) { filter ->
                     val selected = selectedFilter == filter
+                    val count = filterCounts[filter] ?: 0
+                    val labelText = if (count > 0) "${filter.labelAr} (${toArabicDigits(count)})" else filter.labelAr
                     FilterChip(
                         selected = selected,
                         onClick = { selectedFilter = filter },
                         shape = CircleShape,
                         label = {
                             Text(
-                                text = filter.labelAr,
+                                text = labelText,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                             )
                         },
@@ -214,8 +270,8 @@ fun FavoritesScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 720.dp)
-                .padding(horizontal = 20.dp, vertical = 4.dp),
+                .widthIn(max = favMetrics.contentMaxWidth)
+                .padding(horizontal = favMetrics.horizontalPadding, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -235,23 +291,11 @@ fun FavoritesScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-            val surfaceStyle = LocalUiSurfaceStyle.current
-            val wellColor = MaterialTheme.colorScheme.surfaceVariant
             Surface(
                 onClick = { sortAlphabetical = !sortAlphabetical },
                 shape = CircleShape,
-                color = Color.Transparent,
-                modifier = Modifier
-                    .softNeumorphInset(
-                        cornerRadius = 20.dp,
-                        wellColor = wellColor,
-                        isDark = isDark,
-                        style = surfaceStyle,
-                        primaryAccent = MaterialTheme.colorScheme.primary,
-                        secondaryAccent = MaterialTheme.colorScheme.secondary
-                    )
-                    .testTag("fav_sort_toggle")
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.testTag("fav_sort_toggle")
             ) {
                 Text(
                     text = if (sortAlphabetical) "الأبجدي ▾" else "الأحدث حفظاً ▾",
@@ -313,7 +357,6 @@ fun FavoritesScreen(
                 }
             }
         } else {
-            val favMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()

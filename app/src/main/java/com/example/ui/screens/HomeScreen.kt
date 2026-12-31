@@ -407,7 +407,7 @@ fun HomeScreen(
                 CompactFivePrayersStrip(
                     prayerState = prayerState,
                     onOpenPrayerTimes = onOpenPrayerTimes,
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    modifier = Modifier.padding(horizontal = metrics.horizontalPadding)
                 )
             }
 
@@ -423,7 +423,7 @@ fun HomeScreen(
                     onPlayQuickAudioTrack = onPlayQuickAudioTrack,
                     onToggleAudioPauseResume = onToggleAudioPauseResume,
                     onNextAudioTrack = onNextAudioTrack,
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    modifier = Modifier.padding(horizontal = metrics.horizontalPadding)
                 )
             }
 
@@ -439,7 +439,7 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
+                            .padding(horizontal = metrics.horizontalPadding)
                             .testTag("home_edit_toolbar_card")
                     ) {
                         Column(
@@ -513,6 +513,62 @@ fun HomeScreen(
                 }
             }
 
+            // Clean Section Header for Zone 3: My Daily Cards & Worship Blocks
+            if (bentoRows.isNotEmpty() && !isEditMode) {
+                item(key = "home_daily_cards_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = metrics.horizontalPadding)
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.78f))
+                            )
+                            Text(
+                                text = "بطاقاتي ووردي اليومي",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f)
+                            )
+                        }
+                        Surface(
+                            onClick = { isEditMode = true },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Tune,
+                                    contentDescription = "ترتيب البطاقات",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "ترتيب",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Empty-blocks helpful prompt if user hid every card
             if (bentoRows.isEmpty()) {
                 item(key = "empty_blocks_card") {
@@ -521,7 +577,7 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
+                            .padding(horizontal = metrics.horizontalPadding)
                     ) {
                         Column(
                             modifier = Modifier
@@ -564,7 +620,7 @@ fun HomeScreen(
                     }
                 }
             ) { row ->
-                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                Box(modifier = Modifier.padding(horizontal = metrics.horizontalPadding)) {
                     when (row) {
                         is BentoRow.Full -> {
                             EditableBlockWrapper(
@@ -645,7 +701,7 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = metrics.horizontalPadding, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     SoftNeumorphCard(
@@ -903,7 +959,7 @@ private fun EmeraldSanctuaryHeader(
     val heroOverlayBlur = rememberBackdropBlurState(
         blurRadius = 20.dp,
         isDark = true,
-        vibrancy = 1.48f
+        vibrancy = 1.16f
     )
 
     Box(modifier = Modifier.fillMaxWidth()) {
@@ -950,7 +1006,7 @@ private fun EmeraldSanctuaryHeader(
                 Surface(
                     onClick = onToggleEditMode,
                     shape = CircleShape,
-                    color = if (isEditMode) Color.White else Color.White.copy(alpha = 0.16f),
+                    color = if (isEditMode) Color(0xFFF6F8F7) else Color.White.copy(alpha = 0.14f),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("home_edit_layout_btn")
@@ -996,7 +1052,7 @@ private fun EmeraldSanctuaryHeader(
                     onClick = onOpenMoreOptions,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.16f))
+                        .background(Color.White.copy(alpha = 0.14f))
                         .testTag("home_more_options_btn")
                 ) {
                     Icon(
@@ -1017,7 +1073,7 @@ private fun EmeraldSanctuaryHeader(
 
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = Color.White.copy(alpha = 0.15f),
+                color = Color.White.copy(alpha = 0.14f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
@@ -1049,7 +1105,7 @@ private fun EmeraldSanctuaryHeader(
                         ) {
                             FluidTapHalo(
                                 triggerKey = metricTapTrigger,
-                                color = Color(0xFFFFE082),
+                                color = Color(0xFFE6CC87),
                                 modifier = Modifier.fillMaxSize()
                             )
                             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1060,11 +1116,11 @@ private fun EmeraldSanctuaryHeader(
                                     size.height - inset * 2f
                                 )
                                 drawCircle(
-                                    color = Color.White.copy(alpha = 0.14f),
+                                    color = Color.White.copy(alpha = 0.13f),
                                     radius = size.minDimension / 2f - 4.dp.toPx()
                                 )
                                 drawArc(
-                                    color = Color.White.copy(alpha = 0.22f),
+                                    color = Color.White.copy(alpha = 0.20f),
                                     startAngle = -90f,
                                     sweepAngle = 360f,
                                     useCenter = false,
@@ -1073,7 +1129,7 @@ private fun EmeraldSanctuaryHeader(
                                     style = Stroke(width = stroke, cap = StrokeCap.Round)
                                 )
                                 drawArc(
-                                    color = Color(0xFFFFE082),
+                                    color = Color(0xFFE6CC87),
                                     startAngle = -90f,
                                     sweepAngle = 360f * prayerElapsedProgress,
                                     useCenter = false,
@@ -1085,7 +1141,7 @@ private fun EmeraldSanctuaryHeader(
                             Icon(
                                 imageVector = if (isNightPrayer) Icons.Filled.NightsStay else Icons.Filled.WbSunny,
                                 contentDescription = null,
-                                tint = Color(0xFFFFE082),
+                                tint = Color(0xFFE6CC87),
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -1120,7 +1176,7 @@ private fun EmeraldSanctuaryHeader(
 
                     Spacer(Modifier.width(10.dp))
 
-                    // Iconic Warm-Gold & Emerald Qibla Pin (1 tap -> Qibla Compass)
+                    // Iconic Antique-Gold & Emerald Qibla Pin (1 tap -> Qibla Compass)
                     Surface(
                         onClick = onOpenQibla,
                         shape = RoundedCornerShape(
@@ -1129,7 +1185,7 @@ private fun EmeraldSanctuaryHeader(
                             bottomStart = 24.dp,
                             bottomEnd = 6.dp
                         ),
-                        color = Color(0xFFF3C63B),
+                        color = Color(0xFFD6B05A),
                         modifier = Modifier
                             .size(50.dp)
                             .testTag("home_qibla_pin")
@@ -1138,7 +1194,7 @@ private fun EmeraldSanctuaryHeader(
                             Icon(
                                 imageVector = Icons.Filled.Explore,
                                 contentDescription = "اتجاه القبلة",
-                                tint = Color(0xFF063D2D),
+                                tint = Color(0xFF0A3226),
                                 modifier = Modifier.size(26.dp)
                             )
                         }
@@ -1149,7 +1205,7 @@ private fun EmeraldSanctuaryHeader(
             // 3. Compact Horizontal Glass Shortcut Bar (scrolls horizontally, ends with "تخصيص الواجهة")
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = Color.White.copy(alpha = 0.14f),
+                color = Color.White.copy(alpha = 0.13f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
@@ -1192,7 +1248,7 @@ private fun EmeraldSanctuaryHeader(
                 }
             }
 
-            // 4. Daily Worship Pills Row (Crisp Pure-White "أعمال اليوم ‹" + translucent glass pills)
+            // 4. Daily Worship Pills Row (Calm Warm-Paper "أعمال اليوم ‹" + translucent glass pills)
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1202,7 +1258,7 @@ private fun EmeraldSanctuaryHeader(
                     Surface(
                         onClick = { onOpenDuas("months") },
                         shape = CircleShape,
-                        color = Color.White,
+                        color = Color(0xFFF6F8F7),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("home_pill_acts")
@@ -1267,7 +1323,7 @@ private fun EmeraldSanctuaryHeader(
                     .fillMaxWidth()
                     .padding(top = 4.dp)
                     .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.86f))
+                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))
                     .padding(top = 10.dp, bottom = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -2115,7 +2171,7 @@ private fun HomeAudioShowcaseCard(
     SoftNeumorphCard(
         cornerRadius = 22.dp,
         surfaceColor = colorScheme.surface,
-        accentRim = primary.copy(alpha = if (isDark) 0.36f else 0.24f),
+        accentRim = primary.copy(alpha = if (isDark) 0.22f else 0.14f),
         modifier = modifier
             .fillMaxWidth()
             .testTag("home_audio_showcase_card")
@@ -2126,9 +2182,9 @@ private fun HomeAudioShowcaseCard(
                 .background(
                     Brush.linearGradient(
                         listOf(
-                            primary.copy(alpha = if (isDark) 0.14f else 0.07f),
+                            primary.copy(alpha = if (isDark) 0.08f else 0.045f),
                             Color.Transparent,
-                            secondary.copy(alpha = if (isDark) 0.08f else 0.04f)
+                            secondary.copy(alpha = if (isDark) 0.05f else 0.025f)
                         )
                     )
                 )
@@ -2157,8 +2213,8 @@ private fun HomeAudioShowcaseCard(
                                 .background(
                                     Brush.linearGradient(
                                         listOf(
-                                            primary.copy(alpha = if (isDark) 0.30f else 0.16f),
-                                            secondary.copy(alpha = if (isDark) 0.22f else 0.12f)
+                                            primary.copy(alpha = if (isDark) 0.20f else 0.12f),
+                                            secondary.copy(alpha = if (isDark) 0.14f else 0.08f)
                                         )
                                     )
                                 ),

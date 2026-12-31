@@ -201,6 +201,7 @@ class RaqeemFullSystemAuditTest {
             val amoled = palette.colorScheme(darkTheme = true, amoled = true)
 
             assertTrue("Light background too dark for ${palette.name}", light.background.luminance() > 0.70f)
+            assertFalse("Light surface should be warm matte, not glaring #FFFFFF for ${palette.name}", light.surface == Color.White)
             assertTrue("Dark background too bright for ${palette.name}", dark.background.luminance() < 0.25f)
             assertEquals("AMOLED background must be pure #000000 for ${palette.name}", Color(0xFF000000), amoled.background)
             assertTrue("Palette subtitle blank for ${palette.name}", palette.subtitleAr.isNotBlank())
@@ -452,9 +453,9 @@ class RaqeemFullSystemAuditTest {
         state.registerConsumer()
         assertEquals(2, activatedCount)
 
-        // Verify hardware vibrancy ColorMatrix produces valid finite non-identity transforms for Dark & Light
-        val darkMatrix = com.example.ui.components.buildGlassVibrancyMatrix(vibrancy = 1.50f, isDark = true).array
-        val lightMatrix = com.example.ui.components.buildGlassVibrancyMatrix(vibrancy = 1.36f, isDark = false).array
+        // Verify hardware vibrancy ColorMatrix produces valid finite eye-comfort transforms for Dark & Light
+        val darkMatrix = com.example.ui.components.buildGlassVibrancyMatrix(vibrancy = 1.16f, isDark = true).array
+        val lightMatrix = com.example.ui.components.buildGlassVibrancyMatrix(vibrancy = 1.10f, isDark = false).array
         assertEquals(20, darkMatrix.size)
         assertEquals(20, lightMatrix.size)
         assertTrue(darkMatrix.all { it.isFinite() })

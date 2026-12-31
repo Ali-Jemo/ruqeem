@@ -78,9 +78,9 @@ fun RaqeemGlassButton(
         rawContainer
     }
     val resolvedAlpha = when {
-        !enabled -> 0.28f
-        rawContainer == Color.Transparent -> if (isDark) 0.32f else 0.46f
-        else -> if (isDark) 0.62f else 0.72f
+        !enabled -> 0.32f
+        rawContainer == Color.Transparent -> if (isDark) 0.46f else 0.62f
+        else -> if (isDark) 0.76f else 0.84f
     }
 
     Box(
@@ -165,7 +165,7 @@ fun RaqeemGlassOutlinedButton(
             .raqeemBackdropBlur(
                 shape = shape,
                 tintColor = baseTint,
-                tintAlpha = if (!enabled) 0.24f else if (isDark) 0.32f else 0.46f
+                tintAlpha = if (!enabled) 0.30f else if (isDark) 0.48f else 0.64f
             )
             .clickable(
                 enabled = enabled,
@@ -231,7 +231,7 @@ fun RaqeemGlassTonalButton(
             .raqeemBackdropBlur(
                 shape = shape,
                 tintColor = baseTint,
-                tintAlpha = if (!enabled) 0.24f else if (isDark) 0.36f else 0.50f
+                tintAlpha = if (!enabled) 0.30f else if (isDark) 0.52f else 0.66f
             )
             .clickable(
                 enabled = enabled,
@@ -288,7 +288,7 @@ fun RaqeemGlassTextButton(
             .raqeemBackdropBlur(
                 shape = shape,
                 tintColor = baseTint,
-                tintAlpha = if (!enabled) 0.16f else if (isDark) 0.24f else 0.36f
+                tintAlpha = if (!enabled) 0.22f else if (isDark) 0.38f else 0.52f
             )
             .clickable(
                 enabled = enabled,
@@ -351,7 +351,7 @@ fun RaqeemGlassIconButton(
             .raqeemBackdropBlur(
                 shape = CircleShape,
                 tintColor = baseTint,
-                tintAlpha = if (!enabled) 0.16f else if (isDark) 0.24f else 0.38f
+                tintAlpha = if (!enabled) 0.22f else if (isDark) 0.38f else 0.54f
             )
             .clickable(
                 enabled = enabled,
@@ -399,7 +399,7 @@ fun RaqeemGlassFilledIconButton(
             .raqeemBackdropBlur(
                 shape = shape,
                 tintColor = if (baseTint == Color.Transparent || baseTint == Color.Unspecified) colorScheme.primaryContainer else baseTint,
-                tintAlpha = if (!enabled) 0.24f else if (isDark) 0.38f else 0.52f
+                tintAlpha = if (!enabled) 0.30f else if (isDark) 0.52f else 0.66f
             )
             .clickable(
                 enabled = enabled,
@@ -471,9 +471,9 @@ fun RaqeemGlassFilterChip(
                 shape = shape,
                 tintColor = animTint,
                 tintAlpha = if (selected) {
-                    if (isDark) 0.72f else 0.82f
+                    if (isDark) 0.78f else 0.86f
                 } else {
-                    if (isDark) 0.30f else 0.46f
+                    if (isDark) 0.46f else 0.64f
                 }
             )
             .clickable(
@@ -611,9 +611,9 @@ fun RaqeemGlassSurface(
     } else {
         val baseRgb = color.copy(alpha = 1f)
         val calibratedAlpha = if (color.alpha >= 0.92f) {
-            if (isDark) 0.34f else 0.48f
+            if (isDark) 0.52f else 0.68f
         } else {
-            (color.alpha * 0.65f).coerceIn(0.18f, 0.48f)
+            (color.alpha * 0.78f).coerceIn(0.20f, 0.62f)
         }
         androidx.compose.material3.Surface(
             onClick = onClick,
@@ -671,9 +671,9 @@ fun RaqeemGlassSurface(
     } else {
         val baseRgb = color.copy(alpha = 1f)
         val calibratedAlpha = if (color.alpha >= 0.92f) {
-            if (isDark) 0.32f else 0.46f
+            if (isDark) 0.50f else 0.66f
         } else {
-            (color.alpha * 0.65f).coerceIn(0.18f, 0.46f)
+            (color.alpha * 0.76f).coerceIn(0.20f, 0.60f)
         }
         androidx.compose.material3.Surface(
             modifier = modifier,

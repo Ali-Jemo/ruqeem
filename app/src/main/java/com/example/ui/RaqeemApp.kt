@@ -689,7 +689,7 @@ private fun MainTabsShell(
                     .raqeemBackdropBlur(
                         shape = RoundedCornerShape(0.dp),
                         tintColor = MaterialTheme.colorScheme.surface,
-                        tintAlpha = if (isDark) 0.36f else 0.50f,
+                        tintAlpha = if (isDark) 0.52f else 0.68f,
                         preferOverlaySource = false
                     )
                     .statusBarsPadding()
@@ -1134,7 +1134,7 @@ private fun RaqeemBottomNavBar(
             .raqeemBackdropBlur(
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                 tintColor = MaterialTheme.colorScheme.surface,
-                tintAlpha = if (isDark) 0.30f else 0.48f,
+                tintAlpha = if (isDark) 0.46f else 0.64f,
                 preferOverlaySource = true
             )
     ) {

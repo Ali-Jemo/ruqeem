@@ -395,6 +395,58 @@ fun MediaGalleryScreen(
     }
 }
 
+private data class EyeComfortQuickPreset(
+    val id: String,
+    val titleAr: String,
+    val subtitleAr: String,
+    val themeMode: ThemeMode,
+    val palette: PaletteStyle,
+    val surfaceStyle: UiSurfaceStyle
+)
+
+private val eyeComfortQuickPresets = listOf(
+    EyeComfortQuickPreset(
+        id = "calm_emerald",
+        titleAr = "سكينة الزمرد",
+        subtitleAr = "نهاري مطفي • ناعم",
+        themeMode = ThemeMode.LIGHT,
+        palette = PaletteStyle.EMERALD_ISLAMIC,
+        surfaceStyle = UiSurfaceStyle.SOFT_NEUMORPH
+    ),
+    EyeComfortQuickPreset(
+        id = "quiet_night",
+        titleAr = "ليل هادئ",
+        subtitleAr = "ليلي سويسري • زجاجي",
+        themeMode = ThemeMode.DARK,
+        palette = PaletteStyle.NORDIC_SLATE,
+        surfaceStyle = UiSurfaceStyle.FROSTED_GLASS
+    ),
+    EyeComfortQuickPreset(
+        id = "amoled_obsidian",
+        titleAr = "سواد AMOLED",
+        subtitleAr = "أسود نقي • نظيف",
+        themeMode = ThemeMode.AMOLED,
+        palette = PaletteStyle.KAABA_OBSIDIAN,
+        surfaceStyle = UiSurfaceStyle.CRISP_FLAT
+    ),
+    EyeComfortQuickPreset(
+        id = "najaf_dignity",
+        titleAr = "وقار النجف",
+        subtitleAr = "ذهبي عتيق • مذهب",
+        themeMode = ThemeMode.LIGHT,
+        palette = PaletteStyle.NAJAF_GOLD,
+        surfaceStyle = UiSurfaceStyle.ROYAL_ORNATE
+    ),
+    EyeComfortQuickPreset(
+        id = "madinah_olive",
+        titleAr = "هدوء الزيتون",
+        subtitleAr = "زيتوني مريح • مخملي",
+        themeMode = ThemeMode.LIGHT,
+        palette = PaletteStyle.MADINAH_SAGE,
+        surfaceStyle = UiSurfaceStyle.PILLOW_PLUSH
+    )
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -505,7 +557,7 @@ fun SettingsScreen(
                     Surface(
                         onClick = { showAboutSheet = true },
                         shape = CircleShape,
-                        color = colorScheme.primaryContainer.copy(alpha = if (isDark) 0.55f else 0.80f),
+                        color = colorScheme.primaryContainer.copy(alpha = if (isDark) 0.48f else 0.55f),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
@@ -548,6 +600,94 @@ fun SettingsScreen(
                         }
                     )
 
+                    // 1-Tap Eye-Comfort Curated Presets Row («تشكيلات مريحة للعين»)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "تشكيلات مريحة للعين بضغطة واحدة",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "ألوان متوازنة",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.primary.copy(alpha = 0.85f)
+                            )
+                        }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(eyeComfortQuickPresets, key = { it.id }) { preset ->
+                                val isActive = settings.themeMode == preset.themeMode &&
+                                    settings.paletteStyle == preset.palette &&
+                                    settings.uiSurfaceStyle == preset.surfaceStyle
+                                Surface(
+                                    onClick = {
+                                        tapHaptic()
+                                        onThemeChange(preset.themeMode)
+                                        onPaletteChange(preset.palette)
+                                        onSurfaceStyleChange(preset.surfaceStyle)
+                                    },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (isActive) {
+                                        colorScheme.primary.copy(alpha = if (isDark) 0.24f else 0.14f)
+                                    } else {
+                                        colorScheme.surface
+                                    },
+                                    modifier = Modifier.testTag("settings_preset_${preset.id}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        listOf(preset.palette.swatchPrimary, preset.palette.swatchSecondary)
+                                                    )
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isActive) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = "مفعّل",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                            }
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                            Text(
+                                                text = preset.titleAr,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isActive) colorScheme.primary else colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = preset.subtitleAr,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     GroupedSettingsCard {
                         // A. 4-Mode Switcher (تلقائي / نهاري / ليلي / AMOLED)
                         Column(
@@ -577,7 +717,7 @@ fun SettingsScreen(
                                 Surface(
                                     onClick = { showThemeDialog = true },
                                     shape = CircleShape,
-                                    color = colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                    color = colorScheme.primaryContainer.copy(alpha = 0.50f),
                                     modifier = Modifier.testTag("settings_theme_mode")
                                 ) {
                                     Text(

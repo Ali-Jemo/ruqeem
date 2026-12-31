@@ -143,11 +143,11 @@ fun Modifier.softNeumorphBevel(
         }
 
         UiSurfaceStyle.FROSTED_GLASS -> {
-            val glassFill = if (backdropBlurred) Color.Transparent else surfaceColor.copy(alpha = if (isDark) 0.40f else 0.54f)
+            val glassFill = if (backdropBlurred) Color.Transparent else surfaceColor.copy(alpha = if (isDark) 0.48f else 0.62f)
             val topGloss = Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = if (isDark) 0.16f else 0.54f),
-                    0.34f to Color.White.copy(alpha = if (isDark) 0.02f else 0.08f),
+                    0.0f to Color.White.copy(alpha = if (isDark) 0.10f else 0.28f),
+                    0.32f to Color.White.copy(alpha = if (isDark) 0.015f else 0.05f),
                     1.0f to Color.Transparent
                 )
             )
@@ -160,11 +160,11 @@ fun Modifier.softNeumorphBevel(
         }
 
         UiSurfaceStyle.NEON_AURA -> {
-            val auraBase = if (backdropBlurred) Color.Transparent else surfaceColor.copy(alpha = if (isDark) 0.54f else 0.64f)
+            val auraBase = if (backdropBlurred) Color.Transparent else surfaceColor.copy(alpha = if (isDark) 0.56f else 0.68f)
             val auraGlow = Brush.radialGradient(
                 colors = listOf(
-                    (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.24f else 0.14f),
-                    secondaryAccent.copy(alpha = if (isDark) 0.10f else 0.05f),
+                    (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.15f else 0.09f),
+                    secondaryAccent.copy(alpha = if (isDark) 0.06f else 0.035f),
                     Color.Transparent
                 ),
                 center = Offset(size.width * 0.18f, size.height * 0.14f),
@@ -179,12 +179,12 @@ fun Modifier.softNeumorphBevel(
         }
 
         UiSurfaceStyle.ROYAL_ORNATE -> {
-            val royalBase = if (backdropBlurred) Color.Transparent else surfaceColor.copy(alpha = if (isDark) 0.56f else 0.68f)
+            val royalBase = if (backdropBlurred) Color.Transparent else surfaceColor.copy(alpha = if (isDark) 0.58f else 0.70f)
             val goldWash = Brush.linearGradient(
                 colors = listOf(
-                    goldLight.copy(alpha = if (isDark) 0.14f else 0.15f),
+                    goldLight.copy(alpha = if (isDark) 0.09f else 0.10f),
                     Color.Transparent,
-                    goldAntique.copy(alpha = if (isDark) 0.08f else 0.07f)
+                    goldAntique.copy(alpha = if (isDark) 0.05f else 0.045f)
                 ),
                 start = Offset.Zero,
                 end = Offset(size.width, size.height)
@@ -192,7 +192,7 @@ fun Modifier.softNeumorphBevel(
             val showCorners = size.minDimension >= 48.dp.toPx()
             val dotInset = 9.dp.toPx()
             val dotRadius = 1.9.dp.toPx()
-            val dotColor = goldLight.copy(alpha = if (isDark) 0.60f else 0.68f)
+            val dotColor = goldLight.copy(alpha = if (isDark) 0.48f else 0.56f)
             onDrawBehind {
                 if (royalBase.alpha > 0f) {
                     drawRoundRect(color = royalBase, cornerRadius = corner)
@@ -208,10 +208,10 @@ fun Modifier.softNeumorphBevel(
         }
 
         UiSurfaceStyle.ARCHITECTURAL_SHARP -> {
-            val sharpBase = if (backdropBlurred) Color.Transparent else surfaceColor.copy(alpha = if (isDark) 0.58f else 0.70f)
+            val sharpBase = if (backdropBlurred) Color.Transparent else surfaceColor.copy(alpha = if (isDark) 0.60f else 0.72f)
             val stripeW = 3.dp.toPx()
             val showAccentBar = size.minDimension >= 50.dp.toPx()
-            val barColor = (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.82f else 0.76f)
+            val barColor = (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.70f else 0.66f)
             onDrawBehind {
                 if (sharpBase.alpha > 0f) {
                     drawRoundRect(color = sharpBase, cornerRadius = corner)
@@ -228,19 +228,19 @@ fun Modifier.softNeumorphBevel(
         }
 
         UiSurfaceStyle.PILLOW_PLUSH -> {
-            val plushBase = if (backdropBlurred) Color.Transparent else surfaceColor.copy(alpha = if (isDark) 0.52f else 0.64f)
+            val plushBase = if (backdropBlurred) Color.Transparent else surfaceColor.copy(alpha = if (isDark) 0.56f else 0.68f)
             val plushTint = Brush.verticalGradient(
                 colors = if (isDark) {
                     listOf(
-                        primaryAccent.copy(alpha = 0.12f),
+                        primaryAccent.copy(alpha = 0.08f),
                         Color.Transparent,
-                        Color.Black.copy(alpha = 0.14f)
+                        Color.Black.copy(alpha = 0.12f)
                     )
                 } else {
                     listOf(
-                        Color.White.copy(alpha = 0.56f),
-                        primaryAccent.copy(alpha = 0.04f),
-                        secondaryAccent.copy(alpha = 0.05f)
+                        Color.White.copy(alpha = 0.30f),
+                        primaryAccent.copy(alpha = 0.025f),
+                        secondaryAccent.copy(alpha = 0.03f)
                     )
                 }
             )
@@ -253,19 +253,19 @@ fun Modifier.softNeumorphBevel(
         }
 
         UiSurfaceStyle.SOFT_NEUMORPH -> {
-            val softBase = if (backdropBlurred) Color.Transparent else surfaceColor.copy(alpha = if (isDark) 0.52f else 0.64f)
+            val softBase = if (backdropBlurred) Color.Transparent else surfaceColor.copy(alpha = if (isDark) 0.56f else 0.68f)
             val sheenBrush = Brush.linearGradient(
                 colors = if (isDark) {
                     listOf(
-                        Color.White.copy(alpha = 0.08f),
+                        Color.White.copy(alpha = 0.055f),
                         Color.Transparent,
-                        Color.Black.copy(alpha = 0.13f)
+                        Color.Black.copy(alpha = 0.11f)
                     )
                 } else {
                     listOf(
-                        Color.White.copy(alpha = 0.46f),
+                        Color.White.copy(alpha = 0.24f),
                         Color.Transparent,
-                        primaryAccent.copy(alpha = 0.04f)
+                        primaryAccent.copy(alpha = 0.025f)
                     )
                 },
                 start = Offset.Zero,
@@ -299,14 +299,14 @@ fun Modifier.softNeumorphInset(
 
     when (style) {
         UiSurfaceStyle.CRISP_FLAT, UiSurfaceStyle.ARCHITECTURAL_SHARP -> {
-            val fill = wellColor.copy(alpha = if (isDark) 0.44f else 0.56f)
+            val fill = wellColor.copy(alpha = if (isDark) 0.48f else 0.62f)
             onDrawBehind {
                 drawRoundRect(color = fill, cornerRadius = corner)
             }
         }
 
         UiSurfaceStyle.FROSTED_GLASS -> {
-            val glassWell = wellColor.copy(alpha = if (isDark) 0.36f else 0.48f)
+            val glassWell = wellColor.copy(alpha = if (isDark) 0.42f else 0.56f)
             onDrawBehind {
                 drawRoundRect(color = glassWell, cornerRadius = corner)
             }
@@ -315,8 +315,8 @@ fun Modifier.softNeumorphInset(
         UiSurfaceStyle.NEON_AURA -> {
             val auraWell = Brush.horizontalGradient(
                 listOf(
-                    wellColor.copy(alpha = if (isDark) 0.46f else 0.56f),
-                    lerp(wellColor, primaryAccent, 0.10f).copy(alpha = if (isDark) 0.46f else 0.56f)
+                    wellColor.copy(alpha = if (isDark) 0.50f else 0.62f),
+                    lerp(wellColor, primaryAccent, 0.08f).copy(alpha = if (isDark) 0.50f else 0.62f)
                 )
             )
             onDrawBehind {
@@ -325,19 +325,19 @@ fun Modifier.softNeumorphInset(
         }
 
         UiSurfaceStyle.ROYAL_ORNATE -> {
-            val royalWell = lerp(wellColor, Color(0xFFB88A36), 0.06f).copy(alpha = if (isDark) 0.48f else 0.58f)
+            val royalWell = lerp(wellColor, Color(0xFFB88A36), 0.05f).copy(alpha = if (isDark) 0.52f else 0.64f)
             onDrawBehind {
                 drawRoundRect(color = royalWell, cornerRadius = corner)
             }
         }
 
         UiSurfaceStyle.SOFT_NEUMORPH, UiSurfaceStyle.PILLOW_PLUSH -> {
-            val baseWell = wellColor.copy(alpha = if (isDark) 0.44f else 0.56f)
+            val baseWell = wellColor.copy(alpha = if (isDark) 0.48f else 0.62f)
             val depthGradient = Brush.verticalGradient(
                 colors = if (isDark) {
-                    listOf(Color.Black.copy(alpha = 0.20f), Color.Transparent)
+                    listOf(Color.Black.copy(alpha = 0.16f), Color.Transparent)
                 } else {
-                    listOf(primaryAccent.copy(alpha = 0.06f), Color.Transparent)
+                    listOf(primaryAccent.copy(alpha = 0.045f), Color.Transparent)
                 },
                 startY = 0f,
                 endY = size.height * 0.48f
@@ -365,7 +365,7 @@ fun Modifier.softNeumorphCircle(
 ): Modifier = this.drawWithCache {
     when (style) {
         UiSurfaceStyle.CRISP_FLAT -> {
-            val fill = if (backdropBlurred) Color.Transparent else fillColor.copy(alpha = if (isDark) 0.60f else 0.72f)
+            val fill = if (backdropBlurred) Color.Transparent else fillColor.copy(alpha = if (isDark) 0.64f else 0.76f)
             onDrawBehind {
                 if (fill.alpha > 0f) {
                     val radius = size.minDimension / 2f
@@ -376,9 +376,9 @@ fun Modifier.softNeumorphCircle(
         }
 
         UiSurfaceStyle.FROSTED_GLASS -> {
-            val glassFill = if (backdropBlurred) Color.Transparent else fillColor.copy(alpha = if (isDark) 0.46f else 0.58f)
+            val glassFill = if (backdropBlurred) Color.Transparent else fillColor.copy(alpha = if (isDark) 0.50f else 0.64f)
             val topSheen = Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = if (isDark) 0.16f else 0.50f), Color.Transparent)
+                listOf(Color.White.copy(alpha = if (isDark) 0.10f else 0.28f), Color.Transparent)
             )
             onDrawBehind {
                 val radius = size.minDimension / 2f
@@ -393,8 +393,8 @@ fun Modifier.softNeumorphCircle(
         UiSurfaceStyle.NEON_AURA -> {
             val glow = Brush.radialGradient(
                 colors = listOf(
-                    (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.30f else 0.18f),
-                    if (backdropBlurred) Color.Transparent else fillColor.copy(alpha = if (isDark) 0.60f else 0.72f)
+                    (accentRim ?: primaryAccent).copy(alpha = if (isDark) 0.20f else 0.12f),
+                    if (backdropBlurred) Color.Transparent else fillColor.copy(alpha = if (isDark) 0.64f else 0.76f)
                 )
             )
             onDrawBehind {
@@ -407,9 +407,9 @@ fun Modifier.softNeumorphCircle(
         UiSurfaceStyle.ROYAL_ORNATE -> {
             val goldGlow = Brush.linearGradient(
                 colors = if (backdropBlurred) {
-                    listOf(Color(0xFFDFBC74).copy(alpha = 0.22f), Color.Transparent)
+                    listOf(Color(0xFFD2B474).copy(alpha = 0.16f), Color.Transparent)
                 } else {
-                    listOf(lerp(fillColor, Color(0xFFDFBC74), 0.16f), fillColor)
+                    listOf(lerp(fillColor, Color(0xFFD2B474), 0.12f), fillColor)
                 }
             )
             onDrawBehind {
@@ -421,7 +421,7 @@ fun Modifier.softNeumorphCircle(
 
         UiSurfaceStyle.ARCHITECTURAL_SHARP -> {
             val corner = CornerRadius(10.dp.toPx(), 10.dp.toPx())
-            val fill = if (backdropBlurred) Color.Transparent else fillColor.copy(alpha = if (isDark) 0.64f else 0.74f)
+            val fill = if (backdropBlurred) Color.Transparent else fillColor.copy(alpha = if (isDark) 0.66f else 0.78f)
             onDrawBehind {
                 if (fill.alpha > 0f) {
                     drawRoundRect(color = fill, cornerRadius = corner)
@@ -432,13 +432,13 @@ fun Modifier.softNeumorphCircle(
         UiSurfaceStyle.SOFT_NEUMORPH, UiSurfaceStyle.PILLOW_PLUSH -> {
             val highlightSheen = Brush.radialGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (isDark) 0.12f else 0.44f),
+                    Color.White.copy(alpha = if (isDark) 0.08f else 0.26f),
                     Color.Transparent
                 ),
                 center = Offset(size.width * 0.30f, size.height * 0.26f),
                 radius = size.minDimension * 0.65f
             )
-            val fill = if (backdropBlurred) Color.Transparent else fillColor.copy(alpha = if (isDark) 0.60f else 0.72f)
+            val fill = if (backdropBlurred) Color.Transparent else fillColor.copy(alpha = if (isDark) 0.64f else 0.76f)
             onDrawBehind {
                 val radius = size.minDimension / 2f
                 val center = Offset(size.width / 2f, size.height / 2f)
@@ -453,7 +453,7 @@ fun Modifier.softNeumorphCircle(
 
 /**
  * Convenience Borderless Adaptive Card with Liquid Glass v2 backdrop blur automatically respecting
- * [LocalUiSurfaceStyle] (all 7 styles) & active 12-theme Palette without opaque double-fill mud.
+ * [LocalUiSurfaceStyle] (all 7 styles) & active 12-theme Palette with calm eye-friendly balance.
  */
 @Composable
 fun SoftNeumorphCard(
@@ -473,7 +473,7 @@ fun SoftNeumorphCard(
         .raqeemBackdropBlur(
             shape = shape,
             tintColor = surfaceColor,
-            tintAlpha = if (isDark) 0.28f else 0.44f,
+            tintAlpha = if (isDark) 0.54f else 0.70f,
             preferOverlaySource = false,
             specularHighlight = surfaceStyle != UiSurfaceStyle.FROSTED_GLASS
         )
@@ -733,14 +733,14 @@ fun FloatingSanctuaryAudioPill(
                     .raqeemBackdropBlur(
                         shape = pillShape,
                         tintColor = pillStart,
-                        tintAlpha = if (isDark) 0.34f else 0.48f,
+                        tintAlpha = if (isDark) 0.48f else 0.64f,
                         preferOverlaySource = true
                     )
                     .background(
                         Brush.horizontalGradient(
                             listOf(
-                                pillStart.copy(alpha = 0.08f),
-                                pillEnd.copy(alpha = 0.14f)
+                                pillStart.copy(alpha = 0.06f),
+                                pillEnd.copy(alpha = 0.10f)
                             )
                         )
                     )

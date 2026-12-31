@@ -262,7 +262,7 @@ fun rememberAmbientBackdropState(): BackdropBlurState {
 fun rememberBackdropBlurState(
     blurRadius: Dp = 22.dp,
     isDark: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.3f,
-    vibrancy: Float = if (isDark) 1.50f else 1.36f,
+    vibrancy: Float = if (isDark) 1.16f else 1.10f,
     captureZone: BackdropCaptureZone = BackdropCaptureZone.FULL,
     bottomStripHeight: Dp = 240.dp
 ): BackdropBlurState {
@@ -347,13 +347,13 @@ fun rememberBackdropBlurState(
 }
 
 /**
- * Hardware fixed-function 4x5 ColorMatrix for vibrant, non-muddy frosted liquid glass.
- * Boosts chroma saturation so blurred colors glow cleanly while preserving deep ink blacks in dark mode.
+ * Hardware fixed-function 4x5 ColorMatrix for calm, balanced frosted liquid glass.
+ * Gently preserves natural color richness without neon oversaturation or eye strain.
  */
 internal fun buildGlassVibrancyMatrix(vibrancy: Float, isDark: Boolean): ColorMatrix {
     val satMatrix = ColorMatrix().apply { setSaturation(vibrancy) }
-    val contrast = if (isDark) 1.05f else 1.03f
-    val translate = if (isDark) -4f else 4f
+    val contrast = 1.01f
+    val translate = if (isDark) -2f else 1f
     val toneMatrix = ColorMatrix(
         floatArrayOf(
             contrast, 0f, 0f, 0f, translate,
@@ -468,7 +468,7 @@ private class BackdropBlurSourceNode(
             size.width > 4f &&
             size.height > 4f
 
-        if (!shouldCapture) {
+        if (!shouldCapture || src == null || fx == null || baked == null) {
             if (state.hasRecorded && !enabled) {
                 state.hasRecorded = false
             }
@@ -494,7 +494,7 @@ private class BackdropBlurSourceNode(
             size.width.roundToInt().coerceAtLeast(1),
             size.height.roundToInt().coerceAtLeast(1)
         )
-        src!!.record(size = fullSize) {
+        src.record(size = fullSize) {
             this@draw.drawContent()
         }
         drawLayer(src)
@@ -518,7 +518,7 @@ private class BackdropBlurSourceNode(
         val downSize = IntSize(targetW, targetH)
 
         // Pass 1: Downsample 4x into effectLayer (carries native MIRROR Blur + Vibrancy ColorMatrix)
-        fx!!.record(size = downSize) {
+        fx.record(size = downSize) {
             scale(scaleX = scaleFactor, scaleY = scaleFactor, pivot = Offset.Zero) {
                 if (stripOffsetY > 0.5f) {
                     translate(left = 0f, top = -stripOffsetY) {
@@ -532,7 +532,7 @@ private class BackdropBlurSourceNode(
 
         // Pass 2: Rasterize effectLayer ONCE into Offscreen bakedLayer (renderEffect = null).
         // Every floating button/pill then samples bakedLayer with a single hardware quad blit (~0.01ms)!
-        baked!!.record(size = downSize) {
+        baked.record(size = downSize) {
             drawLayer(fx)
         }
         state.hasRecorded = true
@@ -541,8 +541,8 @@ private class BackdropBlurSourceNode(
 
 /**
  * Root living theme ambient backdrop behind every screen in Raqeem.
- * Draws 4 harmonious, calm, jewel-toned light fields matching the active 12-theme palette
- * so every borderless glass control refracts luminous localized color across the screen.
+ * Draws 4 whisper-soft, gallery-grade atmospheric light fields matching the active 12-theme palette
+ * so every borderless glass control feels serene, balanced, and effortless on the eyes.
  */
 @Composable
 fun RaqeemAmbientBackdropCanvas(
@@ -555,24 +555,24 @@ fun RaqeemAmbientBackdropCanvas(
 
     val bgColor = glass.background
     val orb1 = when {
-        isAmoled -> palette.heroBright.copy(alpha = 0.24f)
-        isDark -> palette.heroBright.copy(alpha = 0.32f)
-        else -> glass.primary.copy(alpha = 0.20f)
+        isAmoled -> palette.heroMid.copy(alpha = 0.11f)
+        isDark -> palette.heroMid.copy(alpha = 0.14f)
+        else -> glass.primary.copy(alpha = 0.085f)
     }
     val orb2 = when {
-        isAmoled -> glass.secondary.copy(alpha = 0.18f)
-        isDark -> glass.secondary.copy(alpha = 0.24f)
-        else -> glass.secondary.copy(alpha = 0.22f)
+        isAmoled -> glass.secondary.copy(alpha = 0.08f)
+        isDark -> glass.secondary.copy(alpha = 0.10f)
+        else -> glass.secondary.copy(alpha = 0.075f)
     }
     val orb3 = when {
-        isAmoled -> glass.primary.copy(alpha = 0.18f)
-        isDark -> glass.primary.copy(alpha = 0.24f)
-        else -> palette.heroBright.copy(alpha = 0.16f)
+        isAmoled -> glass.primary.copy(alpha = 0.07f)
+        isDark -> glass.primary.copy(alpha = 0.09f)
+        else -> palette.heroBright.copy(alpha = 0.06f)
     }
     val orb4 = when {
-        isAmoled -> palette.heroMid.copy(alpha = 0.14f)
-        isDark -> palette.heroMid.copy(alpha = 0.20f)
-        else -> glass.secondary.copy(alpha = 0.14f)
+        isAmoled -> palette.heroMid.copy(alpha = 0.05f)
+        isDark -> palette.heroMid.copy(alpha = 0.07f)
+        else -> glass.secondary.copy(alpha = 0.045f)
     }
 
     Canvas(modifier = modifier.fillMaxSize()) {
@@ -809,9 +809,9 @@ private class RaqeemBackdropBlurNode(
         val resolvedAlpha = if (tintAlpha >= 0f) {
             tintAlpha
         } else if (isDark) {
-            0.34f
-        } else {
             0.46f
+        } else {
+            0.62f
         }
 
         clipPath(cachedPath) {
@@ -878,20 +878,20 @@ private class RaqeemBackdropBlurNode(
                 }
             }
 
-            // Crisp translucent crystal glass tint (never muddy solid paint, zero borders)
+            // Calm, balanced frosted glass tint (zero borders, high text legibility)
             if (resolvedAlpha > 0.004f) {
                 drawRect(color = resolvedTint.copy(alpha = resolvedAlpha))
             }
 
-            // Sculptural curved-glass optical light falloff (top catch-light + pure clear middle + soft depth)
+            // Subtle optical glass sheen (gentle top light + restful clear center + soft depth)
             if (specularHighlight) {
-                val topSheen = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.48f)
-                val bottomDepth = if (isDark) Color.Black.copy(alpha = 0.12f) else glass.primary.copy(alpha = 0.045f)
+                val topSheen = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.24f)
+                val bottomDepth = if (isDark) Color.Black.copy(alpha = 0.10f) else glass.primary.copy(alpha = 0.03f)
                 drawRect(
                     brush = Brush.verticalGradient(
                         colorStops = arrayOf(
                             0.0f to topSheen,
-                            0.26f to Color.Transparent,
+                            0.24f to Color.Transparent,
                             0.78f to Color.Transparent,
                             1.0f to bottomDepth
                         )
@@ -908,7 +908,7 @@ private class RaqeemBackdropBlurNode(
 /**
  * Borderless Liquid-Glass Backdrop-Blurred Button.
  * Adapts to all DPIs & font scales via [defaultMinSize] (never clips text at large font scales)
- * and renders crisp, vibrant frosted glass with zero lag.
+ * and renders calm, balanced frosted glass with zero lag.
  */
 @Composable
 fun RaqeemBlurButton(
@@ -932,13 +932,13 @@ fun RaqeemBlurButton(
     val baseTint = when {
         !enabled -> colorScheme.surfaceVariant
         emphasized -> accent ?: colorScheme.primary
-        accent != null -> lerp(colorScheme.surface, accent, if (isDark) 0.28f else 0.15f)
+        accent != null -> lerp(colorScheme.surface, accent, if (isDark) 0.22f else 0.12f)
         else -> if (isDark) colorScheme.surfaceVariant else colorScheme.surface
     }
     val tintAlpha = when {
-        !enabled -> 0.28f
-        emphasized -> if (isDark) 0.62f else 0.72f
-        else -> if (isDark) 0.34f else 0.48f
+        !enabled -> 0.32f
+        emphasized -> if (isDark) 0.76f else 0.84f
+        else -> if (isDark) 0.46f else 0.62f
     }
     val contentColor = when {
         !enabled -> colorScheme.onSurface.copy(alpha = 0.45f)
@@ -1058,9 +1058,9 @@ fun RaqeemBlurChip(
         label = "blurChipTint"
     )
     val tintAlpha = if (selected) {
-        if (isDark) 0.72f else 0.82f
+        if (isDark) 0.78f else 0.86f
     } else {
-        if (isDark) 0.34f else 0.48f
+        if (isDark) 0.46f else 0.64f
     }
     val fgColor = if (selected) Color.White else colorScheme.onSurface
 
@@ -1133,7 +1133,7 @@ fun raqeemBorderlessTextFieldColors(
 )
 
 /**
- * Generates a high-precision 4-orb 3-pass Gaussian-equivalent vibrant ambient glass texture (<0.5ms).
+ * Generates a high-precision 4-orb 3-pass Gaussian-equivalent serene ambient glass texture (<0.5ms).
  * Used for ALL in-scroll glass cards/buttons across Android 7–17 (zero GPU RenderEffect overhead)
  * and as the seamless fallback for Android 7–11 (API 24–30) floating overlays.
  */
@@ -1155,12 +1155,12 @@ internal fun generateLegacyBlurredBackdrop(
     val baseG = ((baseArgb ushr 8) and 0xFF).toFloat()
     val baseB = (baseArgb and 0xFF).toFloat()
 
-    // 4 harmonious jewel-toned light fields matching RaqeemAmbientBackdropCanvas with vibrant optical gain
+    // 4 calm, refined atmospheric light fields matching RaqeemAmbientBackdropCanvas (zero neon glare)
     val c1 = (if (isDark) heroBright else primary).toArgb()
     val c1R = ((c1 ushr 16) and 0xFF).toFloat()
     val c1G = ((c1 ushr 8) and 0xFF).toFloat()
     val c1B = (c1 and 0xFF).toFloat()
-    val c1A = if (isAmoled) 0.30f else if (isDark) 0.40f else 0.28f
+    val c1A = if (isAmoled) 0.13f else if (isDark) 0.16f else 0.11f
     val o1X = width * 0.86f
     val o1Y = height * 0.12f
     val o1Rad = maxDim * 0.58f
@@ -1170,7 +1170,7 @@ internal fun generateLegacyBlurredBackdrop(
     val c2R = ((c2 ushr 16) and 0xFF).toFloat()
     val c2G = ((c2 ushr 8) and 0xFF).toFloat()
     val c2B = (c2 and 0xFF).toFloat()
-    val c2A = if (isAmoled) 0.24f else if (isDark) 0.32f else 0.30f
+    val c2A = if (isAmoled) 0.09f else if (isDark) 0.12f else 0.09f
     val o2X = width * 0.12f
     val o2Y = height * 0.42f
     val o2Rad = maxDim * 0.52f
@@ -1180,7 +1180,7 @@ internal fun generateLegacyBlurredBackdrop(
     val c3R = ((c3 ushr 16) and 0xFF).toFloat()
     val c3G = ((c3 ushr 8) and 0xFF).toFloat()
     val c3B = (c3 and 0xFF).toFloat()
-    val c3A = if (isAmoled) 0.24f else if (isDark) 0.30f else 0.24f
+    val c3A = if (isAmoled) 0.08f else if (isDark) 0.11f else 0.08f
     val o3X = width * 0.78f
     val o3Y = height * 0.82f
     val o3Rad = maxDim * 0.54f
@@ -1190,13 +1190,13 @@ internal fun generateLegacyBlurredBackdrop(
     val c4R = ((c4 ushr 16) and 0xFF).toFloat()
     val c4G = ((c4 ushr 8) and 0xFF).toFloat()
     val c4B = (c4 and 0xFF).toFloat()
-    val c4A = if (isAmoled) 0.18f else if (isDark) 0.24f else 0.20f
+    val c4A = if (isAmoled) 0.06f else if (isDark) 0.08f else 0.06f
     val o4X = width * 0.22f
     val o4Y = height * 0.90f
     val o4Rad = maxDim * 0.44f
     val o4RadSq = o4Rad * o4Rad
 
-    val satBoost = if (isDark) 1.32f else 1.24f
+    val satBoost = if (isDark) 1.08f else 1.05f
     val pixels = IntArray(width * height)
     for (y in 0 until height) {
         val fy = y.toFloat()

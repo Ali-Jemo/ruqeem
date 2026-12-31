@@ -901,7 +901,7 @@ private fun MochyFloatingBottomChrome(
                 .raqeemBackdropBlur(
                     shape = CircleShape,
                     tintColor = navTint,
-                    tintAlpha = if (isDark) 0.28f else 0.46f,
+                    tintAlpha = if (isDark) 0.46f else 0.64f,
                     preferOverlaySource = true
                 )
                 .padding(4.dp)

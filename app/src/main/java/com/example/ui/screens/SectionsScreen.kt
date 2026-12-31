@@ -51,7 +51,6 @@ import androidx.compose.material3.Icon
 import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import com.example.ui.components.RaqeemGlassTextField as OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,19 +73,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.OfflineQuranStore
-import com.example.domain.UiSurfaceStyle
 import com.example.domain.toArabicDigits
 import com.example.ui.components.AdaptiveMetrics
 import com.example.ui.components.RaqeemAsyncImage
 import com.example.ui.components.SoftNeumorphCard
 import com.example.ui.components.pressBounce
-import com.example.ui.components.softNeumorphInset
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.GoldAntique
 import com.example.ui.theme.GoldLight
-import com.example.ui.theme.LocalUiSurfaceStyle
 import com.example.ui.theme.ThemeMode
 
 private enum class SectionFilterGroup(val labelAr: String) {
@@ -146,8 +142,28 @@ fun SectionsScreen(
         ThemeMode.LIGHT -> false
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
-    val wellColor = MaterialTheme.colorScheme.surfaceVariant
     val columns = metrics.gridColumns
+
+    // Cohesive 4-Tone Sanctuary Editorial Palette (eliminates harsh rainbow clash across all themes)
+    val jadeLightBg = Color(0xFFE1F0EA)
+    val jadeDarkBg = Color(0xFF1A2F29)
+    val jadeLightIcon = Color(0xFF1C6651)
+    val jadeDarkIcon = Color(0xFF6BBF9E)
+
+    val goldLightBg = Color(0xFFF3ECE0)
+    val goldDarkBg = Color(0xFF2D271E)
+    val goldLightIcon = Color(0xFF7D5C2B)
+    val goldDarkIcon = Color(0xFFD4B57E)
+
+    val lapisLightBg = Color(0xFFE3ECF5)
+    val lapisDarkBg = Color(0xFF1D2938)
+    val lapisLightIcon = Color(0xFF335B85)
+    val lapisDarkIcon = Color(0xFF83B0DB)
+
+    val roseLightBg = Color(0xFFF1E6EB)
+    val roseDarkBg = Color(0xFF2F222A)
+    val roseLightIcon = Color(0xFF7E435A)
+    val roseDarkIcon = Color(0xFFCFA0B2)
 
     var searchQuery by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf(SectionFilterGroup.ALL) }
@@ -159,10 +175,10 @@ fun SectionsScreen(
                 subtitle = "تصفّح المدينة وتفسير ميسّر",
                 keywords = "مصحف قران صفحات تفسير تلاوة بدون انترنت",
                 icon = Icons.Filled.MenuBook,
-                lightBg = Color(0xFFD5F1E6),
-                darkBg = Color(0xFF17382D),
-                lightIcon = Color(0xFF0B6B51),
-                darkIcon = Color(0xFF6CE5BA),
+                lightBg = jadeLightBg,
+                darkBg = jadeDarkBg,
+                lightIcon = jadeLightIcon,
+                darkIcon = jadeDarkIcon,
                 tag = "sec_mushaf",
                 badge = "٦٠٤ ص",
                 onClick = onOpenMushaf
@@ -172,10 +188,10 @@ fun SectionsScreen(
                 subtitle = "١١٤ سورة وبحث فوري بالآيات",
                 keywords = "قران كريم سور بحث ايات قارئ استماع",
                 icon = Icons.Filled.AutoStories,
-                lightBg = Color(0xFFD6F0EE),
-                darkBg = Color(0xFF173534),
-                lightIcon = Color(0xFF0D6965),
-                darkIcon = Color(0xFF6EE2DC),
+                lightBg = jadeLightBg,
+                darkBg = jadeDarkBg,
+                lightIcon = jadeLightIcon,
+                darkIcon = jadeDarkIcon,
                 tag = "sec_quran",
                 onClick = onOpenQuran
             ),
@@ -184,10 +200,10 @@ fun SectionsScreen(
                 subtitle = "كميل، التوسل، الصباح والندبة",
                 keywords = "دعاء ادعية مفاتيح الجنان كميل توسل صباح ندبة عهد",
                 icon = Icons.Filled.AutoAwesome,
-                lightBg = Color(0xFFF6E9D6),
-                darkBg = Color(0xFF342A1E),
-                lightIcon = Color(0xFF8C5D24),
-                darkIcon = Color(0xFFE7C28D),
+                lightBg = goldLightBg,
+                darkBg = goldDarkBg,
+                lightIcon = goldLightIcon,
+                darkIcon = goldDarkIcon,
                 tag = "sec_duas",
                 onClick = { onOpenDuas("all") }
             ),
@@ -196,10 +212,10 @@ fun SectionsScreen(
                 subtitle = "عاشوراء، وارث، وأمين الله",
                 keywords = "زيارة زيارات عاشوراء وارث امين الله عتبات كربلاء نجف",
                 icon = Icons.Filled.Mosque,
-                lightBg = Color(0xFFECF0D2),
-                darkBg = Color(0xFF2D331E),
-                lightIcon = Color(0xFF5D681E),
-                darkIcon = Color(0xFFD4DC8A),
+                lightBg = goldLightBg,
+                darkBg = goldDarkBg,
+                lightIcon = goldLightIcon,
+                darkIcon = goldDarkIcon,
                 tag = "sec_ziyarat",
                 onClick = { onOpenDuas("ziyarat") }
             ),
@@ -208,10 +224,10 @@ fun SectionsScreen(
                 subtitle = "أذكار الصباح والمساء والنوم",
                 keywords = "اذكار ذكر صباح مساء نوم استغفار صلوات",
                 icon = Icons.Filled.Repeat,
-                lightBg = Color(0xFFF7E0E6),
-                darkBg = Color(0xFF382329),
-                lightIcon = Color(0xFF963B52),
-                darkIcon = Color(0xFFEEA0B2),
+                lightBg = roseLightBg,
+                darkBg = roseDarkBg,
+                lightIcon = roseLightIcon,
+                darkIcon = roseDarkIcon,
                 tag = "sec_adhkar",
                 onClick = { onOpenAdhkar(0) }
             ),
@@ -220,10 +236,10 @@ fun SectionsScreen(
                 subtitle = "أدعية ما بعد الفرائض الخمس",
                 keywords = "تعقيب تعقيبات صلاة فجر ظهر عصر مغرب عشاء",
                 icon = Icons.Filled.Spa,
-                lightBg = Color(0xFFE4F0D7),
-                darkBg = Color(0xFF24341E),
-                lightIcon = Color(0xFF456D24),
-                darkIcon = Color(0xFFB1D988),
+                lightBg = roseLightBg,
+                darkBg = roseDarkBg,
+                lightIcon = roseLightIcon,
+                darkIcon = roseDarkIcon,
                 tag = "sec_taqibat",
                 onClick = { onOpenDuas("taqibat") }
             ),
@@ -232,10 +248,10 @@ fun SectionsScreen(
                 subtitle = "أعمال رجب وشعبان وليالي القدر",
                 keywords = "اعمال شهور رجب شعبان رمضان ليلة القدر محرم",
                 icon = Icons.Filled.HistoryEdu,
-                lightBg = Color(0xFFDFEAFA),
-                darkBg = Color(0xFF1F2D40),
-                lightIcon = Color(0xFF2B5994),
-                darkIcon = Color(0xFF92BFFA),
+                lightBg = lapisLightBg,
+                darkBg = lapisDarkBg,
+                lightIcon = lapisLightIcon,
+                darkIcon = lapisDarkIcon,
                 tag = "sec_acts",
                 onClick = { onOpenDuas("months") }
             ),
@@ -244,10 +260,10 @@ fun SectionsScreen(
                 subtitle = "تسبيح خاشع ووضع المسجد",
                 keywords = "مسبحة تسبيح الزهراء سبحة عداد ذكر صامت",
                 icon = Icons.Filled.TouchApp,
-                lightBg = Color(0xFFEEE0F5),
-                darkBg = Color(0xFF2F2338),
-                lightIcon = Color(0xFF6B3C85),
-                darkIcon = Color(0xFFD1A8E8),
+                lightBg = roseLightBg,
+                darkBg = roseDarkBg,
+                lightIcon = roseLightIcon,
+                darkIcon = roseDarkIcon,
                 tag = "sec_tasbeeh",
                 onClick = onOpenTasbeeh
             )
@@ -261,10 +277,10 @@ fun SectionsScreen(
                 subtitle = "أذان دقيق و٧٢٠٠ مدينة بدون نت",
                 keywords = "صلاة مواقيت اذان فجر ظهر مغرب مؤذن مدن",
                 icon = Icons.Filled.AccessTime,
-                lightBg = Color(0xFFD5F1E6),
-                darkBg = Color(0xFF17382D),
-                lightIcon = Color(0xFF0B6B51),
-                darkIcon = Color(0xFF6CE5BA),
+                lightBg = jadeLightBg,
+                darkBg = jadeDarkBg,
+                lightIcon = jadeLightIcon,
+                darkIcon = jadeDarkIcon,
                 tag = "sec_prayers",
                 onClick = onOpenPrayerTimes
             ),
@@ -273,10 +289,10 @@ fun SectionsScreen(
                 subtitle = "هجري وميلادي، القمر والمناسبات",
                 keywords = "تقويم هجري ميلادي تاريخ مناسبات قمر هلال محول",
                 icon = Icons.Filled.CalendarMonth,
-                lightBg = Color(0xFFF6E9D6),
-                darkBg = Color(0xFF342A1E),
-                lightIcon = Color(0xFF8C5D24),
-                darkIcon = Color(0xFFE7C28D),
+                lightBg = goldLightBg,
+                darkBg = goldDarkBg,
+                lightIcon = goldLightIcon,
+                darkIcon = goldDarkIcon,
                 tag = "sec_calendar",
                 badge = "مطوّر",
                 onClick = onOpenCalendar
@@ -286,10 +302,10 @@ fun SectionsScreen(
                 subtitle = "بوصلة حقيقية وواقع معزز AR",
                 keywords = "قبلة اتجاه بوصلة كعبة واقع معزز كاميرا",
                 icon = Icons.Filled.Explore,
-                lightBg = Color(0xFFE3E5F8),
-                darkBg = Color(0xFF242740),
-                lightIcon = Color(0xFF42489C),
-                darkIcon = Color(0xFFA6ACFA),
+                lightBg = lapisLightBg,
+                darkBg = lapisDarkBg,
+                lightIcon = lapisLightIcon,
+                darkIcon = lapisDarkIcon,
                 tag = "sec_qibla",
                 onClick = onOpenQibla
             ),
@@ -298,10 +314,10 @@ fun SectionsScreen(
                 subtitle = "مستشعر السجود التلقائي",
                 keywords = "ركعات ركع سجود عداد صلاة حساس قرب",
                 icon = Icons.Filled.FormatListNumbered,
-                lightBg = Color(0xFFD9EDF4),
-                darkBg = Color(0xFF1D323A),
-                lightIcon = Color(0xFF1B657D),
-                darkIcon = Color(0xFF83CCE3),
+                lightBg = lapisLightBg,
+                darkBg = lapisDarkBg,
+                lightIcon = lapisLightIcon,
+                darkIcon = lapisDarkIcon,
                 tag = "sec_rakaat",
                 onClick = onOpenRakaat
             ),
@@ -310,10 +326,10 @@ fun SectionsScreen(
                 subtitle = "٥٧٠ تلاوة للتحميل ومعادل EQ",
                 keywords = "صوت صوتيات استوديو تلاوات تحميل بدون نت معادل اذاعة",
                 icon = Icons.Filled.GraphicEq,
-                lightBg = Color(0xFFD2F3EC),
-                darkBg = Color(0xFF163B34),
-                lightIcon = Color(0xFF0A6E58),
-                darkIcon = Color(0xFF6EF0CC),
+                lightBg = jadeLightBg,
+                darkBg = jadeDarkBg,
+                lightIcon = jadeLightIcon,
+                darkIcon = jadeDarkIcon,
                 tag = "sec_audio_studio",
                 badge = "بدون نت",
                 onClick = onOpenAudioStudio
@@ -323,10 +339,10 @@ fun SectionsScreen(
                 subtitle = "سجل يومي وحساب صلوات القضاء",
                 keywords = "فرائض فرائضي قضاء دين صلاة متابعة يومية",
                 icon = Icons.Filled.CheckCircle,
-                lightBg = Color(0xFFF7DDE6),
-                darkBg = Color(0xFF38222B),
-                lightIcon = Color(0xFF943B5C),
-                darkIcon = Color(0xFFED9EB9),
+                lightBg = roseLightBg,
+                darkBg = roseDarkBg,
+                lightIcon = roseLightIcon,
+                darkIcon = roseDarkIcon,
                 tag = "sec_faraidi",
                 onClick = onOpenFaraidi
             ),
@@ -335,10 +351,10 @@ fun SectionsScreen(
                 subtitle = "تنظيم ٣٠ جزءاً لختم المصحف",
                 keywords = "ختمة ختمات اجزاء جزء قران متابعة",
                 icon = Icons.Filled.VolunteerActivism,
-                lightBg = Color(0xFFDCF2E6),
-                darkBg = Color(0xFF19362B),
-                lightIcon = Color(0xFF116D4F),
-                darkIcon = Color(0xFF72E0B5),
+                lightBg = jadeLightBg,
+                darkBg = jadeDarkBg,
+                lightIcon = jadeLightIcon,
+                darkIcon = jadeDarkIcon,
                 tag = "sec_khatmah",
                 onClick = onOpenKhatmah
             ),
@@ -347,10 +363,10 @@ fun SectionsScreen(
                 subtitle = "أضف أورادك وأدعيتك اليومية",
                 keywords = "اذكاري اوراد خاص مخصص دعاء يومي",
                 icon = Icons.Filled.AutoAwesome,
-                lightBg = Color(0xFFD4EFEA),
-                darkBg = Color(0xFF1B3632),
-                lightIcon = Color(0xFF126E62),
-                darkIcon = Color(0xFF76DEC9),
+                lightBg = goldLightBg,
+                darkBg = goldDarkBg,
+                lightIcon = goldLightIcon,
+                darkIcon = goldDarkIcon,
                 tag = "sec_my_adhkar",
                 onClick = { onOpenAdhkar(1) }
             )
@@ -364,10 +380,10 @@ fun SectionsScreen(
                 subtitle = "أوقات الإمساك والإفطار وليالي القدر",
                 keywords = "رمضان امساكية صيام افطار سحور ليلة القدر",
                 icon = Icons.Filled.NightsStay,
-                lightBg = Color(0xFFEEE0F5),
-                darkBg = Color(0xFF2F2338),
-                lightIcon = Color(0xFF6B3C85),
-                darkIcon = Color(0xFFD1A8E8),
+                lightBg = roseLightBg,
+                darkBg = roseDarkBg,
+                lightIcon = roseLightIcon,
+                darkIcon = roseDarkIcon,
                 tag = "sec_ramadan",
                 onClick = onOpenRamadan
             ),
@@ -376,10 +392,10 @@ fun SectionsScreen(
                 subtitle = "مناسك الحج والعمرة والأدعية",
                 keywords = "حج عمرة مناسك مكة كعبة طواف سعي عرفة",
                 icon = Icons.Filled.Mosque,
-                lightBg = Color(0xFFD5F1E6),
-                darkBg = Color(0xFF17382D),
-                lightIcon = Color(0xFF0B6B51),
-                darkIcon = Color(0xFF6CE5BA),
+                lightBg = jadeLightBg,
+                darkBg = jadeDarkBg,
+                lightIcon = jadeLightIcon,
+                darkIcon = jadeDarkIcon,
                 tag = "sec_hajj",
                 onClick = onOpenHajj
             ),
@@ -388,10 +404,10 @@ fun SectionsScreen(
                 subtitle = "تخصيص واجهة الرئيسية والويدجت",
                 keywords = "بلوكنات تخصيص ويدجت واجهة متجر بطاقات",
                 icon = Icons.Filled.Widgets,
-                lightBg = Color(0xFFDFEAFA),
-                darkBg = Color(0xFF1E2D40),
-                lightIcon = Color(0xFF1D5D9B),
-                darkIcon = Color(0xFF8CC4FF),
+                lightBg = lapisLightBg,
+                darkBg = lapisDarkBg,
+                lightIcon = lapisLightIcon,
+                darkIcon = lapisDarkIcon,
                 tag = "sec_block_store",
                 onClick = onOpenBlockStore
             ),
@@ -400,10 +416,10 @@ fun SectionsScreen(
                 subtitle = "خلفيات إسلامية فائقة الدقة",
                 keywords = "خلفيات صور بطاقات مراقد كعبة قران مشاركة",
                 icon = Icons.Filled.Wallpaper,
-                lightBg = Color(0xFFF4E8D9),
-                darkBg = Color(0xFF332920),
-                lightIcon = Color(0xFF7D5935),
-                darkIcon = Color(0xFFE3C29F),
+                lightBg = goldLightBg,
+                darkBg = goldDarkBg,
+                lightIcon = goldLightIcon,
+                darkIcon = goldDarkIcon,
                 tag = "sec_wallpapers",
                 onClick = onOpenMedia
             )
@@ -416,10 +432,10 @@ fun SectionsScreen(
             subtitle = "عداد خطوات المشي، المراقد المقدسة، وآداب الزيارة",
             keywords = "دليل الزائر اربعين مشي كربلاء نجف كاظمية سامراء خطوات",
             icon = Icons.Filled.DirectionsWalk,
-            lightBg = Color(0xFFD9EDF4),
-            darkBg = Color(0xFF1D323A),
-            lightIcon = Color(0xFF1B657D),
-            darkIcon = Color(0xFF83CCE3),
+            lightBg = lapisLightBg,
+            darkBg = lapisDarkBg,
+            lightIcon = lapisLightIcon,
+            darkIcon = lapisDarkIcon,
             tag = "sec_arbaeen",
             onClick = onOpenVisitorGuide
         )
@@ -508,7 +524,7 @@ fun SectionsScreen(
                         }
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.58f)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
@@ -558,22 +574,8 @@ fun SectionsScreen(
                         },
                         singleLine = true,
                         shape = CircleShape,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                            unfocusedBorderColor = Color.Transparent
-                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .softNeumorphInset(
-                                cornerRadius = 28.dp,
-                                wellColor = wellColor,
-                                isDark = isDark,
-                                style = LocalUiSurfaceStyle.current,
-                                primaryAccent = MaterialTheme.colorScheme.primary,
-                                secondaryAccent = MaterialTheme.colorScheme.secondary
-                            )
                             .testTag("sections_search_input")
                     )
 

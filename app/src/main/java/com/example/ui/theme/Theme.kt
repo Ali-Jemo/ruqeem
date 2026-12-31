@@ -139,7 +139,7 @@ private val KarbalaRubyLightScheme = lightColorScheme(
     onTertiaryContainer = OnEmeraldContainerLight,
     background = RubyLightBg,
     onBackground = Color(0xFF211014),
-    surface = Color.White,
+    surface = Color(0xFFFAFBFB),
     onSurface = Color(0xFF211014),
     surfaceVariant = Color(0xFFF5E9EC),
     onSurfaceVariant = Color(0xFF6F535A),
@@ -185,7 +185,7 @@ private val NajafGoldLightScheme = lightColorScheme(
     onTertiary = Color.White,
     background = NajafLightBg,
     onBackground = Color(0xFF211A0E),
-    surface = Color.White,
+    surface = Color(0xFFFAFBFB),
     onSurface = Color(0xFF211A0E),
     surfaceVariant = Color(0xFFF4EDE0),
     onSurfaceVariant = Color(0xFF6E614B),
@@ -231,7 +231,7 @@ private val MadinahSageLightScheme = lightColorScheme(
     onTertiary = Color.White,
     background = SageLightBg,
     onBackground = Color(0xFF151E16),
-    surface = Color.White,
+    surface = Color(0xFFFAFBFB),
     onSurface = Color(0xFF151E16),
     surfaceVariant = Color(0xFFECF2EC),
     onSurfaceVariant = Color(0xFF566858),
@@ -277,7 +277,7 @@ private val AndalusTealLightScheme = lightColorScheme(
     onTertiary = Color.White,
     background = AndalusLightBg,
     onBackground = Color(0xFF0D1D20),
-    surface = Color.White,
+    surface = Color(0xFFFAFBFB),
     onSurface = Color(0xFF0D1D20),
     surfaceVariant = Color(0xFFE8F2F4),
     onSurfaceVariant = Color(0xFF4E666B),
@@ -323,7 +323,7 @@ private val BaghdadIndigoLightScheme = lightColorScheme(
     onTertiary = Color.White,
     background = IndigoLightBg,
     onBackground = Color(0xFF121526),
-    surface = Color.White,
+    surface = Color(0xFFFAFBFB),
     onSurface = Color(0xFF121526),
     surfaceVariant = Color(0xFFECEEF8),
     onSurfaceVariant = Color(0xFF565C7A),
@@ -369,7 +369,7 @@ private val DamascusRoseLightScheme = lightColorScheme(
     onTertiary = Color.White,
     background = RoseLightBg,
     onBackground = Color(0xFF21121A),
-    surface = Color.White,
+    surface = Color(0xFFFAFBFB),
     onSurface = Color(0xFF21121A),
     surfaceVariant = Color(0xFFF6EAF0),
     onSurfaceVariant = Color(0xFF705663),
@@ -415,7 +415,7 @@ private val DesertAmberLightScheme = lightColorScheme(
     onTertiary = Color.White,
     background = DesertLightBg,
     onBackground = Color(0xFF24160F),
-    surface = Color.White,
+    surface = Color(0xFFFAFBFB),
     onSurface = Color(0xFF24160F),
     surfaceVariant = Color(0xFFF6ECE5),
     onSurfaceVariant = Color(0xFF735D50),
@@ -461,7 +461,7 @@ private val KaabaObsidianLightScheme = lightColorScheme(
     onTertiary = Color.White,
     background = KiswahLightBg,
     onBackground = Color(0xFF141517),
-    surface = Color.White,
+    surface = Color(0xFFFAFBFB),
     onSurface = Color(0xFF141517),
     surfaceVariant = Color(0xFFEEEEEC),
     onSurfaceVariant = Color(0xFF5D6066),
@@ -507,7 +507,7 @@ private val NordicSlateLightScheme = lightColorScheme(
     onTertiary = Color.White,
     background = SlateLightBg,
     onBackground = Color(0xFF12171D),
-    surface = Color.White,
+    surface = Color(0xFFFAFBFB),
     onSurface = Color(0xFF12171D),
     surfaceVariant = Color(0xFFEDF0F4),
     onSurfaceVariant = Color(0xFF596573),
@@ -553,7 +553,7 @@ private val MidnightAmethystLightScheme = lightColorScheme(
     onTertiary = Color.White,
     background = AmethystLightBg,
     onBackground = Color(0xFF1A1124),
-    surface = Color.White,
+    surface = Color(0xFFFAFBFB),
     onSurface = Color(0xFF1A1124),
     surfaceVariant = Color(0xFFF1EBF7),
     onSurfaceVariant = Color(0xFF635473),
@@ -630,9 +630,9 @@ enum class PaletteStyle(
         categoryAr = "تراثي",
         swatchPrimary = EmeraldPrimary,
         swatchSecondary = GoldAntique,
-        heroDeep = Color(0xFF053F30),
-        heroMid = Color(0xFF0A6E52),
-        heroBright = Color(0xFF108E69)
+        heroDeep = Color(0xFF0B3B2E),
+        heroMid = Color(0xFF125A45),
+        heroBright = Color(0xFF1B7259)
     ),
     LAPIS_SUMERIAN(
         labelAr = "لازورد سومري",
@@ -640,9 +640,9 @@ enum class PaletteStyle(
         categoryAr = "رافديني",
         swatchPrimary = LapisPrimary,
         swatchSecondary = GoldAntique,
-        heroDeep = Color(0xFF0E2947),
-        heroMid = Color(0xFF1A4F85),
-        heroBright = Color(0xFF286EB3)
+        heroDeep = Color(0xFF122A44),
+        heroMid = Color(0xFF1E4874),
+        heroBright = Color(0xFF2E6196)
     ),
     KARBALA_RUBY(
         labelAr = "ياقوت كربلاء",
@@ -650,9 +650,9 @@ enum class PaletteStyle(
         categoryAr = "تراثي",
         swatchPrimary = RubyPrimary,
         swatchSecondary = GoldLight,
-        heroDeep = Color(0xFF4F0D1B),
-        heroMid = Color(0xFF84172C),
-        heroBright = Color(0xFFA8233C)
+        heroDeep = Color(0xFF471520),
+        heroMid = Color(0xFF6F2233),
+        heroBright = Color(0xFF8B3144)
     ),
     NAJAF_GOLD(
         labelAr = "ذهب النجف",
@@ -660,9 +660,9 @@ enum class PaletteStyle(
         categoryAr = "ملكي",
         swatchPrimary = NajafGoldPrimary,
         swatchSecondary = EmeraldPrimary,
-        heroDeep = Color(0xFF4F3407),
-        heroMid = Color(0xFF855A10),
-        heroBright = Color(0xFFB07B1C)
+        heroDeep = Color(0xFF473210),
+        heroMid = Color(0xFF6E4E1B),
+        heroBright = Color(0xFF8E6829)
     ),
     KAABA_OBSIDIAN(
         labelAr = "كسوة الكعبة",
@@ -670,9 +670,9 @@ enum class PaletteStyle(
         categoryAr = "ملكي",
         swatchPrimary = KiswahPrimary,
         swatchSecondary = KiswahGold,
-        heroDeep = Color(0xFF0C0D10),
-        heroMid = Color(0xFF1B1D22),
-        heroBright = Color(0xFF2C2F36)
+        heroDeep = Color(0xFF0F1013),
+        heroMid = Color(0xFF1D1F24),
+        heroBright = Color(0xFF2E3138)
     ),
     ANDALUS_TEAL(
         labelAr = "فيروز الأندلس",
@@ -680,9 +680,9 @@ enum class PaletteStyle(
         categoryAr = "تراثي",
         swatchPrimary = AndalusPrimary,
         swatchSecondary = AndalusSecondary,
-        heroDeep = Color(0xFF073A42),
-        heroMid = Color(0xFF0D6270),
-        heroBright = Color(0xFF148598)
+        heroDeep = Color(0xFF0E383F),
+        heroMid = Color(0xFF175863),
+        heroBright = Color(0xFF227280)
     ),
     MADINAH_SAGE(
         labelAr = "زيتون المدينة",
@@ -690,9 +690,9 @@ enum class PaletteStyle(
         categoryAr = "هادئ",
         swatchPrimary = SagePrimary,
         swatchSecondary = GoldAntique,
-        heroDeep = Color(0xFF213624),
-        heroMid = Color(0xFF395B3E),
-        heroBright = Color(0xFF4F7B55)
+        heroDeep = Color(0xFF223525),
+        heroMid = Color(0xFF36523A),
+        heroBright = Color(0xFF4A6E4F)
     ),
     BAGHDAD_INDIGO(
         labelAr = "نيلي بغداد",
@@ -700,9 +700,9 @@ enum class PaletteStyle(
         categoryAr = "رافديني",
         swatchPrimary = IndigoPrimary,
         swatchSecondary = GoldLight,
-        heroDeep = Color(0xFF19204F),
-        heroMid = Color(0xFF2E3A85),
-        heroBright = Color(0xFF4554B0)
+        heroDeep = Color(0xFF1C234B),
+        heroMid = Color(0xFF2F3A75),
+        heroBright = Color(0xFF445196)
     ),
     DAMASCUS_ROSE(
         labelAr = "ورد دمشقي",
@@ -710,9 +710,9 @@ enum class PaletteStyle(
         categoryAr = "عصري",
         swatchPrimary = RosePrimary,
         swatchSecondary = GoldAntique,
-        heroDeep = Color(0xFF521834),
-        heroMid = Color(0xFF832D56),
-        heroBright = Color(0xFFA83E70)
+        heroDeep = Color(0xFF4A1D33),
+        heroMid = Color(0xFF70304F),
+        heroBright = Color(0xFF8C4366)
     ),
     DESERT_AMBER(
         labelAr = "رمال البادية",
@@ -720,9 +720,9 @@ enum class PaletteStyle(
         categoryAr = "هادئ",
         swatchPrimary = DesertPrimary,
         swatchSecondary = GoldLight,
-        heroDeep = Color(0xFF592711),
-        heroMid = Color(0xFF8F401C),
-        heroBright = Color(0xFFB5582C)
+        heroDeep = Color(0xFF4F2816),
+        heroMid = Color(0xFF7A3F23),
+        heroBright = Color(0xFF985535)
     ),
     MIDNIGHT_AMETHYST(
         labelAr = "جمشت ليلي",
@@ -730,9 +730,9 @@ enum class PaletteStyle(
         categoryAr = "عصري",
         swatchPrimary = AmethystPrimary,
         swatchSecondary = GoldLight,
-        heroDeep = Color(0xFF331454),
-        heroMid = Color(0xFF56268A),
-        heroBright = Color(0xFF743BB0)
+        heroDeep = Color(0xFF31194B),
+        heroMid = Color(0xFF4E2A75),
+        heroBright = Color(0xFF673E94)
     ),
     NORDIC_SLATE(
         labelAr = "رمادي سويسري",
@@ -740,9 +740,9 @@ enum class PaletteStyle(
         categoryAr = "عصري",
         swatchPrimary = SlatePrimary,
         swatchSecondary = SlateSecondary,
-        heroDeep = Color(0xFF1D242C),
-        heroMid = Color(0xFF323E4B),
-        heroBright = Color(0xFF485869)
+        heroDeep = Color(0xFF1E252D),
+        heroMid = Color(0xFF313C49),
+        heroBright = Color(0xFF455464)
     );
 
     fun colorScheme(darkTheme: Boolean, amoled: Boolean = false): ColorScheme {
