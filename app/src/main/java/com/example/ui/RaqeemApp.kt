@@ -689,7 +689,7 @@ private fun MainTabsShell(
                     .raqeemBackdropBlur(
                         shape = RoundedCornerShape(0.dp),
                         tintColor = MaterialTheme.colorScheme.surface,
-                        tintAlpha = if (isDark) 0.52f else 0.68f,
+                        tintAlpha = if (isDark) 0.80f else 0.86f,
                         preferOverlaySource = false
                     )
                     .statusBarsPadding()
@@ -1072,28 +1072,28 @@ private fun CenterAudioTabEmblem(
     audioStateFlow: StateFlow<AudioPlaybackState>
 ) {
     val audioState by audioStateFlow.collectAsStateWithLifecycle()
-    val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = colorScheme.background.luminance() < 0.3f
+    val primary = colorScheme.primary
+    val secondary = colorScheme.secondary
     val isLive = audioState.isPlaying
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(width = 48.dp, height = 30.dp)
-            .raqeemBackdropBlur(
-                shape = RoundedCornerShape(15.dp),
-                tintColor = if (isLive) primary else primary,
-                tintAlpha = if (isLive) 0.84f else 0.18f,
-                preferOverlaySource = true
-            )
+            .size(width = 46.dp, height = 30.dp)
+            .clip(RoundedCornerShape(15.dp))
             .background(
-                Brush.horizontalGradient(
-                    if (isLive) {
-                        listOf(primary.copy(alpha = 0.86f), secondary.copy(alpha = 0.78f))
-                    } else {
-                        listOf(primary.copy(alpha = 0.14f), secondary.copy(alpha = 0.10f))
-                    }
-                )
+                if (isLive) {
+                    Brush.horizontalGradient(listOf(primary.copy(alpha = 0.92f), secondary.copy(alpha = 0.86f)))
+                } else {
+                    Brush.horizontalGradient(
+                        listOf(
+                            colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.72f else 0.78f),
+                            colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.58f else 0.68f)
+                        )
+                    )
+                }
             )
     ) {
         if (isLive) {
@@ -1106,7 +1106,7 @@ private fun CenterAudioTabEmblem(
             Icon(
                 imageVector = Icons.Filled.GraphicEq,
                 contentDescription = "الصوتيات",
-                tint = primary,
+                tint = colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -1122,6 +1122,7 @@ private fun RaqeemBottomNavBar(
     onOpenAudioStudio: () -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
+    val audioState by audioStateFlow.collectAsStateWithLifecycle()
     val labelStyle = if (metrics.isNarrowPhone || metrics.isLargeFont) {
         MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
     } else {
@@ -1134,7 +1135,7 @@ private fun RaqeemBottomNavBar(
             .raqeemBackdropBlur(
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                 tintColor = MaterialTheme.colorScheme.surface,
-                tintAlpha = if (isDark) 0.46f else 0.64f,
+                tintAlpha = if (isDark) 0.82f else 0.88f,
                 preferOverlaySource = true
             )
     ) {
@@ -1145,6 +1146,11 @@ private fun RaqeemBottomNavBar(
             RaqeemTab.entries.forEachIndexed { idx, tab ->
                 // Center flagship Audio Studio tab right in the prime thumb slot of Raqeem!
                 if (idx == 2) {
+                    val audioAccentColor = if (audioState.isPlaying) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                     NavigationBarItem(
                         selected = false,
                         onClick = onOpenAudioStudio,
@@ -1155,18 +1161,18 @@ private fun RaqeemBottomNavBar(
                             Text(
                                 text = "الصوتيات",
                                 style = labelStyle,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = if (audioState.isPlaying) FontWeight.Bold else FontWeight.Medium,
+                                color = audioAccentColor,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
                         },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            unselectedIconColor = MaterialTheme.colorScheme.primary,
-                            unselectedTextColor = MaterialTheme.colorScheme.primary,
+                            selectedIconColor = audioAccentColor,
+                            selectedTextColor = audioAccentColor,
+                            unselectedIconColor = audioAccentColor,
+                            unselectedTextColor = audioAccentColor,
                             indicatorColor = Color.Transparent
                         ),
                         modifier = Modifier.testTag("nav_tab_audio_studio")

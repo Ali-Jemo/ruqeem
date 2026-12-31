@@ -203,7 +203,9 @@ class RaqeemFullSystemAuditTest {
             assertTrue("Light background too dark for ${palette.name}", light.background.luminance() > 0.70f)
             assertFalse("Light surface should be warm matte, not glaring #FFFFFF for ${palette.name}", light.surface == Color.White)
             assertTrue("Dark background too bright for ${palette.name}", dark.background.luminance() < 0.25f)
+            assertTrue("Dark surface must visibly elevate above background for ${palette.name}", dark.surface.luminance() > dark.background.luminance() + 0.004f)
             assertEquals("AMOLED background must be pure #000000 for ${palette.name}", Color(0xFF000000), amoled.background)
+            assertTrue("AMOLED surface must be visibly elevated above pure black for ${palette.name}", amoled.surface.luminance() > 0.007f)
             assertTrue("Palette subtitle blank for ${palette.name}", palette.subtitleAr.isNotBlank())
         }
 

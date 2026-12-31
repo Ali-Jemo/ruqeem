@@ -682,8 +682,11 @@ fun PrayerTimesScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .background(
-                                                    if (isNext) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                                                    else Color.Transparent
+                                                    if (isNext) {
+                                                        MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.20f else 0.12f)
+                                                    } else {
+                                                        Color.Transparent
+                                                    }
                                                 )
                                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                                             verticalAlignment = Alignment.CenterVertically,

@@ -253,13 +253,13 @@ fun Modifier.softNeumorphBevel(
         }
 
         UiSurfaceStyle.SOFT_NEUMORPH -> {
-            val softBase = if (backdropBlurred) Color.Transparent else surfaceColor.copy(alpha = if (isDark) 0.56f else 0.68f)
+            val softBase = if (backdropBlurred) Color.Transparent else surfaceColor.copy(alpha = if (isDark) 0.72f else 0.76f)
             val sheenBrush = Brush.linearGradient(
                 colors = if (isDark) {
                     listOf(
-                        Color.White.copy(alpha = 0.055f),
+                        Color.White.copy(alpha = 0.065f),
                         Color.Transparent,
-                        Color.Black.copy(alpha = 0.11f)
+                        Color.White.copy(alpha = 0.02f)
                     )
                 } else {
                     listOf(
@@ -299,14 +299,14 @@ fun Modifier.softNeumorphInset(
 
     when (style) {
         UiSurfaceStyle.CRISP_FLAT, UiSurfaceStyle.ARCHITECTURAL_SHARP -> {
-            val fill = wellColor.copy(alpha = if (isDark) 0.48f else 0.62f)
+            val fill = wellColor.copy(alpha = if (isDark) 0.72f else 0.78f)
             onDrawBehind {
                 drawRoundRect(color = fill, cornerRadius = corner)
             }
         }
 
         UiSurfaceStyle.FROSTED_GLASS -> {
-            val glassWell = wellColor.copy(alpha = if (isDark) 0.42f else 0.56f)
+            val glassWell = wellColor.copy(alpha = if (isDark) 0.66f else 0.72f)
             onDrawBehind {
                 drawRoundRect(color = glassWell, cornerRadius = corner)
             }
@@ -315,8 +315,8 @@ fun Modifier.softNeumorphInset(
         UiSurfaceStyle.NEON_AURA -> {
             val auraWell = Brush.horizontalGradient(
                 listOf(
-                    wellColor.copy(alpha = if (isDark) 0.50f else 0.62f),
-                    lerp(wellColor, primaryAccent, 0.08f).copy(alpha = if (isDark) 0.50f else 0.62f)
+                    wellColor.copy(alpha = if (isDark) 0.72f else 0.78f),
+                    lerp(wellColor, primaryAccent, 0.08f).copy(alpha = if (isDark) 0.72f else 0.78f)
                 )
             )
             onDrawBehind {
@@ -325,19 +325,19 @@ fun Modifier.softNeumorphInset(
         }
 
         UiSurfaceStyle.ROYAL_ORNATE -> {
-            val royalWell = lerp(wellColor, Color(0xFFB88A36), 0.05f).copy(alpha = if (isDark) 0.52f else 0.64f)
+            val royalWell = lerp(wellColor, Color(0xFFB88A36), 0.05f).copy(alpha = if (isDark) 0.74f else 0.78f)
             onDrawBehind {
                 drawRoundRect(color = royalWell, cornerRadius = corner)
             }
         }
 
         UiSurfaceStyle.SOFT_NEUMORPH, UiSurfaceStyle.PILLOW_PLUSH -> {
-            val baseWell = wellColor.copy(alpha = if (isDark) 0.48f else 0.62f)
+            val baseWell = wellColor.copy(alpha = if (isDark) 0.72f else 0.78f)
             val depthGradient = Brush.verticalGradient(
                 colors = if (isDark) {
-                    listOf(Color.Black.copy(alpha = 0.16f), Color.Transparent)
+                    listOf(Color.White.copy(alpha = 0.04f), Color.Transparent)
                 } else {
-                    listOf(primaryAccent.copy(alpha = 0.045f), Color.Transparent)
+                    listOf(primaryAccent.copy(alpha = 0.06f), Color.Transparent)
                 },
                 startY = 0f,
                 endY = size.height * 0.48f
@@ -473,7 +473,7 @@ fun SoftNeumorphCard(
         .raqeemBackdropBlur(
             shape = shape,
             tintColor = surfaceColor,
-            tintAlpha = if (isDark) 0.54f else 0.70f,
+            tintAlpha = if (isDark) 0.74f else 0.78f,
             preferOverlaySource = false,
             specularHighlight = surfaceStyle != UiSurfaceStyle.FROSTED_GLASS
         )
@@ -733,7 +733,7 @@ fun FloatingSanctuaryAudioPill(
                     .raqeemBackdropBlur(
                         shape = pillShape,
                         tintColor = pillStart,
-                        tintAlpha = if (isDark) 0.48f else 0.64f,
+                        tintAlpha = if (isDark) 0.78f else 0.84f,
                         preferOverlaySource = true
                     )
                     .background(

@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -758,26 +760,26 @@ private fun MushafBentoBanner(
         shadowElevation = 4.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .height(146.dp)
+            .heightIn(min = 178.dp)
             .pressBounce(interactionSource, pressedScale = 0.985f)
             .testTag("spot_quran")
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxWidth()) {
             RaqeemAsyncImage(
                 resId = R.drawable.img_wallpaper_quran_1798542812053,
                 contentDescription = "المصحف الشريف",
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.matchParentSize()
             )
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .matchParentSize()
                     .background(
                         Brush.horizontalGradient(
                             colorStops = arrayOf(
-                                0.0f to Color(0xEC031B15),
-                                0.58f to Color(0xC904251D),
-                                1.0f to Color(0x7004251D)
+                                0.0f to Color(0xF0031B15),
+                                0.58f to Color(0xD204251D),
+                                1.0f to Color(0x8804251D)
                             )
                         )
                     )
@@ -785,45 +787,46 @@ private fun MushafBentoBanner(
 
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .padding(16.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xAA062920),
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xB805241C))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
                             text = "١١٤ سورة • ٦٠٤ صفحات بدون إنترنت",
                             style = MaterialTheme.typography.labelSmall,
-                            color = GoldLight,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            color = Color(0xFFE6CC87),
+                            fontWeight = FontWeight.Bold
                         )
                     }
                     Box(
                         modifier = Modifier
                             .size(30.dp)
                             .clip(CircleShape)
-                            .background(GoldLight.copy(alpha = 0.22f)),
+                            .background(Color(0xFFE6CC87).copy(alpha = 0.20f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                             contentDescription = null,
-                            tint = GoldLight,
+                            tint = Color(0xFFE6CC87),
                             modifier = Modifier.size(18.dp)
                         )
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
                             text = "المصحف الشريف والتفسير الميسّر",
                             style = MaterialTheme.typography.titleLarge.copy(
@@ -838,37 +841,43 @@ private fun MushafBentoBanner(
                         Text(
                             text = "تصفّح مصحف المدينة كاملاً مع بحث فوري في ٦٢٣٦ آية",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = Color.White.copy(alpha = 0.88f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Surface(
-                            onClick = onOpenMushaf,
-                            shape = CircleShape,
-                            color = GoldLight
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color(0xFFD9BC72))
+                                .clickable(onClick = onOpenMushaf)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "فتح المصحف",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = EmeraldDeep,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF072B20),
+                                maxLines = 1
                             )
                         }
-                        Surface(
-                            onClick = onOpenQuranIndex,
-                            shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.18f),
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.18f))
+                                .clickable(onClick = onOpenQuranIndex)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "فهرس السور والبحث",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
                                 color = Color.White,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                maxLines = 1
                             )
                         }
                     }
@@ -897,7 +906,8 @@ private fun BentoArtworkTile(
         color = Color(0xFF071A15),
         shadowElevation = 3.dp,
         modifier = modifier
-            .height(118.dp)
+            .heightIn(min = 122.dp)
+            .height(122.dp)
             .pressBounce(interactionSource, pressedScale = 0.975f)
             .testTag(tag)
     ) {
@@ -922,19 +932,19 @@ private fun BentoArtworkTile(
                     )
             )
 
-            Surface(
-                shape = CircleShape,
-                color = Color(0xAA06241C),
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(9.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xB806241C))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(
                     text = badgeAr,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = GoldLight,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    color = Color(0xFFE6CC87),
+                    fontWeight = FontWeight.Bold
                 )
             }
 
@@ -959,7 +969,7 @@ private fun BentoArtworkTile(
                 Text(
                     text = subtitleAr,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                    color = Color.White.copy(alpha = 0.84f),
+                    color = Color.White.copy(alpha = 0.86f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -984,7 +994,8 @@ private fun PilgrimageWideBanner(
         shadowElevation = 3.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .height(104.dp)
+            .heightIn(min = 110.dp)
+            .height(110.dp)
             .pressBounce(interactionSource, pressedScale = 0.985f)
             .testTag("sec_arbaeen")
     ) {

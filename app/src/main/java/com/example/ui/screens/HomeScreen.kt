@@ -1447,7 +1447,7 @@ private fun CompactFivePrayersStrip(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.background.luminance() < 0.3f
-    val wellColor = if (isDark) colorScheme.surfaceVariant.copy(alpha = 0.65f) else colorScheme.surfaceVariant
+    val wellColor = if (isDark) colorScheme.surface else colorScheme.surfaceVariant
     val activePillColor = if (isDark) colorScheme.primaryContainer else colorScheme.surface
 
     val fivePrayerTimes = remember(prayerState.todayTimings) {
@@ -1523,7 +1523,7 @@ private fun CompactFivePrayersStrip(
                     Text(
                         text = prayer.titleAr,
                         style = prayerTitleStyle,
-                        color = if (isNext) colorScheme.primary else colorScheme.onSurfaceVariant,
+                        color = if (isNext) colorScheme.primary else colorScheme.onSurface.copy(alpha = 0.78f),
                         fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false,
@@ -2276,7 +2276,7 @@ private fun HomeAudioShowcaseCard(
                 Surface(
                     onClick = { onOpenAudioSearch("", true) },
                     shape = CircleShape,
-                    color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.56f else 0.65f),
+                    color = colorScheme.surfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(42.dp)
@@ -2315,7 +2315,7 @@ private fun HomeAudioShowcaseCard(
                         Surface(
                             onClick = { onOpenAudioSearch(topic, false) },
                             shape = CircleShape,
-                            color = colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.55f),
+                            color = colorScheme.surfaceVariant,
                         ) {
                             Text(
                                 text = topic,

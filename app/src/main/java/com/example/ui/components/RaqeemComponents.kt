@@ -244,7 +244,7 @@ fun RaqeemSubScreenTopBar(
             .raqeemBackdropBlur(
                 shape = RoundedCornerShape(0.dp),
                 tintColor = MaterialTheme.colorScheme.surface,
-                tintAlpha = if (isDark) 0.52f else 0.68f,
+                tintAlpha = if (isDark) 0.78f else 0.84f,
                 preferOverlaySource = false
             )
     ) {
@@ -417,7 +417,7 @@ fun QuickToolTile(
                 .raqeemBackdropBlur(
                     shape = shape,
                     tintColor = MaterialTheme.colorScheme.surface,
-                    tintAlpha = if (isDark) 0.52f else 0.68f,
+                    tintAlpha = if (isDark) 0.74f else 0.78f,
                     preferOverlaySource = false
                 )
                 .background(
@@ -601,7 +601,7 @@ fun SectionCircleIconTile(
                     .raqeemBackdropBlur(
                         shape = circleShape,
                         tintColor = tintBg,
-                        tintAlpha = if (isDark) 0.48f else 0.66f,
+                        tintAlpha = if (isDark) 0.72f else 0.78f,
                         preferOverlaySource = false
                     )
                     .softNeumorphCircle(
@@ -658,7 +658,7 @@ fun GroupedSettingsCard(
             .raqeemBackdropBlur(
                 shape = shape,
                 tintColor = colorScheme.surface,
-                tintAlpha = if (isDark) 0.54f else 0.70f,
+                tintAlpha = if (isDark) 0.74f else 0.78f,
                 preferOverlaySource = false,
                 specularHighlight = surfaceStyle != UiSurfaceStyle.FROSTED_GLASS
             )

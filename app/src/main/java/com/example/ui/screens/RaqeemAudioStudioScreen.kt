@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -386,6 +387,7 @@ fun RaqeemAudioStudioScreen(
                 label = "mochy_studio_tab_switch",
                 modifier = Modifier
                     .fillMaxSize()
+                    .statusBarsPadding()
                     .widthIn(max = metrics.contentMaxWidth)
             ) { tab ->
                 when (tab) {
@@ -901,7 +903,7 @@ private fun MochyFloatingBottomChrome(
                 .raqeemBackdropBlur(
                     shape = CircleShape,
                     tintColor = navTint,
-                    tintAlpha = if (isDark) 0.46f else 0.64f,
+                    tintAlpha = if (isDark) 0.82f else 0.88f,
                     preferOverlaySource = true
                 )
                 .padding(4.dp)

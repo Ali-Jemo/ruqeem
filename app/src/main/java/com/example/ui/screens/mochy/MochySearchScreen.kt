@@ -364,7 +364,6 @@ fun MochySearchTab(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
                 .padding(horizontal = 20.dp)
         ) {
             AnimatedVisibility(
@@ -2283,10 +2282,10 @@ private fun MochySearchPillField(
 
     val bgColor by animateColorAsState(
         targetValue = when {
-            isFocused && isDark -> colorScheme.surfaceVariant.copy(alpha = 0.88f)
+            isFocused && isDark -> colorScheme.surfaceVariant
             isFocused -> colorScheme.surface
-            isDark -> Color(0xFF141416)
-            else -> colorScheme.surfaceVariant.copy(alpha = 0.76f)
+            isDark -> colorScheme.surfaceVariant
+            else -> colorScheme.surface
         },
         animationSpec = tween(180),
         label = "searchPillBg"
@@ -2541,17 +2540,17 @@ private fun MochyMoodCategoryTile(
     val interactionSource = remember { MutableInteractionSource() }
 
     val startTint = if (isDark) {
-        lerp(colorScheme.surface, accent, 0.42f)
+        lerp(Color(0xFF1D242B), accent, 0.28f)
     } else {
-        lerp(colorScheme.surface, accent, 0.16f)
+        lerp(Color(0xFFFCFDFC), accent, 0.11f)
     }
     val endTint = if (isDark) {
-        lerp(Color(0xFF0E1115), accent, 0.72f)
+        lerp(Color(0xFF161C22), accent, 0.46f)
     } else {
-        lerp(colorScheme.surfaceVariant, accent, 0.36f)
+        lerp(Color(0xFFF3F6F5), accent, 0.24f)
     }
-    val titleColor = if (isDark) Color.White else lerp(colorScheme.onSurface, accent, 0.25f)
-    val subtitleColor = if (isDark) Color.White.copy(alpha = 0.76f) else colorScheme.onSurfaceVariant
+    val titleColor = if (isDark) Color.White else lerp(Color(0xFF121D1A), accent, 0.34f)
+    val subtitleColor = if (isDark) Color.White.copy(alpha = 0.84f) else Color(0xFF3E4E49)
 
     Surface(
         onClick = onClick,

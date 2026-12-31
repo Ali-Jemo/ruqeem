@@ -809,9 +809,9 @@ private class RaqeemBackdropBlurNode(
         val resolvedAlpha = if (tintAlpha >= 0f) {
             tintAlpha
         } else if (isDark) {
-            0.46f
+            0.68f
         } else {
-            0.62f
+            0.74f
         }
 
         clipPath(cachedPath) {
@@ -883,17 +883,17 @@ private class RaqeemBackdropBlurNode(
                 drawRect(color = resolvedTint.copy(alpha = resolvedAlpha))
             }
 
-            // Subtle optical glass sheen (gentle top light + restful clear center + soft depth)
+            // Even optical glass sheen: gentle top catch-light + clean body (never blackens dark cards!)
             if (specularHighlight) {
-                val topSheen = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.24f)
-                val bottomDepth = if (isDark) Color.Black.copy(alpha = 0.10f) else glass.primary.copy(alpha = 0.03f)
+                val topSheen = if (isDark) Color.White.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.22f)
+                val bottomSheen = if (isDark) Color.White.copy(alpha = 0.025f) else glass.primary.copy(alpha = 0.025f)
                 drawRect(
                     brush = Brush.verticalGradient(
                         colorStops = arrayOf(
                             0.0f to topSheen,
-                            0.24f to Color.Transparent,
+                            0.26f to Color.Transparent,
                             0.78f to Color.Transparent,
-                            1.0f to bottomDepth
+                            1.0f to bottomSheen
                         )
                     )
                 )
@@ -936,9 +936,9 @@ fun RaqeemBlurButton(
         else -> if (isDark) colorScheme.surfaceVariant else colorScheme.surface
     }
     val tintAlpha = when {
-        !enabled -> 0.32f
-        emphasized -> if (isDark) 0.76f else 0.84f
-        else -> if (isDark) 0.46f else 0.62f
+        !enabled -> 0.40f
+        emphasized -> if (isDark) 0.84f else 0.88f
+        else -> if (isDark) 0.68f else 0.74f
     }
     val contentColor = when {
         !enabled -> colorScheme.onSurface.copy(alpha = 0.45f)
@@ -1058,9 +1058,9 @@ fun RaqeemBlurChip(
         label = "blurChipTint"
     )
     val tintAlpha = if (selected) {
-        if (isDark) 0.78f else 0.86f
+        if (isDark) 0.84f else 0.88f
     } else {
-        if (isDark) 0.46f else 0.64f
+        if (isDark) 0.68f else 0.74f
     }
     val fgColor = if (selected) Color.White else colorScheme.onSurface
 

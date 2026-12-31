@@ -1429,7 +1429,7 @@ fun MochyMiniPlayerPill(
             .raqeemBackdropBlur(
                 shape = pillShape,
                 tintColor = pillTint,
-                tintAlpha = if (isDark) 0.56f else 0.68f,
+                tintAlpha = if (isDark) 0.84f else 0.90f,
                 preferOverlaySource = true
             )
             .clickable(onClick = onExpand)

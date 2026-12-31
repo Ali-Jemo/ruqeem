@@ -593,49 +593,109 @@ fun RaqeemGlassSurface(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable () -> Unit
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    if (color == Color.Transparent || color.alpha <= 0.01f) {
-        androidx.compose.material3.Surface(
-            onClick = onClick,
-            modifier = modifier,
-            enabled = enabled,
-            shape = shape,
-            color = Color.Transparent,
-            contentColor = contentColor,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            border = null,
-            interactionSource = interactionSource,
-            content = content
-        )
-    } else {
-        val baseRgb = color.copy(alpha = 1f)
-        val calibratedAlpha = if (color.alpha >= 0.92f) {
-            if (isDark) 0.52f else 0.68f
-        } else {
-            (color.alpha * 0.78f).coerceIn(0.20f, 0.62f)
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = colorScheme.background.luminance() < 0.3f
+    val hasLocalOverlay = LocalOverlayBackdropState.current?.isLiveOverlayCapable == true
+    val isNeutralSurface = color == colorScheme.surface || color == colorScheme.surfaceVariant || color == colorScheme.background
+
+    when {
+        // 1. Fully transparent container
+        color == Color.Transparent || color.alpha <= 0.01f -> {
+            androidx.compose.material3.Surface(
+                onClick = onClick,
+                modifier = modifier,
+                enabled = enabled,
+                shape = shape,
+                color = Color.Transparent,
+                contentColor = contentColor,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = null,
+                interactionSource = interactionSource,
+                content = content
+            )
         }
-        androidx.compose.material3.Surface(
-            onClick = onClick,
-            modifier = modifier,
-            enabled = enabled,
-            shape = shape,
-            color = Color.Transparent,
-            contentColor = contentColor,
-            tonalElevation = 0.dp,
-            shadowElevation = shadowElevation,
-            border = null,
-            interactionSource = interactionSource
-        ) {
-            Box(
-                modifier = Modifier.raqeemBackdropBlur(
-                    shape = shape,
-                    tintColor = baseRgb,
-                    tintAlpha = calibratedAlpha
-                ),
-                propagateMinConstraints = true
+
+        // 2. Translucent overlay pill/badge (e.g. Color.White.copy(alpha = 0.16f) inside a dark card or hero photo).
+        // When a local live overlay source exists (Home hero / Full Player), blur it at the exact requested alpha;
+        // otherwise render the crisp translucent tint directly so we NEVER punch a Light-Mode white wallpaper hole
+        // through dark emerald cards (About Jemo pill, Prayer Countdown, Audio Studio shuffle button, etc.)!
+        color.alpha < 0.72f && !hasLocalOverlay -> {
+            androidx.compose.material3.Surface(
+                onClick = onClick,
+                modifier = modifier,
+                enabled = enabled,
+                shape = shape,
+                color = color,
+                contentColor = contentColor,
+                tonalElevation = 0.dp,
+                shadowElevation = shadowElevation,
+                border = null,
+                interactionSource = interactionSource,
+                content = content
+            )
+        }
+
+        color.alpha < 0.72f && hasLocalOverlay -> {
+            androidx.compose.material3.Surface(
+                onClick = onClick,
+                modifier = modifier,
+                enabled = enabled,
+                shape = shape,
+                color = Color.Transparent,
+                contentColor = contentColor,
+                tonalElevation = 0.dp,
+                shadowElevation = shadowElevation,
+                border = null,
+                interactionSource = interactionSource
             ) {
-                content()
+                Box(
+                    modifier = Modifier.raqeemBackdropBlur(
+                        shape = shape,
+                        tintColor = color.copy(alpha = 1f),
+                        tintAlpha = color.alpha.coerceIn(0.08f, 0.56f),
+                        specularHighlight = false
+                    ),
+                    propagateMinConstraints = true
+                ) {
+                    content()
+                }
+            }
+        }
+
+        // 3. Opaque semantic accent or elevated neutral glass surface
+        else -> {
+            val baseRgb = color.copy(alpha = 1f)
+            val calibratedAlpha = if (!isNeutralSurface) {
+                // Keep rich semantic/brand pills (GoldLight, alabaster white, primary CTAs) crisp & high-contrast
+                if (isDark) 0.88f else 0.90f
+            } else {
+                // Neutral elevated card/pill surfaces: clear separation in Dark/AMOLED & Light with calm glass depth
+                if (isDark) 0.72f else 0.78f
+            }
+            androidx.compose.material3.Surface(
+                onClick = onClick,
+                modifier = modifier,
+                enabled = enabled,
+                shape = shape,
+                color = Color.Transparent,
+                contentColor = contentColor,
+                tonalElevation = 0.dp,
+                shadowElevation = shadowElevation,
+                border = null,
+                interactionSource = interactionSource
+            ) {
+                Box(
+                    modifier = Modifier.raqeemBackdropBlur(
+                        shape = shape,
+                        tintColor = baseRgb,
+                        tintAlpha = calibratedAlpha,
+                        specularHighlight = isNeutralSurface
+                    ),
+                    propagateMinConstraints = true
+                ) {
+                    content()
+                }
             }
         }
     }
@@ -656,43 +716,89 @@ fun RaqeemGlassSurface(
     border: BorderStroke? = null,
     content: @Composable () -> Unit
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    if (color == Color.Transparent || color.alpha <= 0.01f) {
-        androidx.compose.material3.Surface(
-            modifier = modifier,
-            shape = shape,
-            color = Color.Transparent,
-            contentColor = contentColor,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            border = null,
-            content = content
-        )
-    } else {
-        val baseRgb = color.copy(alpha = 1f)
-        val calibratedAlpha = if (color.alpha >= 0.92f) {
-            if (isDark) 0.50f else 0.66f
-        } else {
-            (color.alpha * 0.76f).coerceIn(0.20f, 0.60f)
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = colorScheme.background.luminance() < 0.3f
+    val hasLocalOverlay = LocalOverlayBackdropState.current?.isLiveOverlayCapable == true
+    val isNeutralSurface = color == colorScheme.surface || color == colorScheme.surfaceVariant || color == colorScheme.background
+
+    when {
+        color == Color.Transparent || color.alpha <= 0.01f -> {
+            androidx.compose.material3.Surface(
+                modifier = modifier,
+                shape = shape,
+                color = Color.Transparent,
+                contentColor = contentColor,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = null,
+                content = content
+            )
         }
-        androidx.compose.material3.Surface(
-            modifier = modifier,
-            shape = shape,
-            color = Color.Transparent,
-            contentColor = contentColor,
-            tonalElevation = 0.dp,
-            shadowElevation = shadowElevation,
-            border = null
-        ) {
-            Box(
-                modifier = Modifier.raqeemBackdropBlur(
-                    shape = shape,
-                    tintColor = baseRgb,
-                    tintAlpha = calibratedAlpha
-                ),
-                propagateMinConstraints = true
+
+        color.alpha < 0.72f && !hasLocalOverlay -> {
+            androidx.compose.material3.Surface(
+                modifier = modifier,
+                shape = shape,
+                color = color,
+                contentColor = contentColor,
+                tonalElevation = 0.dp,
+                shadowElevation = shadowElevation,
+                border = null,
+                content = content
+            )
+        }
+
+        color.alpha < 0.72f && hasLocalOverlay -> {
+            androidx.compose.material3.Surface(
+                modifier = modifier,
+                shape = shape,
+                color = Color.Transparent,
+                contentColor = contentColor,
+                tonalElevation = 0.dp,
+                shadowElevation = shadowElevation,
+                border = null
             ) {
-                content()
+                Box(
+                    modifier = Modifier.raqeemBackdropBlur(
+                        shape = shape,
+                        tintColor = color.copy(alpha = 1f),
+                        tintAlpha = color.alpha.coerceIn(0.08f, 0.56f),
+                        specularHighlight = false
+                    ),
+                    propagateMinConstraints = true
+                ) {
+                    content()
+                }
+            }
+        }
+
+        else -> {
+            val baseRgb = color.copy(alpha = 1f)
+            val calibratedAlpha = if (!isNeutralSurface) {
+                if (isDark) 0.88f else 0.90f
+            } else {
+                if (isDark) 0.72f else 0.78f
+            }
+            androidx.compose.material3.Surface(
+                modifier = modifier,
+                shape = shape,
+                color = Color.Transparent,
+                contentColor = contentColor,
+                tonalElevation = 0.dp,
+                shadowElevation = shadowElevation,
+                border = null
+            ) {
+                Box(
+                    modifier = Modifier.raqeemBackdropBlur(
+                        shape = shape,
+                        tintColor = baseRgb,
+                        tintAlpha = calibratedAlpha,
+                        specularHighlight = isNeutralSurface
+                    ),
+                    propagateMinConstraints = true
+                ) {
+                    content()
+                }
             }
         }
     }
