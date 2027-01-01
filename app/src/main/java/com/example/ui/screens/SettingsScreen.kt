@@ -239,6 +239,7 @@ fun SettingsScreen(
     onHapticsEnabledChange: (Boolean) -> Unit = {},
     onShowPrayerSecondsChange: (Boolean) -> Unit = {},
     onResetAppearance: () -> Unit = {},
+    onReplayOnboarding: (() -> Unit)? = null,
     onOpenAudioLab: (() -> Unit)? = null,
     onOpenBlockStore: (() -> Unit)? = null,
     onOpenMediaGallery: (() -> Unit)? = null,
@@ -315,10 +316,27 @@ fun SettingsScreen(
         if (uri == null || onInspectBackupJson == null) return@rememberLauncherForActivityResult
         scope.launch {
             isBackupBusy = true
+            var exceededLimit = false
             val raw = withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val bytes = com.example.service.RaqeemSecurityGuard.readBoundedBytes(
+                            input = stream,
+                            maxBytes = com.example.service.RaqeemSecurityGuard.MAX_BACKUP_JSON_BYTES
+                        )
+                        if (bytes == null) {
+                            exceededLimit = true
+                            null
+                        } else {
+                            bytes.toString(Charsets.UTF_8)
+                        }
+                    }
                 }.getOrNull()
+            }
+            if (exceededLimit) {
+                isBackupBusy = false
+                Toast.makeText(context, "حجم ملف النسخة الاحتياطية كبير جداً (الحد الأقصى ٤ ميغابايت)", Toast.LENGTH_LONG).show()
+                return@launch
             }
             if (raw.isNullOrBlank()) {
                 isBackupBusy = false
@@ -1135,9 +1153,16 @@ fun SettingsScreen(
             if (showBackupSection) {
                 item(key = "section_backup") {
                     val isOpen = q.isNotEmpty() || SettingsSectionId.BACKUP in expandedSections
+                    val lastBackupText = remember(settings.lastBackupAtMillis) {
+                        if (settings.lastBackupAtMillis > 0L) {
+                            "آخر نسخة: " + SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date(settings.lastBackupAtMillis))
+                        } else {
+                            "نسخة محلية موثّقة"
+                        }
+                    }
                     CalmCollapsibleSectionCard(
                         title = "النسخ الاحتياطي والتخزين",
-                        summary = "نسخة محلية JSON • ${toArabicDigits(downloadedAudioIds.size)} مقطع ($audioSizeMb MB)",
+                        summary = "$lastBackupText • ${toArabicDigits(downloadedAudioIds.size)} مقطع ($audioSizeMb MB)",
                         icon = Icons.Filled.Backup,
                         expanded = isOpen,
                         onToggle = { toggleSection(SettingsSectionId.BACKUP) },
@@ -1146,7 +1171,7 @@ fun SettingsScreen(
                         if (onExportBackupJson != null) {
                             SettingsRowItem(
                                 title = "تصدير نسخة احتياطية كاملة",
-                                subtitle = "حفظ إعداداتك وعلامات القرآن والختمة وفرائضي والمفضلة في ملف JSON",
+                                subtitle = "حفظ إعداداتك والقرآن والختمة وفرائضي وقوائم الاستوديو ببصمة تحقق SHA-256",
                                 icon = Icons.Filled.CloudDownload,
                                 valueText = if (isBackupBusy) "..." else "تصدير",
                                 testTagName = "settings_export_backup",
@@ -1197,6 +1222,20 @@ fun SettingsScreen(
                                 Toast.makeText(context, "تمت استعادة المظهر الافتراضي لرقيم", Toast.LENGTH_SHORT).show()
                             }
                         )
+                        if (onReplayOnboarding != null) {
+                            CalmDivider()
+                            SettingsRowItem(
+                                title = "إعادة عرض جولة الترحيب",
+                                subtitle = "استعراض شاشة الترحيب وتهيئة المدينة والمظهر مجدداً",
+                                icon = Icons.Filled.AutoAwesome,
+                                valueText = "عرض",
+                                testTagName = "settings_replay_onboarding",
+                                onClick = {
+                                    tapHaptic()
+                                    onReplayOnboarding()
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -1631,8 +1670,40 @@ fun SettingsScreen(
             title = { Text("معاينة النسخة الاحتياطية") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (summaryToRestore.integrityVerified) {
+                            colorScheme.primary.copy(alpha = 0.14f)
+                        } else {
+                            colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.VerifiedUser,
+                                contentDescription = null,
+                                tint = colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = if (summaryToRestore.integrityVerified) {
+                                    "ملف موثّق وسليم (SHA-256) • إصدار ${summaryToRestore.appVersion}"
+                                } else {
+                                    "نسخة إصدار سابق (v${summaryToRestore.formatVersion}) • $dateStr"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.primary
+                            )
+                        }
+                    }
                     Text(
-                        text = "تم التحقق من سلامة الملف بنجاح (إصدار رقيم ${summaryToRestore.appVersion} • $dateStr):",
+                        text = "تاريخ الإنشاء: $dateStr",
                         style = MaterialTheme.typography.bodySmall,
                         color = colorScheme.onSurfaceVariant
                     )
@@ -1649,12 +1720,15 @@ fun SettingsScreen(
                             Text("• علامات القرآن: ${toArabicDigits(summaryToRestore.bookmarksCount)}", style = MaterialTheme.typography.bodySmall)
                             Text("• أجزاء الختمة المكتملة: ${toArabicDigits(summaryToRestore.completedKhatmahJuz)} / ٣٠", style = MaterialTheme.typography.bodySmall)
                             Text("• المفضلة: ${toArabicDigits(summaryToRestore.favoriteDuasCount)} دعاء • ${toArabicDigits(summaryToRestore.favoriteAdhkarCount)} ذكر • ${toArabicDigits(summaryToRestore.audioFavoritesCount)} صوت", style = MaterialTheme.typography.bodySmall)
+                            if (summaryToRestore.playlistsCount > 0) {
+                                Text("• قوائم التشغيل الصوتية: ${toArabicDigits(summaryToRestore.playlistsCount)}", style = MaterialTheme.typography.bodySmall)
+                            }
                             Text("• أذكارك وتسبيحاتك الخاصة: ${toArabicDigits(summaryToRestore.personalAdhkarCount + summaryToRestore.customTasbeehCount)}", style = MaterialTheme.typography.bodySmall)
                             Text("• أيام سجل فرائضي: ${toArabicDigits(summaryToRestore.dailyFardDaysCount)}", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     Text(
-                        text = "سيتم استبدال الإعدادات والبيانات الحالية بمحتوى هذه النسخة.",
+                        text = "سيتم استبدال الإعدادات والبيانات الحالية بمحتوى هذه النسخة بعملية آمنة متكاملة.",
                         style = MaterialTheme.typography.labelSmall,
                         color = colorScheme.primary
                     )

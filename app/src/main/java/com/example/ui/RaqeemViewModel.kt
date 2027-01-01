@@ -129,7 +129,8 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
             settingsStore = SettingsDataStore(application),
             quranApiProvider = { QuranApiService.create() },
             aladhanApiProvider = { AladhanApiService.create() },
-            offlineContext = application
+            offlineContext = application,
+            database = database
         )
     }
 
@@ -195,6 +196,16 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = RaqeemThemeConfig()
+        )
+
+    // Tri-state onboarding gate: null while DataStore loads first frame (prevents flicker for returning users)
+    val onboardingCompleted: StateFlow<Boolean?> = repository.settingsFlow
+        .map<UserSettings, Boolean?> { it.hasCompletedOnboarding }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = null
         )
 
     val bookmarks: StateFlow<List<QuranBookmarkEntity>> by lazy {
@@ -740,6 +751,96 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { repository.resetAppearanceDefaults() }
     }
 
+    fun completeOnboarding(selectedGoals: Set<com.example.domain.OnboardingFocusGoal> = emptySet()) {
+        viewModelScope.launch {
+            if (selectedGoals.isNotEmpty()) {
+                val nowEpochDay = com.example.domain.SmartHomeRankingEngine.localEpochDay()
+                val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                repository.updateSmartHomeOrderingEnabled(true)
+                selectedGoals.forEach { goal ->
+                    when (goal) {
+                        com.example.domain.OnboardingFocusGoal.QURAN_DAILY -> {
+                            repository.recordHomeFeatureUsage(HomeFeatureKey.QURAN.id, nowEpochDay, hour, 4.0)
+                            repository.recordHomeFeatureUsage(HomeFeatureKey.KHATMAH.id, nowEpochDay, hour, 2.5)
+                        }
+                        com.example.domain.OnboardingFocusGoal.DUAS_ZIYARAT -> {
+                            repository.recordHomeFeatureUsage(HomeFeatureKey.DUAS.id, nowEpochDay, hour, 4.0)
+                            repository.recordHomeFeatureUsage(HomeFeatureKey.AUDIO_STUDIO.id, nowEpochDay, hour, 2.5)
+                            if (audioStudioPrefs.value.customPlaylists.isEmpty()) {
+                                val starter = com.example.data.seed.RaqeemAudioCatalog.starterPlaylistTemplates.firstOrNull()
+                                if (starter != null) {
+                                    audioStudioStore.createPlaylistWithTracks(
+                                        nameAr = starter.titleAr,
+                                        descriptionAr = starter.subtitleAr,
+                                        initialTracks = starter.tracks
+                                    )
+                                }
+                            }
+                        }
+                        com.example.domain.OnboardingFocusGoal.PRAYER_ADHAN -> {
+                            repository.recordHomeFeatureUsage(HomeFeatureKey.PRAYER_TIMES.id, nowEpochDay, hour, 4.0)
+                            repository.recordHomeFeatureUsage(HomeFeatureKey.FARAIDI.id, nowEpochDay, hour, 2.5)
+                            repository.recordHomeFeatureUsage(HomeFeatureKey.QIBLA.id, nowEpochDay, hour, 2.0)
+                            repository.updatePreAdhanMinutes(10)
+                        }
+                        com.example.domain.OnboardingFocusGoal.SENIOR_COMFORT -> {
+                            repository.updateFontPreset(FontSizePreset.EXTRA_LARGE)
+                            repository.updateKeepScreenOnWhileReading(true)
+                            repository.updateHapticsEnabled(true)
+                            repository.recordHomeFeatureUsage(HomeFeatureKey.QURAN.id, nowEpochDay, hour, 3.0)
+                            repository.recordHomeFeatureUsage(HomeFeatureKey.DUAS.id, nowEpochDay, hour, 3.0)
+                            repository.recordHomeFeatureUsage(HomeFeatureKey.TASBEEH.id, nowEpochDay, hour, 2.5)
+                        }
+                    }
+                }
+            }
+            if (audioState.value.activeKey?.startsWith("onboarding_muezzin_") == true) {
+                audioController.stop()
+            }
+            repository.updateHasCompletedOnboarding(true)
+            val current = settings.value
+            val timings = PrayerTimeCalculator.calculateForDate(
+                Calendar.getInstance(),
+                current.latitude,
+                current.longitude,
+                current.timeZoneOffsetHours,
+                current.calculationMethod
+            )
+            AdhanScheduler.scheduleDailyPrayers(getApplication(), current, timings)
+            RaqeemWidgetUpdater.refreshAll(getApplication())
+        }
+    }
+
+    fun previewOnboardingMuezzin(muezzin: com.example.domain.MuezzinItem) {
+        val previewKey = "onboarding_muezzin_${muezzin.id}"
+        if (audioState.value.activeKey == previewKey && audioState.value.isPlaying) {
+            audioController.stop()
+            return
+        }
+        val track = AudioTrackItem(
+            id = previewKey,
+            titleAr = muezzin.nameAr,
+            artistAr = muezzin.originAr,
+            subtitleAr = "معاينة صوت الأذان",
+            category = com.example.domain.AudioTrackCategory.ADHAN_MAQAM,
+            streamUrl = muezzin.previewStreamUrl,
+            artworkRes = com.example.R.drawable.img_hero_sanctuary_1798542810713
+        )
+        audioController.playTrack(track, listOf(track))
+    }
+
+    fun stopOnboardingPreviewAudio() {
+        if (audioState.value.activeKey?.startsWith("onboarding_muezzin_") == true) {
+            audioController.stop()
+        }
+    }
+
+    fun replayOnboarding() {
+        viewModelScope.launch {
+            repository.updateHasCompletedOnboarding(false)
+        }
+    }
+
     fun setMushafPaperTheme(themeId: String) {
         viewModelScope.launch { repository.updateMushafPaperTheme(themeId) }
     }
@@ -768,8 +869,11 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    suspend fun exportBackupJson(): String =
-        repository.exportLocalBackupJson(settings.value, audioStudioPrefs.value)
+    suspend fun exportBackupJson(): String {
+        val json = repository.exportLocalBackupJson(settings.value, audioStudioPrefs.value)
+        repository.updateLastBackupTimestamp(System.currentTimeMillis())
+        return json
+    }
 
     suspend fun inspectBackupJson(rawJson: String): Result<com.example.data.local.RaqeemBackupSummary> =
         repository.inspectLocalBackupJson(rawJson)
@@ -1266,6 +1370,16 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
 
     fun createAudioPlaylist(nameAr: String, descriptionAr: String = "") {
         viewModelScope.launch(Dispatchers.IO) { audioStudioStore.createPlaylist(nameAr, descriptionAr) }
+    }
+
+    fun createAudioPlaylistWithTracks(
+        nameAr: String,
+        descriptionAr: String = "",
+        initialTracks: List<AudioTrackItem>
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            audioStudioStore.createPlaylistWithTracks(nameAr, descriptionAr, initialTracks)
+        }
     }
 
     fun renameAudioPlaylist(playlistId: String, newNameAr: String) {

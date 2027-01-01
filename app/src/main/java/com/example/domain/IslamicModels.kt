@@ -406,6 +406,38 @@ enum class BlurQualityMode(
     }
 }
 
+enum class OnboardingFocusGoal(
+    val id: String,
+    val titleAr: String,
+    val subtitleAr: String,
+    val badgeAr: String
+) {
+    QURAN_DAILY(
+        id = "quran_daily",
+        titleAr = "الورد القرآني والختمة",
+        subtitleAr = "إبراز المصحف ومتابعة الصفحات اليومية في صدارة الرئيسية",
+        badgeAr = "مصحف ٦٠٤ صفحة"
+    ),
+    DUAS_ZIYARAT(
+        id = "duas_ziyarat",
+        titleAr = "الأدعية والزيارات وأعمال اليوم",
+        subtitleAr = "تجهيز أعمال اليوم والليلة وقائمة استماع روحانية تلقائياً",
+        badgeAr = "مربوط بالاستوديو"
+    ),
+    PRAYER_ADHAN(
+        id = "prayer_adhan",
+        titleAr = "المواقيت والأذان والقبلة",
+        subtitleAr = "تذكير ذكي قبل الأذان بـ ١٠ دقائق وإبراز فرائضي والقبلة",
+        badgeAr = "دقة فلكية"
+    ),
+    SENIOR_COMFORT(
+        id = "senior_comfort",
+        titleAr = "وضع مريح وواضح لكبار السن",
+        subtitleAr = "خطوط كبيرة وواضحة جداً وترتيب ذكي يبرز أهم الأقسام تلقائياً",
+        badgeAr = "راحة للعين"
+    )
+}
+
 @Immutable
 data class UserSettings(
     val cityId: String = "karbala",
@@ -459,7 +491,9 @@ data class UserSettings(
     val bestWirdStreakDays: Int = 0,
     val lastWirdCompletedDateKey: String = "",
     val smartHomeOrderingEnabled: Boolean = true,
-    val homeUsageProfile: HomeUsageProfile = HomeUsageProfile.EMPTY
+    val homeUsageProfile: HomeUsageProfile = HomeUsageProfile.EMPTY,
+    val lastBackupAtMillis: Long = 0L,
+    val hasCompletedOnboarding: Boolean = false
 ) {
     fun currentFontPreset(): FontSizePreset = when {
         quranFontSizeSp <= 21f -> FontSizePreset.SMALL

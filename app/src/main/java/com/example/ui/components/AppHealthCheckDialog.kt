@@ -25,6 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AlarmOn
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
@@ -43,6 +45,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,9 +63,11 @@ import com.example.domain.PrayerTimeCalculator
 import com.example.domain.UserSettings
 import com.example.domain.toArabicDigits
 import com.example.service.ADHAN_CHANNEL_ID
+import com.example.service.AdhanAudioCache
 import com.example.service.AdhanScheduler
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.EmeraldPrimary
+import kotlinx.coroutines.launch
 import java.util.Calendar
 
 @Composable
@@ -72,13 +77,17 @@ fun AppHealthCheckDialog(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var report by remember { mutableStateOf(AdhanScheduler.inspectHealth(context)) }
+    val scope = rememberCoroutineScope()
+    var report by remember(settings.selectedMuezzinId) {
+        mutableStateOf(AdhanScheduler.inspectHealth(context, settings.selectedMuezzinId))
+    }
+    var isDownloadingMuezzin by remember { mutableStateOf(false) }
 
     // Re-check automatically when returning from Android System Settings
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, settings.selectedMuezzinId) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                report = AdhanScheduler.inspectHealth(context)
+                report = AdhanScheduler.inspectHealth(context, settings.selectedMuezzinId)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -197,7 +206,40 @@ fun AppHealthCheckDialog(
                     onAction = { openBatterySettingsList(context) }
                 )
 
-                // 5. Device OEM Auto-Start guidance & deep-link card (includes Transsion Tecno/Infinix/Realme/Xiaomi/Samsung)
+                // 5. Offline Muezzin Audio Cache check (guarantees Adhan audio plays without internet)
+                HealthCheckItemCard(
+                    title = "صوت المؤذن محفوظ بدون إنترنت",
+                    statusText = when {
+                        report.muezzinAudioCached -> "جاهز محلياً للعمل بدون إنترنت"
+                        isDownloadingMuezzin -> "جارٍ حفظ صوت المؤذن المختار..."
+                        else -> "غير محفوظ — اضغط لحفظه محلياً للأذان"
+                    },
+                    isHealthy = report.muezzinAudioCached,
+                    icon = if (report.muezzinAudioCached) Icons.Filled.DownloadDone else Icons.Filled.CloudDownload,
+                    actionLabel = when {
+                        report.muezzinAudioCached -> null
+                        isDownloadingMuezzin -> "..."
+                        else -> "حفظ"
+                    },
+                    onAction = {
+                        if (!isDownloadingMuezzin) {
+                            isDownloadingMuezzin = true
+                            scope.launch {
+                                val ok = AdhanAudioCache.ensureCached(context, settings.selectedMuezzinId)
+                                isDownloadingMuezzin = false
+                                report = AdhanScheduler.inspectHealth(context, settings.selectedMuezzinId)
+                                Toast.makeText(
+                                    context,
+                                    if (ok) "تم حفظ صوت المؤذن بنجاح للعمل بدون إنترنت"
+                                    else "تعذر التحميل حالياً — تأكد من الاتصال بالإنترنت وتوفر مساحة",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                )
+
+                // 6. Device OEM Auto-Start guidance & deep-link card (includes Transsion Tecno/Infinix/Realme/Xiaomi/Samsung)
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -302,7 +344,7 @@ fun AppHealthCheckDialog(
                                 settings.calculationMethod
                             )
                             val count = AdhanScheduler.scheduleDailyPrayers(context, settings, timings)
-                            report = AdhanScheduler.inspectHealth(context)
+                            report = AdhanScheduler.inspectHealth(context, settings.selectedMuezzinId)
                             Toast.makeText(
                                 context,
                                 "تمت جدولة ${toArabicDigits(count)} منبهات للـ ٣ أيام القادمة",

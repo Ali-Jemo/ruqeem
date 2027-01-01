@@ -68,6 +68,16 @@ object NetworkClients {
     }
 
     /**
+     * Dedicated offline download client sharing the underlying connection pool & dispatcher:
+     * avoids constructing a new OkHttpClient instance on every Surah/Dua/Adhan download.
+     */
+    val downloadOkHttpClient: OkHttpClient by lazy {
+        streamingOkHttpClient.newBuilder()
+            .readTimeout(120, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /**
      * Zero-reflection Moshi instance: all DTOs use KSP @JsonClass(generateAdapter = true),
      * avoiding expensive KotlinJsonAdapterFactory reflection loading at runtime.
      */

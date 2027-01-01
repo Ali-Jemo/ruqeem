@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
+import android.content.Context
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,11 +13,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,7 +29,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FormatSize
@@ -31,36 +41,48 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import com.example.ui.components.RaqeemGlassButton as Button
 import com.example.ui.components.RaqeemGlassIconButton as IconButton
+import com.example.ui.components.RaqeemGlassTextField as OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import com.example.ui.components.RaqeemGlassSurface as Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -75,6 +97,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.example.data.seed.DuasCatalog
 import com.example.data.seed.RaqeemAudioCatalog
 import com.example.domain.AudioTrackItem
+import com.example.domain.DailyAmalEngine
+import com.example.domain.MochyPlaylist
 import com.example.domain.toArabicDigits
 import com.example.service.AudioPlaybackState
 import com.example.service.ExportUtils
@@ -85,6 +109,9 @@ import com.example.ui.components.RubElHizbEmblem
 import com.example.ui.components.SoftNeumorphCard
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.GoldLight
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 private enum class ReaderPaperStyle(val labelAr: String, val bgColor: Color, val cardColor: Color, val textColor: Color) {
     PAPER("أبيض زمردي", Color(0xFFF6F9F7), Color(0xFFFFFFFF), Color(0xFF15241E)),
@@ -113,7 +140,10 @@ fun DuaReaderScreen(
     audioState: AudioPlaybackState? = null,
     onPlayDuaAudio: ((AudioTrackItem) -> Unit)? = null,
     onTogglePauseDuaAudio: (() -> Unit)? = null,
-    onOpenAudioStudio: (() -> Unit)? = null
+    onOpenAudioStudio: (() -> Unit)? = null,
+    customPlaylists: List<MochyPlaylist> = emptyList(),
+    onAddTrackToPlaylist: ((String, AudioTrackItem) -> Unit)? = null,
+    onCreatePlaylistWithTracks: ((String, String, List<AudioTrackItem>) -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
     DuaReaderPane(
@@ -129,7 +159,10 @@ fun DuaReaderScreen(
         audioState = audioState,
         onPlayDuaAudio = onPlayDuaAudio,
         onTogglePauseDuaAudio = onTogglePauseDuaAudio,
-        onOpenAudioStudio = onOpenAudioStudio
+        onOpenAudioStudio = onOpenAudioStudio,
+        customPlaylists = customPlaylists,
+        onAddTrackToPlaylist = onAddTrackToPlaylist,
+        onCreatePlaylistWithTracks = onCreatePlaylistWithTracks
     )
 }
 
@@ -148,21 +181,52 @@ fun DuaReaderPane(
     audioState: AudioPlaybackState? = null,
     onPlayDuaAudio: ((AudioTrackItem) -> Unit)? = null,
     onTogglePauseDuaAudio: (() -> Unit)? = null,
-    onOpenAudioStudio: (() -> Unit)? = null
+    onOpenAudioStudio: (() -> Unit)? = null,
+    customPlaylists: List<MochyPlaylist> = emptyList(),
+    onAddTrackToPlaylist: ((String, AudioTrackItem) -> Unit)? = null,
+    onCreatePlaylistWithTracks: ((String, String, List<AudioTrackItem>) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val dua = remember(duaId) { DuasCatalog.duaById(duaId) ?: DuasCatalog.allDuas.first() }
-    val linkedAudioTrack = remember(dua.id) { RaqeemAudioCatalog.duaTrackForDuaId(dua.id) }
+    val linkedAudioTrack = remember(dua.id) { RaqeemAudioCatalog.resolveAudioTrackForDua(dua) }
     val downloadedIds by OfflineAudioDownloadManager.downloadedIds.collectAsState()
     val downloadProgress by OfflineAudioDownloadManager.downloadProgress.collectAsState()
     val scrollState = rememberScrollState()
 
+    val progressPrefs = remember(context) {
+        context.getSharedPreferences("raqeem_dua_progress", Context.MODE_PRIVATE)
+    }
+
     var autoScrolling by remember(duaId) { mutableStateOf(false) }
     var scrollSpeed by remember { mutableFloatStateOf(2f) }
     var showAppearanceSheet by remember { mutableStateOf(false) }
+    var showAddToPlaylistSheet by remember { mutableStateOf(false) }
     var paperStyle by remember(initialPaperStyleId) {
         mutableStateOf(ReaderPaperStyle.fromId(initialPaperStyleId))
     }
+    var hideTashkeel by remember {
+        mutableStateOf(progressPrefs.getBoolean("hide_tashkeel", false))
+    }
+    var focusedSectionIndex by remember(duaId) { mutableStateOf<Int?>(null) }
+
+    // Collapsible inline repetition counter (smart default: 100x for Ziyarat Ashura / Acts, 33x otherwise)
+    val defaultCounterTarget = remember(dua.id) {
+        if (dua.id == "ziyarat_ashura" || dua.id.startsWith("acts_")) 100 else 33
+    }
+    var showInlineCounter by remember(duaId) { mutableStateOf(false) }
+    var counterValue by remember(duaId) { mutableIntStateOf(0) }
+    var counterTarget by remember(duaId) { mutableIntStateOf(defaultCounterTarget) }
+
+    // Saved scroll resume bookmark (shows gentle 1-tap resume pill if user previously stopped mid-Dua)
+    val initialSavedFraction = remember(dua.id) {
+        progressPrefs.getFloat("pos_${dua.id}", 0f)
+    }
+    var showResumePill by remember(dua.id) {
+        mutableStateOf(initialSavedFraction in 0.08f..0.94f)
+    }
+
     val readingProgress by remember {
         derivedStateOf {
             val max = scrollState.maxValue
@@ -172,6 +236,34 @@ fun DuaReaderPane(
 
     LaunchedEffect(duaId) {
         scrollState.scrollTo(0)
+    }
+
+    // Gently persist reading progress so users never lose their spot in long Duas/Ziyarat
+    LaunchedEffect(dua.id) {
+        snapshotFlow { (readingProgress * 100f).toInt() }
+            .distinctUntilChanged()
+            .collect { pct ->
+                if (pct >= 8) {
+                    showResumePill = false
+                }
+                delay(450L)
+                val fraction = pct / 100f
+                val valueToStore = if (fraction >= 0.96f) 0f else fraction
+                if (valueToStore == 0f || valueToStore >= 0.08f) {
+                    progressPrefs.edit().putFloat("pos_${dua.id}", valueToStore).apply()
+                }
+            }
+    }
+
+    DisposableEffect(dua.id) {
+        onDispose {
+            val p = readingProgress
+            if (p in 0.08f..0.95f) {
+                progressPrefs.edit().putFloat("pos_${dua.id}", p).apply()
+            } else if (p >= 0.96f) {
+                progressPrefs.edit().putFloat("pos_${dua.id}", 0f).apply()
+            }
+        }
     }
 
     // Vsync-synced 60/120Hz smooth auto-scroll (replaces choppy 25fps delay loop)
@@ -393,8 +485,8 @@ fun DuaReaderPane(
                     }
                 }
 
-                // Linked Dua / Ziyarat Audio Bar (Listen + Download Offline + Open Full Player)
-                if (linkedAudioTrack != null && onPlayDuaAudio != null) {
+                // Linked Dua / Ziyarat Audio Bar (Listen + Add to Playlist + Download Offline + Open Full Player)
+                if (onPlayDuaAudio != null) {
                     val isThisTrackActive = audioState?.activeKey == linkedAudioTrack.id && audioState.isActive
                     val isThisPlaying = isThisTrackActive && audioState?.isPlaying == true
                     val isThisBuffering = isThisTrackActive && (audioState?.isBuffering == true || audioState?.isReconnecting == true)
@@ -411,9 +503,9 @@ fun DuaReaderPane(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Surface(
                                 onClick = {
@@ -459,13 +551,26 @@ fun DuaReaderPane(
                                     text = when {
                                         dlProgress != null -> "جاري التحميل بدون إنترنت ${toArabicDigits((dlProgress * 100).toInt())}٪"
                                         isSavedOffline -> "محفوظ للتشغيل بدون إنترنت ✓"
-                                        else -> "تشغيل في الخلفية مع متابعة النص"
+                                        else -> "مرتبط بالاستوديو الصوتي • تشغيل بالخلفية"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = paperStyle.textColor.copy(alpha = 0.72f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+
+                            if (onAddTrackToPlaylist != null || onCreatePlaylistWithTracks != null) {
+                                IconButton(
+                                    onClick = { showAddToPlaylistSheet = true },
+                                    modifier = Modifier.testTag("dua_reader_add_playlist_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                        contentDescription = "إضافة الدعاء إلى قائمة تشغيل",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
 
                             IconButton(
@@ -532,7 +637,63 @@ fun DuaReaderPane(
                     (wordCount / 95).coerceAtLeast(1)
                 }
 
-                // Quiet reading metadata strip (estimated reading duration & sections count)
+                // Calm 1-tap Resume Reading Position pill when returning to a long Dua/Ziyarah
+                AnimatedVisibility(visible = showResumePill && initialSavedFraction in 0.08f..0.94f) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dua_resume_position_pill")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        showResumePill = false
+                                        scope.launch {
+                                            val targetPx = (initialSavedFraction * scrollState.maxValue).toInt()
+                                                .coerceIn(0, scrollState.maxValue)
+                                            scrollState.animateScrollTo(targetPx)
+                                        }
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Bookmark,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "متابعة من حيث توقفت (${toArabicDigits((initialSavedFraction * 100).toInt())}٪)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                            IconButton(onClick = { showResumePill = false }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "إخفاء شريط المتابعة",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Quiet reading metadata strip (estimated reading duration, sections count & inline counter toggle)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -540,29 +701,65 @@ fun DuaReaderPane(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "مدة القراءة التقريبية: ${toArabicDigits(estimatedMinutes)} دقيقة",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                        )
-                    }
-                    if (parsedSections.size > 1) {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f)
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
                         ) {
                             Text(
-                                text = "${toArabicDigits(parsedSections.size)} مقاطع",
+                                text = "${toArabicDigits(estimatedMinutes)} دقيقة",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary,
+                                color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                        if (parsedSections.size > 1) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f)
+                            ) {
+                                Text(
+                                    text = "${toArabicDigits(parsedSections.size)} مقاطع",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        onClick = { showInlineCounter = !showInlineCounter },
+                        shape = CircleShape,
+                        color = if (showInlineCounter) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("dua_inline_counter_toggle")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.TouchApp,
+                                contentDescription = null,
+                                tint = if (showInlineCounter) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (showInlineCounter) "العدّاد: ${toArabicDigits(counterValue)}" else "عدّاد مدمج",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (showInlineCounter) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
@@ -580,8 +777,31 @@ fun DuaReaderPane(
                         verticalArrangement = Arrangement.spacedBy(20.dp)
                     ) {
                         parsedSections.forEachIndexed { idx, (heading, body) ->
+                            val isFocused = focusedSectionIndex == idx
+                            val renderedBody = remember(body, hideTashkeel) {
+                                if (hideTashkeel) DailyAmalEngine.stripArabicTashkeel(body) else body
+                            }
                             Column(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (isFocused) {
+                                            MaterialTheme.colorScheme.primary.copy(
+                                                alpha = if (paperStyle == ReaderPaperStyle.NIGHT) 0.22f else 0.09f
+                                            )
+                                        } else {
+                                            Color.Transparent
+                                        }
+                                    )
+                                    .clickable {
+                                        focusedSectionIndex = if (isFocused) null else idx
+                                    }
+                                    .padding(
+                                        horizontal = if (isFocused) 10.dp else 0.dp,
+                                        vertical = if (isFocused) 8.dp else 0.dp
+                                    )
+                                    .testTag("dua_section_$idx"),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 if (!heading.isNullOrBlank()) {
@@ -604,7 +824,7 @@ fun DuaReaderPane(
                                                 size = 13.dp
                                             )
                                             Text(
-                                                text = heading,
+                                                text = if (hideTashkeel) DailyAmalEngine.stripArabicTashkeel(heading) else heading,
                                                 style = MaterialTheme.typography.titleSmall.copy(
                                                     fontFamily = AmiriFontFamily,
                                                     fontWeight = FontWeight.Bold,
@@ -617,7 +837,7 @@ fun DuaReaderPane(
                                 }
 
                                 Text(
-                                    text = body,
+                                    text = renderedBody,
                                     style = MaterialTheme.typography.bodyLarge.copy(
                                         fontFamily = AmiriFontFamily,
                                         fontSize = fontSizeSp.sp,
@@ -699,42 +919,156 @@ fun DuaReaderPane(
                 }
             }
 
-            // Inline Floating Glass Auto-Scroll Speed Pill while Auto-Scroll is Active
-            AnimatedVisibility(
-                visible = autoScrolling,
-                enter = fadeIn(),
-                exit = fadeOut(),
+            // Floating Bottom-Start Stack: Collapsible Inline Counter + Auto-Scroll Speed Pill
+            Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 16.dp, bottom = 18.dp)
+                    .padding(start = 16.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                    tonalElevation = 4.dp,
-                    modifier = Modifier.testTag("dua_autoscroll_speed_pill")
+                AnimatedVisibility(
+                    visible = showInlineCounter,
+                    enter = fadeIn(),
+                    exit = fadeOut()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    val targetReached = counterTarget > 0 && counterValue >= counterTarget
+                    Surface(
+                        shape = CircleShape,
+                        color = if (targetReached) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+                        },
+                        tonalElevation = 6.dp,
+                        modifier = Modifier.testTag("dua_inline_counter_pill")
                     ) {
-                        IconButton(
-                            onClick = { scrollSpeed = (scrollSpeed - 0.5f).coerceAtLeast(1f) }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                         ) {
-                            Icon(Icons.Filled.Remove, contentDescription = "إبطاء التمرير", tint = MaterialTheme.colorScheme.primary)
+                            Surface(
+                                onClick = {
+                                    val next = counterValue + 1
+                                    counterValue = next
+                                    haptic.performHapticFeedback(
+                                        if (counterTarget > 0 && next == counterTarget) {
+                                            HapticFeedbackType.LongPress
+                                        } else {
+                                            HapticFeedbackType.TextHandleMove
+                                        }
+                                    )
+                                },
+                                shape = CircleShape,
+                                color = if (targetReached) {
+                                    Color.White.copy(alpha = 0.22f)
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("dua_inline_counter_increment")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.TouchApp,
+                                        contentDescription = "زيادة العدّاد",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (counterTarget > 0) {
+                                            "${toArabicDigits(counterValue)} / ${toArabicDigits(counterTarget)}"
+                                        } else {
+                                            toArabicDigits(counterValue)
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = {
+                                    counterTarget = when (counterTarget) {
+                                        33 -> 100
+                                        100 -> 0
+                                        else -> 33
+                                    }
+                                },
+                                shape = CircleShape,
+                                color = if (targetReached) {
+                                    Color.White.copy(alpha = 0.16f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("dua_inline_counter_target")
+                            ) {
+                                Text(
+                                    text = when (counterTarget) {
+                                        33 -> "٣٣"
+                                        100 -> "١٠٠"
+                                        else -> "حر"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (targetReached) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { counterValue = 0 },
+                                modifier = Modifier.testTag("dua_inline_counter_reset")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = "تصفير العدّاد",
+                                    tint = if (targetReached) Color.White else MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
-                        Text(
-                            text = "السرعة ${toArabicDigits(scrollSpeed.toInt())}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
-                        IconButton(
-                            onClick = { scrollSpeed = (scrollSpeed + 0.5f).coerceAtMost(6f) }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = autoScrolling,
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                        tonalElevation = 4.dp,
+                        modifier = Modifier.testTag("dua_autoscroll_speed_pill")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                         ) {
-                            Icon(Icons.Filled.Add, contentDescription = "تسريع التمرير", tint = MaterialTheme.colorScheme.primary)
+                            IconButton(
+                                onClick = { scrollSpeed = (scrollSpeed - 0.5f).coerceAtLeast(1f) }
+                            ) {
+                                Icon(Icons.Filled.Remove, contentDescription = "إبطاء التمرير", tint = MaterialTheme.colorScheme.primary)
+                            }
+                            Text(
+                                text = "السرعة ${toArabicDigits(scrollSpeed.toInt())}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                            IconButton(
+                                onClick = { scrollSpeed = (scrollSpeed + 0.5f).coerceAtMost(6f) }
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = "تسريع التمرير", tint = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                 }
@@ -815,6 +1149,200 @@ fun DuaReaderPane(
                         valueRange = 1f..6f,
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "عرض التشكيل والحركات",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "إخفاء الحركات يسهل القراءة السريعة لكبار السن",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = !hideTashkeel,
+                        onCheckedChange = { showTashkeel ->
+                            hideTashkeel = !showTashkeel
+                            progressPrefs.edit().putBoolean("hide_tashkeel", hideTashkeel).apply()
+                        },
+                        modifier = Modifier.testTag("dua_tashkeel_switch")
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+
+    if (showAddToPlaylistSheet) {
+        var newPlaylistName by remember(dua.id) { mutableStateOf("") }
+        ModalBottomSheet(
+            onDismissRequest = { showAddToPlaylistSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+                    .testTag("dua_reader_playlist_sheet"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "إضافة إلى قائمة تشغيل مخصصة",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = linkedAudioTrack.titleAr,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (onCreatePlaylistWithTracks != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = newPlaylistName,
+                            onValueChange = { newPlaylistName = it },
+                            placeholder = { Text("اسم قائمة جديدة (مثلاً: أوراد الصباح)") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("dua_new_playlist_input")
+                        )
+                        Button(
+                            onClick = {
+                                val trimmed = newPlaylistName.trim()
+                                if (trimmed.isNotEmpty()) {
+                                    onCreatePlaylistWithTracks(
+                                        trimmed,
+                                        "قائمة أدعية وزيارات مخصصة",
+                                        listOf(linkedAudioTrack)
+                                    )
+                                    Toast.makeText(
+                                        context,
+                                        "تم إنشاء «$trimmed» وإضافة «${dua.titleAr}» ✓",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    showAddToPlaylistSheet = false
+                                }
+                            },
+                            enabled = newPlaylistName.isNotBlank(),
+                            modifier = Modifier.testTag("dua_create_playlist_confirm_btn")
+                        ) {
+                            Text("إنشاء")
+                        }
+                    }
+                }
+
+                if (customPlaylists.isEmpty()) {
+                    Text(
+                        text = "أنشئ أول قائمة تشغيل مخصصة أعلاه أو اختر من القوالب الجاهزة في صفحة الأدعية والاستوديو الصوتي.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(customPlaylists, key = { it.id }) { pl ->
+                            val alreadyIn = pl.trackIds.contains(linkedAudioTrack.id) ||
+                                pl.tracks.any { it.id == linkedAudioTrack.id }
+                            Surface(
+                                onClick = {
+                                    if (!alreadyIn && onAddTrackToPlaylist != null) {
+                                        onAddTrackToPlaylist(pl.id, linkedAudioTrack)
+                                        Toast.makeText(
+                                            context,
+                                            "تمت إضافة «${dua.titleAr}» إلى «${pl.nameAr}» ✓",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    } else if (alreadyIn) {
+                                        Toast.makeText(
+                                            context,
+                                            "موجود بالفعل في «${pl.nameAr}» ✓",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                    showAddToPlaylistSheet = false
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (alreadyIn) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = pl.nameAr,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${toArabicDigits(pl.trackIds.size.coerceAtLeast(pl.tracks.size))} مقطع",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (alreadyIn) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CheckCircle,
+                                            contentDescription = "موجود في القائمة",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Filled.Add,
+                                            contentDescription = "إضافة إلى القائمة",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
             }

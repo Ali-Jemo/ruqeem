@@ -2385,9 +2385,12 @@ object MochyOnlineSearchEngine {
             )
         }
 
-        // 2. Direct HTTP/HTTPS audio stream URLs
-        if (!lower.startsWith("http://") && !lower.startsWith("https://")) return null
-        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+        // 2. Direct HTTPS audio stream URLs (safely upgrades public HTTP and blocks loopback/LAN hosts)
+        val safeDirectUrl = com.example.service.RaqeemSecurityGuard.validateSafeRemoteUrl(
+            rawUrl = trimmed,
+            allowHttpUpgrade = true
+        ) ?: return null
+        val uri = runCatching { URI(safeDirectUrl) }.getOrNull() ?: return null
         val host = uri.host?.takeIf { it.isNotBlank() } ?: return null
         val pathLower = (uri.path ?: "").lowercase(Locale.ROOT)
 
@@ -2415,7 +2418,7 @@ object MochyOnlineSearchEngine {
             .replace('-', ' ')
             .trim()
         val displayTitle = lastSegment.ifBlank { if (isLive) "بث مباشر — $host" else "ملف صوتي — $host" }
-        val stableId = "url_${(trimmed.hashCode().toLong() and 0xFFFFFFFFL).toString(16)}"
+        val stableId = "url_${(safeDirectUrl.hashCode().toLong() and 0xFFFFFFFFL).toString(16)}"
 
         return AudioTrackItem(
             id = stableId,
@@ -2423,7 +2426,7 @@ object MochyOnlineSearchEngine {
             artistAr = host,
             subtitleAr = if (isLive) "بث صوتي مباشر" else "رابط صوتي مباشر",
             category = if (isLive) AudioTrackCategory.LIVE_RADIO else AudioTrackCategory.ONLINE_SEARCH,
-            streamUrl = trimmed,
+            streamUrl = safeDirectUrl,
             artworkRes = R.drawable.img_wallpaper_quran_1798542812053,
             durationHintSec = 0,
             isLiveStream = isLive,

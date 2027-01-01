@@ -101,22 +101,43 @@ object AdhanAudioCache {
         val target = cacheFileFor(appCtx, muezzinId)
         val tmp = File(target.parentFile, "${target.name}.tmp")
         try {
+            if (!RaqeemSecurityGuard.hasSufficientStorage(cacheDir(appCtx))) {
+                return@withContext false
+            }
+            val safeUrl = RaqeemSecurityGuard.validateSafeRemoteUrl(
+                rawUrl = muezzin.previewStreamUrl,
+                allowHttpUpgrade = true
+            ) ?: return@withContext false
             NetworkClients.init(appCtx)
             val request = Request.Builder()
-                .url(muezzin.previewStreamUrl)
+                .url(safeUrl)
                 .get()
                 .build()
-            val downloadClient = NetworkClients.okHttpClient.newBuilder()
-                .readTimeout(60, TimeUnit.SECONDS)
-                .build()
+            val downloadClient = NetworkClients.downloadOkHttpClient
+            val maxAdhanBytes = 20L * 1024L * 1024L
+            var exceededCap = false
             downloadClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext false
                 val body = response.body ?: return@withContext false
-                tmp.outputStream().use { out ->
-                    body.byteStream().copyTo(out)
+                if (body.contentLength() > maxAdhanBytes) return@withContext false
+                val buffer = ByteArray(16 * 1024)
+                var total = 0L
+                body.byteStream().use { input ->
+                    tmp.outputStream().use { out ->
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            total += read
+                            if (total > maxAdhanBytes) {
+                                exceededCap = true
+                                break
+                            }
+                            out.write(buffer, 0, read)
+                        }
+                    }
                 }
             }
-            if (tmp.length() < MIN_VALID_AUDIO_BYTES) {
+            if (exceededCap || tmp.length() < MIN_VALID_AUDIO_BYTES) {
                 tmp.delete()
                 return@withContext false
             }

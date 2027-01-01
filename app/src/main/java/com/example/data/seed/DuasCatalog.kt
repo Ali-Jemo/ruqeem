@@ -16,6 +16,7 @@ object DuasCatalog {
             addAll(DuasFamousPart1Seed.items)
             addAll(ZiyaratFullSeed.items)
             addAll(DuasFamousPart2Seed.items)
+            addAll(DuasEnrichedLibrarySeed.items)
             addAll(DuasDailyAndTaqibatSeed.taqibatDuas)
             addAll(DuasDailyAndTaqibatSeed.monthlyActs)
         }

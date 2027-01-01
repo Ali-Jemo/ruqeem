@@ -213,6 +213,9 @@ fun RaqeemAudioStudioScreen(
     onClearSearchHistory: () -> Unit = {},
     onClearListeningHistory: () -> Unit = {},
     onCreatePlaylist: (String, String) -> Unit = { _, _ -> },
+    onCreatePlaylistWithTracks: (String, String, List<AudioTrackItem>) -> Unit = { name, desc, _ ->
+        onCreatePlaylist(name, desc)
+    },
     onRenamePlaylist: (String, String) -> Unit = { _, _ -> },
     onDeletePlaylist: (String) -> Unit = {},
     onAddTrackToPlaylist: (String, AudioTrackItem) -> Unit = { _, _ -> },
@@ -437,6 +440,7 @@ fun RaqeemAudioStudioScreen(
                             activeTab = MochyStudioTab.LIBRARY
                         },
                         onOpenPlayerFull = { isPlayerExpanded = true },
+                        onCreatePlaylistWithTracks = onCreatePlaylistWithTracks,
                         onBack = onBack
                     )
 
@@ -508,6 +512,7 @@ fun RaqeemAudioStudioScreen(
                         onImportLocalClicked = { audioPickerLauncher.launch(arrayOf("audio/*")) },
                         onRemoveLocalTrack = onRemoveLocalTrack,
                         onCreatePlaylist = onCreatePlaylist,
+                        onCreatePlaylistWithTracks = onCreatePlaylistWithTracks,
                         onRenamePlaylist = onRenamePlaylist,
                         onDeletePlaylist = onDeletePlaylist,
                         onRemoveTrackFromPlaylist = onRemoveTrackFromPlaylist,
@@ -678,26 +683,6 @@ fun RaqeemAudioStudioScreen(
             val isDarkSheet = MaterialTheme.colorScheme.background.luminance() < 0.3f
             val addedBadgeGreen = if (isDarkSheet) Color(0xFF34D399) else Color(0xFF15803D)
             var newPlaylistName by remember(targetTrack.id) { mutableStateOf("") }
-            var pendingPlaylistName by remember(targetTrack.id) { mutableStateOf<String?>(null) }
-            var pendingPrevIds by remember(targetTrack.id) { mutableStateOf<Set<String>>(emptySet()) }
-
-            // Auto-add targetTrack to the newly created playlist as soon as it persists, then close cleanly
-            LaunchedEffect(studioPrefs.customPlaylists, pendingPlaylistName) {
-                val wanted = pendingPlaylistName ?: return@LaunchedEffect
-                val newlyCreated = studioPrefs.customPlaylists.firstOrNull {
-                    it.id !in pendingPrevIds && it.nameAr == wanted
-                } ?: studioPrefs.customPlaylists.lastOrNull { it.id !in pendingPrevIds }
-                if (newlyCreated != null) {
-                    onAddTrackToPlaylist(newlyCreated.id, targetTrack)
-                    Toast.makeText(
-                        context,
-                        "تم إنشاء «${newlyCreated.nameAr}» وإضافة «${targetTrack.titleAr}»",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    pendingPlaylistName = null
-                    playlistPickerTrack = null
-                }
-            }
 
             ModalBottomSheet(onDismissRequest = { playlistPickerTrack = null }) {
                 Column(
@@ -749,13 +734,21 @@ fun RaqeemAudioStudioScreen(
                             onClick = {
                                 val trimmed = newPlaylistName.trim()
                                 if (trimmed.isNotEmpty()) {
-                                    pendingPrevIds = studioPrefs.customPlaylists.map { it.id }.toSet()
-                                    pendingPlaylistName = trimmed
-                                    onCreatePlaylist(trimmed, "قائمة تشغيل مخصصة")
+                                    onCreatePlaylistWithTracks(
+                                        trimmed,
+                                        "قائمة تشغيل مخصصة",
+                                        listOf(targetTrack)
+                                    )
+                                    Toast.makeText(
+                                        context,
+                                        "تم إنشاء «$trimmed» وإضافة «${targetTrack.titleAr}» ✓",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                     newPlaylistName = ""
+                                    playlistPickerTrack = null
                                 }
                             },
-                            enabled = newPlaylistName.isNotBlank() && pendingPlaylistName == null,
+                            enabled = newPlaylistName.isNotBlank(),
                             emphasized = true,
                             shape = RoundedCornerShape(14.dp)
                         ) {
@@ -766,11 +759,58 @@ fun RaqeemAudioStudioScreen(
 
                     if (studioPrefs.customPlaylists.isEmpty()) {
                         Text(
-                            text = "أنشئ أول قائمة تشغيل أعلاه ليُحفظ المقطع بداخلها مباشرة.",
+                            text = "أنشئ أول قائمة تشغيل أعلاه أو اختر قالباً روحانياً جاهزاً:",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 8.dp)
+                            modifier = Modifier.padding(top = 4.dp)
                         )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RaqeemAudioCatalog.starterPlaylistTemplates.take(3).forEach { tpl ->
+                                Surface(
+                                    onClick = {
+                                        val combined = (listOf(targetTrack) + tpl.tracks).distinctBy { it.id }
+                                        onCreatePlaylistWithTracks(tpl.titleAr, tpl.subtitleAr, combined)
+                                        Toast.makeText(
+                                            context,
+                                            "تم إنشاء «${tpl.titleAr}» وإضافة المقطع ✓",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        playlistPickerTrack = null
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("picker_starter_tpl_${tpl.id}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = tpl.titleAr,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = "${tpl.subtitleAr} • ${toArabicDigits(tpl.tracks.size)} مقاطع",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Filled.Add,
+                                            contentDescription = "إنشاء ${tpl.titleAr}",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     } else {
                         LazyColumn(
                             modifier = Modifier.heightIn(max = (metrics.maxHeight * 0.40f).coerceIn(140.dp, 300.dp)),

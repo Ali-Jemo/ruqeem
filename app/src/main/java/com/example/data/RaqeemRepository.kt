@@ -44,7 +44,8 @@ class RaqeemRepository(
     private val settingsStore: SettingsDataStore,
     quranApiProvider: () -> QuranApiService = { QuranApiService.create() },
     aladhanApiProvider: () -> AladhanApiService = { AladhanApiService.create() },
-    private val offlineContext: Context? = null
+    private val offlineContext: Context? = null,
+    private val database: com.example.data.local.RaqeemDatabase? = null
 ) {
     private val quranApi: QuranApiService by lazy(quranApiProvider)
     private val aladhanApi: AladhanApiService by lazy(aladhanApiProvider)
@@ -343,6 +344,12 @@ class RaqeemRepository(
     suspend fun syncDailyWirdStreak(todayKey: String, yesterdayKey: String, fardDoneCount: Int) =
         settingsStore.syncDailyWirdStreak(todayKey, yesterdayKey, fardDoneCount)
 
+    suspend fun updateLastBackupTimestamp(millis: Long) =
+        settingsStore.updateLastBackupTimestamp(millis)
+
+    suspend fun updateHasCompletedOnboarding(completed: Boolean) =
+        settingsStore.updateHasCompletedOnboarding(completed)
+
     suspend fun exportLocalBackupJson(
         settings: UserSettings,
         audioPrefs: com.example.domain.AudioStudioPreferences
@@ -363,6 +370,7 @@ class RaqeemRepository(
             rawJson = rawJson,
             settingsStore = settingsStore,
             dao = dao,
-            audioStore = audioStore
+            audioStore = audioStore,
+            database = database
         )
 }

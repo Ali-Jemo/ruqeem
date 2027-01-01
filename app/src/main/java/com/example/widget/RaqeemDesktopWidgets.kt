@@ -344,6 +344,11 @@ class RaqeemAyahWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_NEXT_AYAH) {
+            if (!com.example.service.RaqeemSecurityGuard.isValidWidgetBroadcastToken(
+                    context,
+                    intent.getStringExtra(com.example.service.RaqeemSecurityGuard.EXTRA_WIDGET_TOKEN)
+                )
+            ) return
             val pendingResult = goAsync()
             widgetScope.launch {
                 try {
@@ -384,7 +389,11 @@ class RaqeemAyahWidgetProvider : AppWidgetProvider() {
             val idx = prefs.getInt(KEY_AYAH_INDEX, defaultIdx) % widgetVerses.size
             val verse = widgetVerses[idx]
 
-            val nextIntent = Intent(context, RaqeemAyahWidgetProvider::class.java).apply { action = ACTION_NEXT_AYAH }
+            val token = com.example.service.RaqeemSecurityGuard.getOrCreateWidgetToken(context)
+            val nextIntent = Intent(context, RaqeemAyahWidgetProvider::class.java).apply {
+                action = ACTION_NEXT_AYAH
+                putExtra(com.example.service.RaqeemSecurityGuard.EXTRA_WIDGET_TOKEN, token)
+            }
             val nextPi = PendingIntent.getBroadcast(context, 402, nextIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val openPi = openAppPendingIntent(context, 403, MainActivity.DEST_MUSHAF)
 
@@ -424,6 +433,11 @@ class RaqeemTasbeehWidgetProvider : AppWidgetProvider() {
         super.onReceive(context, intent)
         val action = intent.action ?: return
         if (action == ACTION_INCREMENT_TASBEEH || action == ACTION_RESET_TASBEEH) {
+            if (!com.example.service.RaqeemSecurityGuard.isValidWidgetBroadcastToken(
+                    context,
+                    intent.getStringExtra(com.example.service.RaqeemSecurityGuard.EXTRA_WIDGET_TOKEN)
+                )
+            ) return
             val pendingResult = goAsync()
             widgetScope.launch {
                 try {
@@ -463,14 +477,21 @@ class RaqeemTasbeehWidgetProvider : AppWidgetProvider() {
                 else -> "الله أكبر"
             }
 
+            val token = com.example.service.RaqeemSecurityGuard.getOrCreateWidgetToken(context)
             val tapPi = PendingIntent.getBroadcast(
                 context, 404,
-                Intent(context, RaqeemTasbeehWidgetProvider::class.java).apply { action = ACTION_INCREMENT_TASBEEH },
+                Intent(context, RaqeemTasbeehWidgetProvider::class.java).apply {
+                    action = ACTION_INCREMENT_TASBEEH
+                    putExtra(com.example.service.RaqeemSecurityGuard.EXTRA_WIDGET_TOKEN, token)
+                },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val resetPi = PendingIntent.getBroadcast(
                 context, 405,
-                Intent(context, RaqeemTasbeehWidgetProvider::class.java).apply { action = ACTION_RESET_TASBEEH },
+                Intent(context, RaqeemTasbeehWidgetProvider::class.java).apply {
+                    action = ACTION_RESET_TASBEEH
+                    putExtra(com.example.service.RaqeemSecurityGuard.EXTRA_WIDGET_TOKEN, token)
+                },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val openPi = openAppPendingIntent(context, 406, MainActivity.DEST_TASBEEH)
@@ -513,6 +534,11 @@ class RaqeemFaraidiWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_TOGGLE_FARD) {
+            if (!com.example.service.RaqeemSecurityGuard.isValidWidgetBroadcastToken(
+                    context,
+                    intent.getStringExtra(com.example.service.RaqeemSecurityGuard.EXTRA_WIDGET_TOKEN)
+                )
+            ) return
             val prayerKey = intent.getStringExtra(EXTRA_PRAYER_KEY) ?: return
             val pendingResult = goAsync()
             widgetScope.launch {
@@ -589,9 +615,11 @@ class RaqeemFaraidiWidgetProvider : AppWidgetProvider() {
                         setTextColor(circleId, if (isDone) spec.accentText else spec.secondaryText)
                         setTextColor(lblId, if (isDone) spec.primaryText else spec.secondaryText)
 
+                        val token = com.example.service.RaqeemSecurityGuard.getOrCreateWidgetToken(context)
                         val toggleIntent = Intent(context, RaqeemFaraidiWidgetProvider::class.java).apply {
                             action = ACTION_TOGGLE_FARD
                             putExtra(EXTRA_PRAYER_KEY, prayer.key)
+                            putExtra(com.example.service.RaqeemSecurityGuard.EXTRA_WIDGET_TOKEN, token)
                         }
                         val pi = PendingIntent.getBroadcast(
                             context,
@@ -625,6 +653,11 @@ class RaqeemHijriWisdomWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_NEXT_WISDOM) {
+            if (!com.example.service.RaqeemSecurityGuard.isValidWidgetBroadcastToken(
+                    context,
+                    intent.getStringExtra(com.example.service.RaqeemSecurityGuard.EXTRA_WIDGET_TOKEN)
+                )
+            ) return
             val pendingResult = goAsync()
             widgetScope.launch {
                 try {
@@ -666,9 +699,13 @@ class RaqeemHijriWisdomWidgetProvider : AppWidgetProvider() {
             val idx = prefs.getInt(KEY_WISDOM_INDEX, defaultIdx) % wisdoms.size
             val wisdom = wisdoms[idx]
 
+            val token = com.example.service.RaqeemSecurityGuard.getOrCreateWidgetToken(context)
             val nextPi = PendingIntent.getBroadcast(
                 context, 430,
-                Intent(context, RaqeemHijriWisdomWidgetProvider::class.java).apply { action = ACTION_NEXT_WISDOM },
+                Intent(context, RaqeemHijriWisdomWidgetProvider::class.java).apply {
+                    action = ACTION_NEXT_WISDOM
+                    putExtra(com.example.service.RaqeemSecurityGuard.EXTRA_WIDGET_TOKEN, token)
+                },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val openPi = openAppPendingIntent(context, 431, MainActivity.DEST_CALENDAR)

@@ -158,6 +158,12 @@ fun QuranScreen(
                     .weight(1f)
                     .fillMaxHeight()
             ) {
+                val tabletBookmarkedAyahs = remember(bookmarks, selectedTabletSurah) {
+                    bookmarks.asSequence()
+                        .filter { it.surahNumber == selectedTabletSurah }
+                        .map { it.ayahNumber }
+                        .toSet()
+                }
                 SurahReaderPane(
                     surahNumber = selectedTabletSurah,
                     surahState = surahState,
@@ -166,6 +172,7 @@ fun QuranScreen(
                     audioState = audioState,
                     sleepTimerRemainingFlow = sleepTimerRemainingFlow,
                     showBackButton = false,
+                    bookmarkedAyahNumbers = tabletBookmarkedAyahs,
                     onLoadSurah = onLoadSurah,
                     onNavigateSurah = { selectedTabletSurah = it },
                     onOpenMushafPage = onOpenMushaf,

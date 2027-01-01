@@ -35,6 +35,30 @@ object ExportUtils {
 
     private val ioExportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private const val EXPORTS_DIR_NAME = "exports"
+    private const val STALE_EXPORT_MAX_AGE_MS = 24L * 60L * 60L * 1000L
+
+    private fun exportsDir(context: Context): File =
+        File(context.applicationContext.cacheDir, EXPORTS_DIR_NAME).apply {
+            if (!exists()) mkdirs()
+        }
+
+    /**
+     * Deletes temporary shared PNG/JPG/PDF files older than 24 hours so app cache never bloats.
+     */
+    fun pruneStaleExports(context: Context, maxAgeMs: Long = STALE_EXPORT_MAX_AGE_MS) {
+        runCatching {
+            val dir = File(context.applicationContext.cacheDir, EXPORTS_DIR_NAME)
+            if (!dir.isDirectory) return
+            val cutoff = System.currentTimeMillis() - maxAgeMs
+            dir.listFiles()?.forEach { f ->
+                if (f.isFile && f.lastModified() < cutoff) {
+                    f.delete()
+                }
+            }
+        }
+    }
+
     private fun startChooserSafe(context: Context, shareIntent: Intent, chooserTitle: String) {
         val chooser = Intent.createChooser(shareIntent, chooserTitle).apply {
             if (context !is android.app.Activity) {
@@ -50,7 +74,7 @@ object ExportUtils {
             putExtra(Intent.EXTRA_SUBJECT, title)
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        context.startActivity(Intent.createChooser(intent, title))
+        startChooserSafe(context, intent, title)
     }
 
     /**
@@ -132,7 +156,9 @@ object ExportUtils {
                     }
                     canvas.drawText("تطبيق رقيم — رفيق المؤمن اليومي", width / 2f, height - 96f, footerPaint)
 
-                    val file = File(appContext.cacheDir, "raqeem_ayah_${surahNameAr}_$ayahNumber.png")
+                    pruneStaleExports(appContext)
+                    val safeSurah = RaqeemSecurityGuard.sanitizeFileNamePart(surahNameAr, fallback = "surah")
+                    val file = File(exportsDir(appContext), "raqeem_ayah_${safeSurah}_$ayahNumber.png")
                     FileOutputStream(file).use { out ->
                         bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
                     }
@@ -236,7 +262,8 @@ object ExportUtils {
                     }
                     canvas.drawText("تطبيق رقيم — مكتبة الأدعية والزيارات", width / 2f, height - 92f, footerPaint)
 
-                    val file = File(appContext.cacheDir, "raqeem_dua_card_${System.currentTimeMillis()}.png")
+                    pruneStaleExports(appContext)
+                    val file = File(exportsDir(appContext), "raqeem_dua_card_${System.currentTimeMillis()}.png")
                     FileOutputStream(file).use { out ->
                         bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
                     }
@@ -348,7 +375,8 @@ object ExportUtils {
 
                     pdf.finishPage(page)
 
-                    val file = File(appContext.cacheDir, "raqeem_prayer_schedule.pdf")
+                    pruneStaleExports(appContext)
+                    val file = File(exportsDir(appContext), "raqeem_prayer_schedule.pdf")
                     FileOutputStream(file).use { pdf.writeTo(it) }
                     FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
                 } finally {
@@ -407,7 +435,8 @@ object ExportUtils {
         ioExportScope.launch {
             val uri = runCatching {
                 val bitmap = decodeBoundedDrawable(appContext, drawableRes, maxDimPx = 1440) ?: return@runCatching null
-                val file = File(appContext.cacheDir, "raqeem_wallpaper_$drawableRes.jpg")
+                pruneStaleExports(appContext)
+                val file = File(exportsDir(appContext), "raqeem_wallpaper_$drawableRes.jpg")
                 try {
                     FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
                 } finally {

@@ -58,11 +58,14 @@ class MainActivity : ComponentActivity() {
             openAudioStudioSignal += 1
             intent.removeExtra(EXTRA_OPEN_AUDIO_STUDIO)
         }
-        val dest = intent?.getStringExtra(EXTRA_LAUNCH_DESTINATION)
-        if (!dest.isNullOrBlank()) {
+        val rawDest = intent?.getStringExtra(EXTRA_LAUNCH_DESTINATION)
+        val safeDest = com.example.service.RaqeemSecurityGuard.validateLaunchDestination(rawDest)
+        if (safeDest != null) {
             launchDestinationCounter += 1
-            launchDestinationRequest = dest to launchDestinationCounter
-            intent.removeExtra(EXTRA_LAUNCH_DESTINATION)
+            launchDestinationRequest = safeDest to launchDestinationCounter
+        }
+        if (rawDest != null) {
+            intent?.removeExtra(EXTRA_LAUNCH_DESTINATION)
         }
     }
 }

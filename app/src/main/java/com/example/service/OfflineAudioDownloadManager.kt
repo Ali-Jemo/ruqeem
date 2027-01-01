@@ -119,6 +119,24 @@ object OfflineAudioDownloadManager {
     }
 
     /**
+     * Deletes orphaned `.tmp` partial downloads older than 48 hours that are not actively downloading.
+     */
+    fun pruneStaleTempFiles(context: Context, maxAgeMs: Long = 48L * 60L * 60L * 1000L) {
+        runCatching {
+            val dir = storageDir(context)
+            val cutoff = System.currentTimeMillis() - maxAgeMs
+            dir.listFiles()?.forEach { f ->
+                if (f.isFile && f.name.endsWith(".tmp") && f.lastModified() < cutoff) {
+                    val key = f.name.removeSuffix(".mp3.tmp")
+                    if (!activeJobs.containsKey(key)) {
+                        f.delete()
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * Resolves a local `file://` URI if this track or URL was saved offline; otherwise returns [streamUrl].
      */
     fun resolvePlaybackUrl(context: Context, trackId: String?, streamUrl: String): String {
@@ -236,14 +254,15 @@ object OfflineAudioDownloadManager {
             }
             val target = fileForTrack(appCtx, trackId)
             val tmp = File(target.parentFile, "${target.name}.tmp")
+            if (!RaqeemSecurityGuard.hasSufficientStorage(storageDir(appCtx))) {
+                return@withContext false
+            }
             _downloadProgress.value = _downloadProgress.value + (safeKey to 0.02f)
 
             var lastFailedClient: String? = null
             try {
                 NetworkClients.init(appCtx)
-                val client = NetworkClients.streamingOkHttpClient.newBuilder()
-                    .readTimeout(120, TimeUnit.SECONDS)
-                    .build()
+                val client = NetworkClients.downloadOkHttpClient
 
                 for (attempt in 1..MAX_DOWNLOAD_ATTEMPTS) {
                     var effectiveUrl = streamUrl
@@ -280,8 +299,13 @@ object OfflineAudioDownloadManager {
                         resolvedClientName = resolved.clientName
                     }
 
+                    val safeRemoteUrl = RaqeemSecurityGuard.validateSafeRemoteUrl(
+                        rawUrl = effectiveUrl,
+                        allowHttpUpgrade = true
+                    ) ?: return@withContext false
+
                     val existingBytes = if (tmp.isFile && tmp.length() > 0L) tmp.length() else 0L
-                    val reqBuilder = Request.Builder().url(effectiveUrl).get()
+                    val reqBuilder = Request.Builder().url(safeRemoteUrl).get()
                     if (!customUserAgent.isNullOrBlank()) {
                         reqBuilder.header("User-Agent", customUserAgent)
                     }
@@ -308,17 +332,25 @@ object OfflineAudioDownloadManager {
                                 } else {
                                     -1L
                                 }
+                                if (totalLen > RaqeemSecurityGuard.MAX_AUDIO_DOWNLOAD_BYTES) {
+                                    return@use false
+                                }
                                 val buffer = ByteArray(24 * 1024)
                                 var downloaded = if (isPartialResume) existingBytes else 0L
                                 var lastReported = downloaded
+                                var exceededLimit = false
 
                                 body.byteStream().use { input ->
                                     java.io.FileOutputStream(tmp, isPartialResume).use { output ->
                                         while (true) {
                                             val read = input.read(buffer)
                                             if (read == -1) break
-                                            output.write(buffer, 0, read)
                                             downloaded += read
+                                            if (downloaded > RaqeemSecurityGuard.MAX_AUDIO_DOWNLOAD_BYTES) {
+                                                exceededLimit = true
+                                                break
+                                            }
+                                            output.write(buffer, 0, read)
                                             if (totalLen > 0L && downloaded - lastReported >= 48 * 1024L) {
                                                 lastReported = downloaded
                                                 val progress = (downloaded.toFloat() / totalLen.toFloat()).coerceIn(0.03f, 0.99f)
@@ -327,7 +359,12 @@ object OfflineAudioDownloadManager {
                                         }
                                     }
                                 }
-                                tmp.length() >= MIN_VALID_BYTES
+                                if (exceededLimit) {
+                                    tmp.delete()
+                                    false
+                                } else {
+                                    tmp.length() >= MIN_VALID_BYTES
+                                }
                             }
                         }
                     } catch (ce: CancellationException) {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.seed.RaqeemAudioCatalog
 import com.example.domain.AudioStudioPreferences
 import com.example.domain.AudioTrackItem
+import com.example.domain.DailyAmalEngine
 import com.example.domain.MochyPlaylist
 import com.example.domain.toArabicDigits
 import com.example.service.BatchDownloadStatus
@@ -101,7 +103,23 @@ fun buildSmartPlaylists(
     fun resolveId(id: String): AudioTrackItem? =
         trackLookup[id] ?: RaqeemAudioCatalog.resolveTrackById(id)
 
-    val out = ArrayList<SmartPlaylistModel>(5)
+    val out = ArrayList<SmartPlaylistModel>(6)
+
+    // 0. Live Daily & Nightly A'mal Smart Playlist (synced directly with DailyAmalEngine)
+    val dailyPlan = DailyAmalEngine.buildPlan()
+    val dailyQueue = RaqeemAudioCatalog.resolveAudioQueueForDailyPlan(dailyPlan)
+    if (dailyQueue.isNotEmpty()) {
+        out.add(
+            SmartPlaylistModel(
+                id = "smart_daily_amal",
+                titleAr = "أعمال ${dailyPlan.dayTitleAr}",
+                subtitleAr = "${dailyPlan.periodTitleAr} • ${toArabicDigits(dailyQueue.size)} مقاطع روحانية",
+                accentColor = Color(0xFFD97706),
+                icon = Icons.Rounded.AutoAwesome,
+                tracks = dailyQueue
+            )
+        )
+    }
 
     // 1. Time-of-day Smart Playlist
     val (timeTitle, timeSub, timeTracks) = when (hourOfDay) {
@@ -240,6 +258,7 @@ fun SmartPlaylistsCarousel(
     smartPlaylists: List<SmartPlaylistModel>,
     onPlaySmartPlaylist: (SmartPlaylistModel) -> Unit,
     onDownloadSmartPlaylist: (SmartPlaylistModel) -> Unit,
+    onSaveSmartPlaylistAsCustom: ((SmartPlaylistModel) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (smartPlaylists.isEmpty()) return
@@ -302,7 +321,20 @@ fun SmartPlaylistsCarousel(
                                     )
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                                if (onSaveSmartPlaylistAsCustom != null) {
+                                    IconButton(
+                                        onClick = { onSaveSmartPlaylistAsCustom(smart) },
+                                        modifier = Modifier.testTag("save_smart_playlist_${smart.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                            contentDescription = "حفظ ${smart.titleAr} كقائمة مخصصة",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
                                 if (smart.id != "smart_offline_ready") {
                                     IconButton(onClick = { onDownloadSmartPlaylist(smart) }) {
                                         Icon(

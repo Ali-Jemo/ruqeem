@@ -448,12 +448,27 @@ class RaqeemMediaService : Service() {
             val fetched = withContext(Dispatchers.IO) {
                 runCatching {
                     val bytes: ByteArray? = when {
-                        artworkUrl.startsWith("file://") -> java.io.File(android.net.Uri.parse(artworkUrl).path ?: "").takeIf { it.isFile }?.readBytes()
-                        artworkUrl.startsWith("http://") || artworkUrl.startsWith("https://") -> {
+                        artworkUrl.startsWith("file://") -> {
+                            RaqeemSecurityGuard.resolveConfinedAppFile(applicationContext, artworkUrl)
+                                ?.takeIf { it.length() <= RaqeemSecurityGuard.MAX_ARTWORK_BYTES }
+                                ?.inputStream()
+                                ?.use { RaqeemSecurityGuard.readBoundedBytes(it, RaqeemSecurityGuard.MAX_ARTWORK_BYTES) }
+                        }
+                        artworkUrl.startsWith("http://", ignoreCase = true) ||
+                            artworkUrl.startsWith("https://", ignoreCase = true) -> {
+                            val safeUrl = RaqeemSecurityGuard.validateSafeRemoteUrl(
+                                rawUrl = artworkUrl,
+                                allowHttpUpgrade = true
+                            ) ?: return@runCatching null
                             com.example.data.remote.NetworkClients.init(applicationContext)
-                            val req = okhttp3.Request.Builder().url(artworkUrl).get().build()
+                            val req = okhttp3.Request.Builder().url(safeUrl).get().build()
                             com.example.data.remote.NetworkClients.okHttpClient.newCall(req).execute().use { resp ->
-                                if (resp.isSuccessful) resp.body?.bytes() else null
+                                if (!resp.isSuccessful) return@use null
+                                val body = resp.body ?: return@use null
+                                if (body.contentLength() > RaqeemSecurityGuard.MAX_ARTWORK_BYTES) return@use null
+                                body.byteStream().use { stream ->
+                                    RaqeemSecurityGuard.readBoundedBytes(stream, RaqeemSecurityGuard.MAX_ARTWORK_BYTES)
+                                }
                             }
                         }
                         else -> null
@@ -578,6 +593,8 @@ class RaqeemMediaService : Service() {
     override fun onDestroy() {
         isServiceRunning = false
         releaseLocks()
+        artworkCache.evictAll()
+        remoteArtworkCache.evictAll()
         runCatching {
             mediaSession.isActive = false
             mediaSession.release()

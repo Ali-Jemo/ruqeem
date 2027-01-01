@@ -264,6 +264,67 @@ class AudioStudioStore(context: Context) {
         }
     }
 
+    suspend fun restoreCustomPlaylistsJson(rawArrayJson: String): Int {
+        val decoded = decodePlaylists(rawArrayJson)
+            .take(MAX_PLAYLISTS)
+            .map { pl ->
+                val safeTracks = pl.tracks.mapNotNull { track ->
+                    val trimmedUrl = track.streamUrl.trim()
+                    val isSafe = when {
+                        trimmedUrl.startsWith("http://", ignoreCase = true) ||
+                            trimmedUrl.startsWith("https://", ignoreCase = true) -> {
+                            com.example.service.RaqeemSecurityGuard.validateSafeRemoteUrl(
+                                rawUrl = trimmedUrl,
+                                allowHttpUpgrade = true
+                            ) != null
+                        }
+                        trimmedUrl.startsWith("content://", ignoreCase = true) -> true
+                        trimmedUrl.startsWith("file://", ignoreCase = true) -> {
+                            com.example.service.RaqeemSecurityGuard.resolveConfinedAppFile(
+                                appContext,
+                                trimmedUrl
+                            ) != null
+                        }
+                        else -> false
+                    }
+                    if (!isSafe) {
+                        null
+                    } else {
+                        val safeArt = track.artworkUrl?.let { art ->
+                            com.example.service.RaqeemSecurityGuard.validateSafeRemoteUrl(
+                                rawUrl = art,
+                                allowHttpUpgrade = true
+                            )
+                        }
+                        val safeFallback = track.fallbackStreamUrl?.let { fb ->
+                            com.example.service.RaqeemSecurityGuard.validateSafeRemoteUrl(
+                                rawUrl = fb,
+                                allowHttpUpgrade = true
+                            )
+                        }
+                        track.copy(
+                            titleAr = track.titleAr.take(160),
+                            artistAr = track.artistAr.take(120),
+                            subtitleAr = track.subtitleAr.take(160),
+                            artworkUrl = safeArt,
+                            fallbackStreamUrl = safeFallback
+                        )
+                    }
+                }
+                pl.copy(
+                    id = pl.id.take(80),
+                    nameAr = pl.nameAr.take(120),
+                    descriptionAr = pl.descriptionAr.take(240),
+                    trackIds = pl.trackIds.take(200),
+                    tracks = safeTracks.take(200)
+                )
+            }
+        appContext.audioStudioDataStore.edit { prefs ->
+            prefs[Keys.CUSTOM_PLAYLISTS_JSON] = encodePlaylists(decoded)
+        }
+        return decoded.size
+    }
+
     suspend fun addListeningSeconds(deltaSeconds: Long) {
         if (deltaSeconds <= 0L) return
         val todayKey = todayDateKey()
@@ -437,21 +498,38 @@ class AudioStudioStore(context: Context) {
         }
     }
 
-    suspend fun createPlaylist(nameAr: String, descriptionAr: String = ""): MochyPlaylist {
+    suspend fun createPlaylist(nameAr: String, descriptionAr: String = ""): MochyPlaylist =
+        createPlaylistWithTracks(nameAr, descriptionAr, emptyList())
+
+    suspend fun createPlaylistWithTracks(
+        nameAr: String,
+        descriptionAr: String = "",
+        initialTracks: List<AudioTrackItem> = emptyList()
+    ): MochyPlaylist {
         val cleanName = nameAr.trim().ifBlank { "قائمة جديدة" }
         val cleanDesc = descriptionAr.trim()
+        val distinctTracks = initialTracks.distinctBy { it.id }
         val created = MochyPlaylist(
             id = "pl_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}",
             nameAr = cleanName,
             descriptionAr = cleanDesc,
-            trackIds = emptyList(),
-            tracks = emptyList(),
+            trackIds = distinctTracks.map { it.id },
+            tracks = distinctTracks,
             createdAtMs = System.currentTimeMillis()
         )
         appContext.audioStudioDataStore.edit { prefs ->
             val playlists = decodePlaylists(prefs[Keys.CUSTOM_PLAYLISTS_JSON]).toMutableList()
             playlists.add(0, created)
             prefs[Keys.CUSTOM_PLAYLISTS_JSON] = encodePlaylists(playlists.take(MAX_PLAYLISTS))
+
+            val onlineTracks = distinctTracks.filter {
+                it.isOnlineYouTube || it.category == AudioTrackCategory.ONLINE_SEARCH
+            }
+            if (onlineTracks.isNotEmpty()) {
+                val saved = decodeTracksJson(prefs[Keys.SAVED_ONLINE_TRACKS_JSON]).toMutableList()
+                onlineTracks.forEach { upsertTrackInList(saved, it, MAX_SAVED_ONLINE_TRACKS) }
+                prefs[Keys.SAVED_ONLINE_TRACKS_JSON] = encodeTracksJson(saved)
+            }
         }
         return created
     }

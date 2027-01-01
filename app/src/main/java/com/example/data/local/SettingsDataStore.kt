@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.BlurQualityMode
@@ -133,6 +134,8 @@ class SettingsDataStore(context: Context) {
         val LAST_WIRD_COMPLETED_DATE_KEY = stringPreferencesKey("last_wird_completed_date_key")
         val SMART_HOME_ORDERING_ENABLED = booleanPreferencesKey("smart_home_ordering_enabled")
         val HOME_USAGE_PROFILE_JSON = stringPreferencesKey("home_usage_profile_json")
+        val LAST_BACKUP_AT_MILLIS = longPreferencesKey("last_backup_at_millis")
+        val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
     }
 
     val settingsFlow: Flow<UserSettings> = appContext.dataStore.data.map { prefs ->
@@ -191,7 +194,9 @@ class SettingsDataStore(context: Context) {
             bestWirdStreakDays = (prefs[Keys.BEST_WIRD_STREAK_DAYS] ?: 0).coerceAtLeast(0),
             lastWirdCompletedDateKey = prefs[Keys.LAST_WIRD_COMPLETED_DATE_KEY] ?: "",
             smartHomeOrderingEnabled = prefs[Keys.SMART_HOME_ORDERING_ENABLED] ?: true,
-            homeUsageProfile = decodeUsageProfileCached(prefs[Keys.HOME_USAGE_PROFILE_JSON])
+            homeUsageProfile = decodeUsageProfileCached(prefs[Keys.HOME_USAGE_PROFILE_JSON]),
+            lastBackupAtMillis = (prefs[Keys.LAST_BACKUP_AT_MILLIS] ?: 0L).coerceAtLeast(0L),
+            hasCompletedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false
         )
     }.distinctUntilChanged()
 
@@ -533,6 +538,14 @@ class SettingsDataStore(context: Context) {
         }
     }
 
+    suspend fun updateLastBackupTimestamp(millis: Long) {
+        appContext.dataStore.edit { it[Keys.LAST_BACKUP_AT_MILLIS] = millis.coerceAtLeast(0L) }
+    }
+
+    suspend fun updateHasCompletedOnboarding(completed: Boolean) {
+        appContext.dataStore.edit { it[Keys.HAS_COMPLETED_ONBOARDING] = completed }
+    }
+
     suspend fun restoreFromSettings(s: UserSettings) {
         appContext.dataStore.edit {
             it[Keys.CITY_ID] = s.cityId
@@ -541,7 +554,7 @@ class SettingsDataStore(context: Context) {
             it[Keys.LONGITUDE] = s.longitude
             it[Keys.TZ_OFFSET] = s.timeZoneOffsetHours
             it[Keys.CALC_METHOD] = s.calculationMethod.id
-            it[Keys.HIJRI_OFFSET] = s.hijriOffsetDays.coerceIn(-2, 2)
+            it[Keys.HIJRI_OFFSET] = s.hijriOffsetDays.coerceIn(-3, 3)
             it[Keys.ADHAN_FAJR] = s.adhanFajr
             it[Keys.ADHAN_DHUHR] = s.adhanDhuhr
             it[Keys.ADHAN_ASR] = s.adhanAsr
@@ -552,10 +565,11 @@ class SettingsDataStore(context: Context) {
             it[Keys.LAST_SURAH] = s.lastReadSurah.coerceIn(1, 114)
             it[Keys.LAST_AYAH] = s.lastReadAyah.coerceAtLeast(1)
             it[Keys.QURAN_FONT_SP] = s.quranFontSizeSp.coerceIn(18f, 38f)
-            it[Keys.DUA_FONT_SP] = s.duaFontSizeSp.coerceIn(17f, 34f)
+            it[Keys.DUA_FONT_SP] = s.duaFontSizeSp.coerceIn(16f, 36f)
             it[Keys.THEME_MODE] = s.themeMode.name
             it[Keys.PALETTE_STYLE] = s.paletteStyle.name
             it[Keys.UI_SURFACE_STYLE] = s.uiSurfaceStyle.id
+            it[Keys.BLUR_QUALITY_MODE] = s.blurQualityMode.id
             it[Keys.AUTO_UPDATE_LOC] = s.autoUpdateLocation
             it[Keys.FATIHA_COUNT] = s.fatihaParticipations.coerceAtLeast(0)
             it[Keys.DAILY_TASBEEH] = s.dailyTasbeehTotal.coerceAtLeast(0)
@@ -586,6 +600,10 @@ class SettingsDataStore(context: Context) {
             it[Keys.LAST_WIRD_COMPLETED_DATE_KEY] = s.lastWirdCompletedDateKey
             it[Keys.SMART_HOME_ORDERING_ENABLED] = s.smartHomeOrderingEnabled
             it[Keys.HOME_USAGE_PROFILE_JSON] = s.homeUsageProfile.encodeJson()
+            if (s.lastBackupAtMillis > 0L) {
+                it[Keys.LAST_BACKUP_AT_MILLIS] = s.lastBackupAtMillis
+            }
+            it[Keys.HAS_COMPLETED_ONBOARDING] = true
         }
     }
 }

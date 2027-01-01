@@ -107,8 +107,10 @@ import com.example.ui.screens.RaqeemAudioStudioScreen
 import com.example.ui.screens.SectionsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SurahReaderScreen
+import com.example.domain.PrayerName
 import com.example.ui.screens.TasbeehScreen
 import com.example.ui.screens.VisitorGuideScreen
+import com.example.ui.screens.onboarding.RaqeemOnboardingScreen
 import com.example.ui.theme.RaqeemTheme
 
 enum class RaqeemTab(
@@ -163,6 +165,7 @@ fun RaqeemApp(
     launchDestinationRequest: Pair<String, Int>? = null
 ) {
     val themeConfig by viewModel.themeConfig.collectAsStateWithLifecycle()
+    val onboardingCompleted by viewModel.onboardingCompleted.collectAsStateWithLifecycle()
 
     var currentTab by remember { mutableStateOf(RaqeemTab.HOME) }
     val subStack = remember { mutableStateListOf<SubRoute>() }
@@ -261,57 +264,101 @@ fun RaqeemApp(
                     LocalAmbientBackdropState provides ambientBackdropState
                 ) {
                     AnimatedContent(
-                        targetState = activeSub,
+                        targetState = onboardingCompleted,
                         transitionSpec = {
-                            fadeIn(tween(150)) togetherWith fadeOut(tween(110))
+                            fadeIn(tween(280)) togetherWith fadeOut(tween(200))
                         },
-                        label = "root_subscreen_transition"
-                    ) { sub ->
-                        if (sub != null) {
-                            val showSubFloatingPill = sub !is SubRoute.AudioStudio && sub !is SubRoute.SurahReader
-                            val subOverlayBlur = rememberBackdropBlurState(
-                                blurRadius = 22.dp,
-                                captureZone = BackdropCaptureZone.BOTTOM_STRIP,
-                                bottomStripHeight = 148.dp
-                            )
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .backdropBlurSource(subOverlayBlur, enabled = showSubFloatingPill)
-                                ) {
-                                    SubRouteHost(
-                                        sub = sub,
-                                        viewModel = viewModel,
-                                        metrics = metrics,
-                                        pushSub = pushSub,
-                                        replaceTopSub = replaceTopSub,
-                                        popSub = popSub
-                                    )
-                                }
-                                if (showSubFloatingPill) {
-                                    CompositionLocalProvider(LocalOverlayBackdropState provides subOverlayBlur) {
-                                        IsolatedFloatingAudioPillHost(
+                        label = "root_onboarding_gate"
+                    ) { completed ->
+                        when (completed) {
+                            null -> {
+                                // Brief (~15ms) DataStore read over live ambient backdrop — zero flicker
+                                Box(modifier = Modifier.fillMaxSize())
+                            }
+                            false -> {
+                                val onboardingSettings by viewModel.settings.collectAsStateWithLifecycle()
+                                val onboardingAudioState by viewModel.audioState.collectAsStateWithLifecycle()
+                                RaqeemOnboardingScreen(
+                                    settings = onboardingSettings,
+                                    audioState = onboardingAudioState,
+                                    metrics = metrics,
+                                    onSelectCity = viewModel::selectCity,
+                                    onUpdateGpsLocation = viewModel::updateFromGps,
+                                    onSelectCalculationMethod = viewModel::selectCalculationMethod,
+                                    onTogglePrimaryAdhans = { enabled ->
+                                        viewModel.setAdhanToggle(PrayerName.FAJR, enabled)
+                                        viewModel.setAdhanToggle(PrayerName.DHUHR, enabled)
+                                        viewModel.setAdhanToggle(PrayerName.MAGHRIB, enabled)
+                                    },
+                                    onSelectMuezzin = viewModel::selectMuezzin,
+                                    onPreviewMuezzin = viewModel::previewOnboardingMuezzin,
+                                    onStopAudioPreview = viewModel::stopOnboardingPreviewAudio,
+                                    onSelectReciter = { reciter -> viewModel.selectReciter(reciter) },
+                                    onSelectDailyQuranGoal = viewModel::setDailyQuranPageGoal,
+                                    onSelectThemeMode = viewModel::setThemeMode,
+                                    onSelectPaletteStyle = viewModel::setPaletteStyle,
+                                    onSelectSurfaceStyle = viewModel::setUiSurfaceStyle,
+                                    onSelectFontPreset = viewModel::setFontPreset,
+                                    onToggleSmartHomeOrdering = viewModel::setSmartHomeOrderingEnabled,
+                                    onComplete = viewModel::completeOnboarding
+                                )
+                            }
+                            true -> {
+                                AnimatedContent(
+                                    targetState = activeSub,
+                                    transitionSpec = {
+                                        fadeIn(tween(150)) togetherWith fadeOut(tween(110))
+                                    },
+                                    label = "root_subscreen_transition"
+                                ) { sub ->
+                                    if (sub != null) {
+                                        val showSubFloatingPill = sub !is SubRoute.AudioStudio && sub !is SubRoute.SurahReader
+                                        val subOverlayBlur = rememberBackdropBlurState(
+                                            blurRadius = 22.dp,
+                                            captureZone = BackdropCaptureZone.BOTTOM_STRIP,
+                                            bottomStripHeight = 148.dp
+                                        )
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .backdropBlurSource(subOverlayBlur, enabled = showSubFloatingPill)
+                                            ) {
+                                                SubRouteHost(
+                                                    sub = sub,
+                                                    viewModel = viewModel,
+                                                    metrics = metrics,
+                                                    pushSub = pushSub,
+                                                    replaceTopSub = replaceTopSub,
+                                                    popSub = popSub
+                                                )
+                                            }
+                                            if (showSubFloatingPill) {
+                                                CompositionLocalProvider(LocalOverlayBackdropState provides subOverlayBlur) {
+                                                    IsolatedFloatingAudioPillHost(
+                                                        viewModel = viewModel,
+                                                        onOpenStudio = { pushSub(SubRoute.AudioStudio(startExpanded = true)) },
+                                                        modifier = Modifier
+                                                            .align(Alignment.BottomCenter)
+                                                            .navigationBarsPadding()
+                                                            .widthIn(max = metrics.floatingPillMaxWidth)
+                                                            .padding(bottom = 10.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        MainTabsShell(
+                                            currentTab = currentTab,
+                                            themeConfig = themeConfig,
+                                            metrics = metrics,
                                             viewModel = viewModel,
-                                            onOpenStudio = { pushSub(SubRoute.AudioStudio(startExpanded = true)) },
-                                            modifier = Modifier
-                                                .align(Alignment.BottomCenter)
-                                                .navigationBarsPadding()
-                                                .widthIn(max = metrics.floatingPillMaxWidth)
-                                                .padding(bottom = 10.dp)
+                                            onSelectTab = { currentTab = it },
+                                            pushSub = pushSub
                                         )
                                     }
                                 }
                             }
-                        } else {
-                            MainTabsShell(
-                                currentTab = currentTab,
-                                themeConfig = themeConfig,
-                                metrics = metrics,
-                                viewModel = viewModel,
-                                onSelectTab = { currentTab = it },
-                                pushSub = pushSub
-                            )
                         }
                     }
                 }
@@ -373,6 +420,13 @@ private fun SubRouteHost(
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val surahState by viewModel.surahState.collectAsStateWithLifecycle()
             val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+            val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+            val bookmarkedAyahsForSurah = remember(bookmarks, sub.surahNumber) {
+                bookmarks.asSequence()
+                    .filter { it.surahNumber == sub.surahNumber }
+                    .map { it.ayahNumber }
+                    .toSet()
+            }
             SurahReaderScreen(
                 surahNumber = sub.surahNumber,
                 surahState = surahState,
@@ -380,6 +434,7 @@ private fun SubRouteHost(
                 selectedReciter = settings.selectedReciter,
                 audioState = audioState,
                 sleepTimerRemainingFlow = viewModel.sleepTimerRemainingSec,
+                bookmarkedAyahNumbers = bookmarkedAyahsForSurah,
                 onLoadSurah = { num, force -> viewModel.loadSurah(num, force) },
                 onNavigateSurah = { nextSurah -> replaceTopSub(SubRoute.SurahReader(nextSurah)) },
                 onOpenMushafPage = { page -> pushSub(SubRoute.MushafReader(page)) },
@@ -404,6 +459,10 @@ private fun SubRouteHost(
         is SubRoute.MushafReader -> {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+            val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+            val bookmarkedKeys = remember(bookmarks) {
+                bookmarks.asSequence().map { "${it.surahNumber}_${it.ayahNumber}" }.toSet()
+            }
             MushafReaderScreen(
                 initialPage = sub.initialPage,
                 fontSizeSp = settings.quranFontSizeSp,
@@ -411,6 +470,7 @@ private fun SubRouteHost(
                 audioState = audioState,
                 initialPaperThemeId = settings.mushafPaperThemeId,
                 onPaperThemeChange = viewModel::setMushafPaperTheme,
+                bookmarkedAyahKeys = bookmarkedKeys,
                 onBack = popSub,
                 onOpenSurahListMode = { surahNum ->
                     replaceTopSub(SubRoute.SurahReader(surahNum))
@@ -422,6 +482,7 @@ private fun SubRouteHost(
                     viewModel.audioController.playUrl(key, url, title, onDone)
                 },
                 onTogglePauseResume = { viewModel.audioController.togglePauseResume() },
+                onStopAudio = { viewModel.audioController.stop() },
                 onLogWirdPage = { viewModel.logDailyQuranPages(1) }
             )
         }
@@ -429,6 +490,8 @@ private fun SubRouteHost(
         is SubRoute.Duas -> {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val favoriteDuaIds by viewModel.favoriteDuaIds.collectAsStateWithLifecycle()
+            val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+            val studioPrefs by viewModel.audioStudioPrefs.collectAsStateWithLifecycle()
             Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
                 DuasScreen(
                     metrics = metrics,
@@ -438,7 +501,17 @@ private fun SubRouteHost(
                     onBack = popSub,
                     onOpenDua = { pushSub(SubRoute.DuaReader(it)) },
                     onToggleFavorite = viewModel::toggleFavoriteDua,
-                    onFontSizeChange = viewModel::setDuaFontSize
+                    onFontSizeChange = viewModel::setDuaFontSize,
+                    audioState = audioState,
+                    customPlaylists = studioPrefs.customPlaylists,
+                    onPlayAudioQueue = { track, queue ->
+                        viewModel.playAudioTrackWithResume(track, queue)
+                        pushSub(SubRoute.AudioStudio(startExpanded = true))
+                    },
+                    onTogglePauseAudio = { viewModel.audioController.togglePauseResume() },
+                    onOpenAudioStudio = { tabIdx -> pushSub(SubRoute.AudioStudio(initialTab = tabIdx)) },
+                    onAddTrackToPlaylist = viewModel::addTrackToAudioPlaylist,
+                    onCreatePlaylistWithTracks = viewModel::createAudioPlaylistWithTracks
                 )
             }
         }
@@ -447,6 +520,7 @@ private fun SubRouteHost(
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val favoriteDuaIds by viewModel.favoriteDuaIds.collectAsStateWithLifecycle()
             val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+            val studioPrefs by viewModel.audioStudioPrefs.collectAsStateWithLifecycle()
             DuaReaderScreen(
                 duaId = sub.duaId,
                 fontSizeSp = settings.duaFontSizeSp,
@@ -458,10 +532,18 @@ private fun SubRouteHost(
                 onPaperStyleChange = viewModel::setDuaPaperStyle,
                 audioState = audioState,
                 onPlayDuaAudio = { track ->
-                    viewModel.audioController.playTrack(track, com.example.data.seed.RaqeemAudioCatalog.duaZiyaratTracks)
+                    val queue = if (com.example.data.seed.RaqeemAudioCatalog.duaZiyaratTracks.any { it.id == track.id }) {
+                        com.example.data.seed.RaqeemAudioCatalog.duaZiyaratTracks
+                    } else {
+                        listOf(track) + com.example.data.seed.RaqeemAudioCatalog.duaZiyaratTracks
+                    }
+                    viewModel.playAudioTrackWithResume(track, queue)
                 },
                 onTogglePauseDuaAudio = { viewModel.audioController.togglePauseResume() },
-                onOpenAudioStudio = { pushSub(SubRoute.AudioStudio(startExpanded = true)) }
+                onOpenAudioStudio = { pushSub(SubRoute.AudioStudio(startExpanded = true)) },
+                customPlaylists = studioPrefs.customPlaylists,
+                onAddTrackToPlaylist = viewModel::addTrackToAudioPlaylist,
+                onCreatePlaylistWithTracks = viewModel::createAudioPlaylistWithTracks
             )
         }
 
@@ -716,6 +798,7 @@ private fun SubRouteHost(
                 onClearSearchHistory = viewModel::clearAudioSearchHistory,
                 onClearListeningHistory = viewModel::clearAudioListeningHistory,
                 onCreatePlaylist = viewModel::createAudioPlaylist,
+                onCreatePlaylistWithTracks = viewModel::createAudioPlaylistWithTracks,
                 onRenamePlaylist = viewModel::renameAudioPlaylist,
                 onDeletePlaylist = viewModel::deleteAudioPlaylist,
                 onAddTrackToPlaylist = viewModel::addTrackToAudioPlaylist,
@@ -1152,6 +1235,7 @@ private fun TabContentHost(
                         onHapticsEnabledChange = viewModel::setHapticsEnabled,
                         onShowPrayerSecondsChange = viewModel::setShowPrayerSeconds,
                         onResetAppearance = viewModel::resetAppearanceDefaults,
+                        onReplayOnboarding = viewModel::replayOnboarding,
                         onOpenAudioLab = { pushSub(SubRoute.AudioStudio(initialTab = 3)) },
                         onOpenBlockStore = { pushSub(SubRoute.BlockStore) },
                         onOpenMediaGallery = { pushSub(SubRoute.MediaGallery) },

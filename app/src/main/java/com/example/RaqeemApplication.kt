@@ -58,6 +58,8 @@ class RaqeemApplication : Application(), ImageLoaderFactory {
             OfflineCitiesStore.trimMemory()
             OfflineQuranStore.trimMemory(releaseAll = false)
             NetworkClients.trimIdleConnections()
+            com.example.service.ExportUtils.pruneStaleExports(this)
+            com.example.service.OfflineAudioDownloadManager.pruneStaleTempFiles(this)
         }
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             OfflineQuranStore.trimMemory(releaseAll = true)
@@ -72,6 +74,8 @@ class RaqeemApplication : Application(), ImageLoaderFactory {
         OfflineCitiesStore.trimMemory()
         OfflineQuranStore.trimMemory(releaseAll = true)
         NetworkClients.trimIdleConnections()
+        com.example.service.ExportUtils.pruneStaleExports(this)
+        com.example.service.OfflineAudioDownloadManager.pruneStaleTempFiles(this)
         runCatching {
             Coil.imageLoader(this).memoryCache?.clear()
         }

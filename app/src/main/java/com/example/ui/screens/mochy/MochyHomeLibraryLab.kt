@@ -1,5 +1,6 @@
 package com.example.ui.screens.mochy
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -51,6 +52,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -217,6 +219,7 @@ fun MochyHomeTab(
     onOpenSearchWithQuery: (String) -> Unit,
     onJumpToLibrarySubTab: (Int) -> Unit,
     onOpenPlayerFull: () -> Unit,
+    onCreatePlaylistWithTracks: ((String, String, List<AudioTrackItem>) -> Unit)? = null,
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -543,6 +546,16 @@ fun MochyHomeTab(
                             labelAr = smart.titleAr,
                             items = items
                         )
+                    },
+                    onSaveSmartPlaylistAsCustom = onCreatePlaylistWithTracks?.let { creator ->
+                        { smart ->
+                            creator(smart.titleAr, smart.subtitleAr, smart.tracks)
+                            Toast.makeText(
+                                context,
+                                "تم حفظ «${smart.titleAr}» في قوائمك المخصصة ✓",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     }
                 )
             }
@@ -1425,6 +1438,7 @@ fun MochyLibraryTab(
     onImportLocalClicked: () -> Unit,
     onRemoveLocalTrack: (String) -> Unit,
     onCreatePlaylist: (String, String) -> Unit,
+    onCreatePlaylistWithTracks: ((String, String, List<AudioTrackItem>) -> Unit)? = null,
     onRenamePlaylist: (String, String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onRemoveTrackFromPlaylist: (String, String) -> Unit,
@@ -2202,6 +2216,16 @@ fun MochyLibraryTab(
                                             labelAr = smart.titleAr,
                                             items = items
                                         )
+                                    },
+                                    onSaveSmartPlaylistAsCustom = onCreatePlaylistWithTracks?.let { creator ->
+                                        { smart ->
+                                            creator(smart.titleAr, smart.subtitleAr, smart.tracks)
+                                            Toast.makeText(
+                                                context,
+                                                "تم حفظ «${smart.titleAr}» في قوائمك المخصصة ✓",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
                                     }
                                 )
                             }
@@ -2263,6 +2287,93 @@ fun MochyLibraryTab(
                                             fontSize = 11.5.sp,
                                             color = colorScheme.onSurfaceVariant
                                         )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (normalizedQuery.isBlank() && onCreatePlaylistWithTracks != null) {
+                            item(key = "starter_playlist_templates") {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "قوالب روحانية جاهزة (احفظها بلمسة)",
+                                        fontFamily = CairoFontFamily,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 20.dp)
+                                    )
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 20.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.testTag("library_starter_templates_row")
+                                    ) {
+                                        items(RaqeemAudioCatalog.starterPlaylistTemplates, key = { it.id }) { tpl ->
+                                            Surface(
+                                                onClick = {
+                                                    tpl.tracks.firstOrNull()?.let { first ->
+                                                        onPlayTrack(first, tpl.tracks)
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(18.dp),
+                                                color = colorScheme.primary.copy(alpha = if (isDark) 0.18f else 0.10f),
+                                                modifier = Modifier
+                                                    .width(216.dp)
+                                                    .testTag("library_starter_tpl_${tpl.id}")
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(12.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = tpl.titleAr,
+                                                            fontFamily = CairoFontFamily,
+                                                            fontSize = 13.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = colorScheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        IconButton(
+                                                            onClick = {
+                                                                onCreatePlaylistWithTracks(
+                                                                    tpl.titleAr,
+                                                                    tpl.subtitleAr,
+                                                                    tpl.tracks
+                                                                )
+                                                                Toast.makeText(
+                                                                    context,
+                                                                    "تمت إضافة «${tpl.titleAr}» لقوائمك المخصصة ✓",
+                                                                    Toast.LENGTH_SHORT
+                                                                ).show()
+                                                            },
+                                                            modifier = Modifier.testTag("library_save_tpl_${tpl.id}")
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                                                contentDescription = "حفظ ${tpl.titleAr} كقائمة مخصصة",
+                                                                tint = colorScheme.primary,
+                                                                modifier = Modifier.size(20.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = "${tpl.subtitleAr} • ${toArabicDigits(tpl.tracks.size)} مقاطع",
+                                                        fontFamily = CairoFontFamily,
+                                                        fontSize = 11.sp,
+                                                        color = colorScheme.onSurfaceVariant,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }

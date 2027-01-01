@@ -6,6 +6,8 @@ import com.example.R
 import com.example.data.local.OfflineQuranStore
 import com.example.domain.AudioTrackCategory
 import com.example.domain.AudioTrackItem
+import com.example.domain.DailyAmalPlan
+import com.example.domain.DuaItem
 import com.example.domain.OpenQuranRadioCatalog
 import com.example.domain.SyncedTextLine
 import com.example.domain.toArabicDigits
@@ -516,12 +518,337 @@ object RaqeemAudioCatalog {
                 codecBadge = "DUA",
                 sourceTag = "raqeem",
                 duaId = "dua_iftitah"
+            ),
+            AudioTrackItem(
+                id = "audio_dua_jawshan_kabir",
+                titleAr = "دعاء الجوشن الكبير",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "ألف اسم وصفة لله • ليالي القدر والشدائد",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء الجوشن الكبير أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/دعاء الجوشن الكبير ميثم التمار",
+                artworkRes = R.drawable.img_block_night_sky_1798548561786,
+                durationHintSec = 1440,
+                syncedLines = syncedLinesFromDua("dua_jawshan_kabir"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "dua_jawshan_kabir"
+            ),
+            AudioTrackItem(
+                id = "audio_dua_abu_hamza",
+                titleAr = "دعاء أبي حمزة الثمالي",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "دعاء الأسحار للإمام زين العابدين (ع)",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء أبي حمزة الثمالي أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/دعاء أبي حمزة الثمالي ميثم التمار",
+                artworkRes = R.drawable.img_hero_sanctuary_1798542810713,
+                durationHintSec = 1260,
+                syncedLines = syncedLinesFromDua("dua_abu_hamza"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "dua_abu_hamza"
+            ),
+            AudioTrackItem(
+                id = "audio_dua_makarim_akhlaq",
+                titleAr = "دعاء مكارم الأخلاق",
+                artistAr = "ميثم التمار",
+                subtitleAr = "الصحيفة السجادية • تهذيب النفس",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء مكارم الأخلاق ميثم التمار",
+                fallbackStreamUrl = "mochy://search/دعاء مكارم الأخلاق أباذر الحلواجي",
+                artworkRes = R.drawable.img_wallpaper_quran_1798542812053,
+                durationHintSec = 660,
+                syncedLines = syncedLinesFromDua("dua_makarim_akhlaq"),
+                albumAr = "الصحيفة السجادية والمناجيات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "dua_makarim_akhlaq"
+            ),
+            AudioTrackItem(
+                id = "audio_dua_mashlool",
+                titleAr = "دعاء المشلول",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "دعاء الشاب المأخوذ بذنبه عن الإمام علي (ع)",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء المشلول أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/دعاء المشلول بصوت خاشع",
+                artworkRes = R.drawable.img_ziyarat_najaf_1798554791110,
+                durationHintSec = 580,
+                syncedLines = syncedLinesFromDua("dua_mashlool"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "dua_mashlool"
+            ),
+            AudioTrackItem(
+                id = "audio_dua_yastashir",
+                titleAr = "دعاء يستشير",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "من أدعية الثناء والتوحيد المأثورة",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء يستشير أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/دعاء يستشير ميثم التمار",
+                artworkRes = R.drawable.img_hero_sanctuary_1798542810713,
+                durationHintSec = 420,
+                syncedLines = syncedLinesFromDua("dua_yastashir"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "dua_yastashir"
+            ),
+            AudioTrackItem(
+                id = "audio_dua_arafah",
+                titleAr = "دعاء الإمام الحسين (ع) يوم عرفة",
+                artistAr = "ميثم التمار",
+                subtitleAr = "عرفة التوحيد والخشوع والتضرع",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء عرفة ميثم التمار",
+                fallbackStreamUrl = "mochy://search/دعاء عرفة أباذر الحلواجي",
+                artworkRes = R.drawable.img_wallpaper_kaaba_1798542810704,
+                durationHintSec = 1320,
+                syncedLines = syncedLinesFromDua("dua_arafah"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "dua_arafah"
+            ),
+            AudioTrackItem(
+                id = "audio_dua_mujir",
+                titleAr = "دعاء المجير",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "الأيام البيض ومناجاة العتق من النار",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء المجير أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/دعاء المجير بصوت خاشع",
+                artworkRes = R.drawable.img_block_night_sky_1798548561786,
+                durationHintSec = 680,
+                syncedLines = syncedLinesFromDua("dua_mujir"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "dua_mujir"
+            ),
+            AudioTrackItem(
+                id = "audio_dua_faraj_hujjah",
+                titleAr = "دعاء الفرج (اللهم كن لوليك)",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "دعاء السلامة والحفظ لصاحب الزمان (عج)",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء اللهم كن لوليك الحجة بن الحسن أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/دعاء الفرج اللهم كن لوليك",
+                artworkRes = R.drawable.img_ziyarat_samarra_1798554793819,
+                durationHintSec = 140,
+                syncedLines = syncedLinesFromDua("dua_faraj_hujjah"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "dua_faraj_hujjah"
+            ),
+            AudioTrackItem(
+                id = "audio_hirz_imam_jawad",
+                titleAr = "حرز الإمام الجواد (ع)",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "للحفظ والأمان ودفع الشدائد",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/حرز الإمام الجواد بصوت خاشع",
+                fallbackStreamUrl = "mochy://search/حرز الامام الجواد",
+                artworkRes = R.drawable.img_ziyarat_samarra_1798554793819,
+                durationHintSec = 240,
+                syncedLines = syncedLinesFromDua("hirz_imam_jawad"),
+                albumAr = "الحوائج والأحراز",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "hirz_imam_jawad"
+            ),
+            AudioTrackItem(
+                id = "audio_munajat_shabaniyah",
+                titleAr = "المناجاة الشعبانية",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "مناجاة أمير المؤمنين والأئمة (ع)",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/المناجاة الشعبانية أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/المناجاة الشعبانية ميثم التمار",
+                artworkRes = R.drawable.img_ziyarat_najaf_1798554791110,
+                durationHintSec = 640,
+                syncedLines = syncedLinesFromDua("munajat_shabaniyah"),
+                albumAr = "الصحيفة السجادية والمناجيات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "munajat_shabaniyah"
+            ),
+            AudioTrackItem(
+                id = "audio_munajat_taibin",
+                titleAr = "مناجاة التائبين",
+                artistAr = "ميثم التمار",
+                subtitleAr = "المناجيات الخمس عشرة للإمام السجاد (ع)",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/مناجاة التائبين ميثم التمار",
+                fallbackStreamUrl = "mochy://search/مناجاة التائبين أباذر الحلواجي",
+                artworkRes = R.drawable.img_hero_sanctuary_1798542810713,
+                durationHintSec = 310,
+                syncedLines = syncedLinesFromDua("munajat_taibin"),
+                albumAr = "الصحيفة السجادية والمناجيات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "munajat_taibin"
+            ),
+            AudioTrackItem(
+                id = "audio_munajat_muhibbin",
+                titleAr = "مناجاة المحبّين",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "المناجيات الخمس عشرة • الأُنس بالله",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/مناجاة المحبين أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/مناجاة المحبين بصوت خاشع",
+                artworkRes = R.drawable.img_block_night_sky_1798548561786,
+                durationHintSec = 340,
+                syncedLines = syncedLinesFromDua("munajat_muhibbin"),
+                albumAr = "الصحيفة السجادية والمناجيات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "munajat_muhibbin"
+            ),
+            AudioTrackItem(
+                id = "audio_munajat_arifin",
+                titleAr = "مناجاة العارفين",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "المناجيات الخمس عشرة • نور المعرفة واليقين",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/مناجاة العارفين أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/مناجاة العارفين بصوت خاشع",
+                artworkRes = R.drawable.img_wallpaper_quran_1798542812053,
+                durationHintSec = 330,
+                syncedLines = syncedLinesFromDua("munajat_arifin"),
+                albumAr = "الصحيفة السجادية والمناجيات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "munajat_arifin"
+            ),
+            AudioTrackItem(
+                id = "audio_sahifa_tawbah",
+                titleAr = "دعاء التوبة (الصحيفة السجادية)",
+                artistAr = "ميثم التمار",
+                subtitleAr = "الدعاء الحادي والثلاثون من الصحيفة السجادية",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء التوبة الصحيفة السجادية",
+                fallbackStreamUrl = "mochy://search/دعاء التوبة الإمام السجاد بصوت خاشع",
+                artworkRes = R.drawable.img_hero_sanctuary_1798542810713,
+                durationHintSec = 420,
+                syncedLines = syncedLinesFromDua("sahifa_tawbah"),
+                albumAr = "الصحيفة السجادية والمناجيات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "sahifa_tawbah"
+            ),
+            AudioTrackItem(
+                id = "audio_ziyarat_abbas",
+                titleAr = "زيارة أبي الفضل العباس (ع)",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "كربلاء المقدسة • العتبة العباسية",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/زيارة أبي الفضل العباس أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/زيارة العباس ميثم التمار",
+                artworkRes = R.drawable.img_ziyarat_abbas_1798554791690,
+                durationHintSec = 420,
+                syncedLines = syncedLinesFromDua("ziyarat_abbas"),
+                albumAr = "زيارات العتبات المقدسة",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "ziyarat_abbas"
+            ),
+            AudioTrackItem(
+                id = "audio_ziyarat_zahra",
+                titleAr = "زيارة السيدة فاطمة الزهراء (ع)",
+                artistAr = "ميثم التمار",
+                subtitleAr = "سيدة نساء العالمين • المدينة المنورة",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/زيارة السيدة فاطمة الزهراء ميثم التمار",
+                fallbackStreamUrl = "mochy://search/زيارة فاطمة الزهراء أباذر الحلواجي",
+                artworkRes = R.drawable.img_wallpaper_shrine_1798542814551,
+                durationHintSec = 360,
+                syncedLines = syncedLinesFromDua("ziyarat_zahra"),
+                albumAr = "زيارات العتبات المقدسة",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "ziyarat_zahra"
+            ),
+            AudioTrackItem(
+                id = "audio_ziyarat_ridha",
+                titleAr = "زيارة الإمام علي الرضا (ع)",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "مشهد المقدسة • أنيس النفوس",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/زيارة الإمام الرضا أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/زيارة الامام الرضا ميثم التمار",
+                artworkRes = R.drawable.img_wallpaper_shrine_1798542814551,
+                durationHintSec = 520,
+                syncedLines = syncedLinesFromDua("ziyarat_ridha"),
+                albumAr = "زيارات العتبات المقدسة",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "ziyarat_ridha"
+            ),
+            AudioTrackItem(
+                id = "audio_ziyarat_jamia_kubra",
+                titleAr = "الزيارة الجامعة الكبيرة",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "الزيارة الجامعة لسائر الأئمة المعصومين (ع)",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/الزيارة الجامعة الكبيرة أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/الزيارة الجامعة الكبيرة ميثم التمار",
+                artworkRes = R.drawable.img_ziyarat_samarra_1798554793819,
+                durationHintSec = 900,
+                syncedLines = syncedLinesFromDua("ziyarat_jamia_kubra"),
+                albumAr = "زيارات العتبات المقدسة",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "ziyarat_jamia_kubra"
             )
         )
     }
 
     fun duaTrackForDuaId(duaId: String): AudioTrackItem? =
         duaZiyaratTracks.firstOrNull { it.duaId == duaId }
+
+    /**
+     * Resolves an Audio Studio track for ANY Dua, Ziyarah, Munajat, Sahifa, Prayer, or Daily Amal:
+     * returns the curated track when available, or synthesizes a clean synced-text AudioTrackItem
+     * linked to the Dua's full Arabic text so every entry in DuasCatalog can play, download, and
+     * be added to custom playlists seamlessly.
+     */
+    fun resolveAudioTrackForDua(dua: DuaItem): AudioTrackItem {
+        duaTrackForDuaId(dua.id)?.let { return it }
+        val cleanTitle = dua.titleAr.replace(Regex("\\s*\\([^)]*\\)"), "").trim().ifBlank { dua.titleAr }
+        val wordCount = dua.contentAr.trim().split(Regex("\\s+")).size
+        val estimatedSec = (wordCount * 1.1f).toInt().coerceIn(90, 960)
+        return AudioTrackItem(
+            id = "audio_dua_dyn_${dua.id}",
+            titleAr = dua.titleAr,
+            artistAr = dua.sourceAr,
+            subtitleAr = dua.subtitleAr,
+            category = AudioTrackCategory.DUA_ZIYARAT,
+            streamUrl = "mochy://search/$cleanTitle بصوت خاشع",
+            fallbackStreamUrl = "mochy://search/$cleanTitle",
+            artworkRes = dua.backgroundRes ?: R.drawable.img_hero_sanctuary_1798542810713,
+            durationHintSec = estimatedSec,
+            syncedLines = syncedLinesFromDua(dua.id),
+            albumAr = dua.category.titleAr,
+            codecBadge = "DUA",
+            sourceTag = "raqeem",
+            duaId = dua.id
+        )
+    }
+
+    /**
+     * Builds a continuous Audio Studio playback queue matching today's Daily & Nightly A'mal plan.
+     */
+    fun resolveAudioQueueForDailyPlan(plan: DailyAmalPlan): List<AudioTrackItem> =
+        plan.items.mapNotNull { item ->
+            DuasCatalog.duaById(item.duaId)?.let(::resolveAudioTrackForDua)
+        }.distinctBy { it.id }
 
     val allBuiltInTracks: List<AudioTrackItem> by lazy {
         quranSurahTracks + duaZiyaratTracks + liveRadioTracks + adhanTracks
@@ -596,6 +923,11 @@ object RaqeemAudioCatalog {
      */
     fun resolveTrackById(trackId: String): AudioTrackItem? {
         allBuiltInTracks.firstOrNull { it.id == trackId }?.let { return it }
+        if (trackId.startsWith("audio_dua_dyn_")) {
+            val duaId = trackId.removePrefix("audio_dua_dyn_")
+            val dua = DuasCatalog.duaById(duaId) ?: return null
+            return resolveAudioTrackForDua(dua)
+        }
         if (!trackId.startsWith("full_")) return null
         val parts = trackId.split('_')
         if (parts.size != 3) return null
@@ -807,7 +1139,51 @@ object RaqeemAudioCatalog {
                 titleAr = "باقة الأدعية والزيارات",
                 subtitleAr = "كميل وعاشوراء والصباح والتوسل مع النص الكامل",
                 artworkRes = R.drawable.img_hero_sanctuary_1798542810713,
-                tracks = duaZiyaratTracks
+                tracks = duaZiyaratTracks.take(12)
+            ),
+            CuratedMixCollection(
+                id = "mix_friday_night",
+                titleAr = "ليلة الجمعة المباركة",
+                subtitleAr = "دعاء كميل وزيارة وارث وسورة يس وسورة الرحمن",
+                artworkRes = R.drawable.img_ziyarat_arbaeen_1798554792633,
+                tracks = listOfNotNull(
+                    duaTrackForDuaId("dua_kumayl"),
+                    duaTrackForDuaId("ziyarat_warith"),
+                    duaTrackForDuaId("dua_faraj_hujjah"),
+                    quranSurahTracks.getOrNull(1),
+                    quranSurahTracks.getOrNull(2)
+                )
+            ),
+            CuratedMixCollection(
+                id = "mix_shrine_ziyarat",
+                titleAr = "زيارات العتبات المقدسة",
+                subtitleAr = "عاشوراء ووارث والعباس وأمين الله والرضا والجامعة",
+                artworkRes = R.drawable.img_wallpaper_shrine_1798542814551,
+                tracks = listOfNotNull(
+                    duaTrackForDuaId("ziyarat_ashura"),
+                    duaTrackForDuaId("ziyarat_warith"),
+                    duaTrackForDuaId("ziyarat_abbas"),
+                    duaTrackForDuaId("ziyarat_amin_allah"),
+                    duaTrackForDuaId("ziyarat_zahra"),
+                    duaTrackForDuaId("ziyarat_ridha"),
+                    duaTrackForDuaId("ziyarat_al_yasin"),
+                    duaTrackForDuaId("ziyarat_jamia_kubra")
+                )
+            ),
+            CuratedMixCollection(
+                id = "mix_munajat_sahar",
+                titleAr = "مناجيات السحر والصحيفة",
+                subtitleAr = "الشعبانية وأبي حمزة والتائبين والمحبين ومكارم الأخلاق",
+                artworkRes = R.drawable.img_block_night_sky_1798548561786,
+                tracks = listOfNotNull(
+                    duaTrackForDuaId("munajat_shabaniyah"),
+                    duaTrackForDuaId("dua_abu_hamza"),
+                    duaTrackForDuaId("munajat_taibin"),
+                    duaTrackForDuaId("munajat_muhibbin"),
+                    duaTrackForDuaId("munajat_arifin"),
+                    duaTrackForDuaId("dua_makarim_akhlaq"),
+                    duaTrackForDuaId("sahifa_tawbah")
+                )
             ),
             CuratedMixCollection(
                 id = "mix_radio_247",
@@ -815,6 +1191,76 @@ object RaqeemAudioCatalog {
                 subtitleAr = "بث قرآني وتفسير متواصل دون انقطاع",
                 artworkRes = R.drawable.img_wallpaper_shrine_1798542814551,
                 tracks = liveRadioTracks
+            )
+        )
+    }
+
+    /**
+     * One-tap starter spiritual playlist templates users can clone into their editable Custom Playlists.
+     */
+    val starterPlaylistTemplates: List<CuratedMixCollection> by lazy {
+        listOf(
+            CuratedMixCollection(
+                id = "tpl_friday_night",
+                titleAr = "قائمة ليلة الجمعة",
+                subtitleAr = "دعاء كميل + زيارة وارث + دعاء الفرج + سورة يس",
+                artworkRes = R.drawable.img_ziyarat_arbaeen_1798554792633,
+                tracks = listOfNotNull(
+                    duaTrackForDuaId("dua_kumayl"),
+                    duaTrackForDuaId("ziyarat_warith"),
+                    duaTrackForDuaId("dua_faraj_hujjah"),
+                    quranSurahTracks.getOrNull(1)
+                )
+            ),
+            CuratedMixCollection(
+                id = "tpl_morning_amal",
+                titleAr = "أعمال الصباح اليومية",
+                subtitleAr = "دعاء الصباح + العهد + الفاتحة + الفرج",
+                artworkRes = R.drawable.img_ziyarat_najaf_1798554791110,
+                tracks = listOfNotNull(
+                    duaTrackForDuaId("dua_sabah"),
+                    duaTrackForDuaId("dua_ahd"),
+                    duaTrackForDuaId("dua_faraj_hujjah"),
+                    quranSurahTracks.getOrNull(0)
+                )
+            ),
+            CuratedMixCollection(
+                id = "tpl_shrine_ziyarat",
+                titleAr = "زيارات أهل البيت (ع)",
+                subtitleAr = "عاشوراء + العباس + أمين الله + الرضا + آل ياسين",
+                artworkRes = R.drawable.img_wallpaper_shrine_1798542814551,
+                tracks = listOfNotNull(
+                    duaTrackForDuaId("ziyarat_ashura"),
+                    duaTrackForDuaId("ziyarat_abbas"),
+                    duaTrackForDuaId("ziyarat_amin_allah"),
+                    duaTrackForDuaId("ziyarat_ridha"),
+                    duaTrackForDuaId("ziyarat_al_yasin")
+                )
+            ),
+            CuratedMixCollection(
+                id = "tpl_munajat_sahar",
+                titleAr = "مناجيات السحر والصحيفة",
+                subtitleAr = "الشعبانية + أبي حمزة + المحبين + العارفين + التوبة",
+                artworkRes = R.drawable.img_block_night_sky_1798548561786,
+                tracks = listOfNotNull(
+                    duaTrackForDuaId("munajat_shabaniyah"),
+                    duaTrackForDuaId("dua_abu_hamza"),
+                    duaTrackForDuaId("munajat_muhibbin"),
+                    duaTrackForDuaId("munajat_arifin"),
+                    duaTrackForDuaId("sahifa_tawbah")
+                )
+            ),
+            CuratedMixCollection(
+                id = "tpl_protection_needs",
+                titleAr = "الحصن وقضاء الحوائج",
+                subtitleAr = "الجوشن الكبير + حرز الجواد + التوسل + الفرج",
+                artworkRes = R.drawable.img_hero_sanctuary_1798542810713,
+                tracks = listOfNotNull(
+                    duaTrackForDuaId("dua_jawshan_kabir"),
+                    duaTrackForDuaId("hirz_imam_jawad"),
+                    duaTrackForDuaId("dua_tawassul"),
+                    duaTrackForDuaId("dua_faraj")
+                )
             )
         )
     }

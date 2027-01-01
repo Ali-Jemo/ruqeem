@@ -59,10 +59,11 @@ data class AdhanHealthReport(
     val channelEnabled: Boolean,
     val exactAlarmReady: Boolean,
     val batteryOptimizationIgnored: Boolean,
+    val muezzinAudioCached: Boolean = false,
     val deviceBrandLabel: String,
     val oemGuidanceAr: String
 ) {
-    val totalChecks: Int get() = 4
+    val totalChecks: Int get() = 5
 
     val readinessScore: Int
         get() {
@@ -71,6 +72,7 @@ data class AdhanHealthReport(
             if (channelEnabled) score += 1
             if (exactAlarmReady) score += 1
             if (batteryOptimizationIgnored) score += 1
+            if (muezzinAudioCached) score += 1
             return score
         }
 }
@@ -82,6 +84,31 @@ class AdhanReceiver : BroadcastReceiver() {
         val muezzinId = intent.getStringExtra(EXTRA_MUEZZIN_ID) ?: "alkafeel"
         val alarmType = intent.getStringExtra(EXTRA_ALARM_TYPE) ?: ALARM_TYPE_ADHAN
         val preMinutes = intent.getIntExtra(EXTRA_PRE_ADHAN_MINUTES, 10)
+
+        // Auto-replenish the rolling 3-day prayer window on every real Adhan/Imsak alarm
+        // so prayer notifications continue indefinitely even if the user hasn't opened the app for weeks.
+        if (alarmType == ALARM_TYPE_ADHAN || alarmType == ALARM_TYPE_IMSAK) {
+            val pendingResult = goAsync()
+            val appCtx = context.applicationContext
+            adhanIoScope.launch {
+                try {
+                    val settings = SettingsDataStore(appCtx).settingsFlow.first()
+                    val timings = PrayerTimeCalculator.calculateForDate(
+                        calendar = Calendar.getInstance(),
+                        latitude = settings.latitude,
+                        longitude = settings.longitude,
+                        timeZoneOffsetHours = settings.timeZoneOffsetHours,
+                        method = settings.calculationMethod
+                    )
+                    AdhanScheduler.scheduleDailyPrayers(appCtx, settings, timings)
+                    RaqeemWidgetUpdater.refreshAll(appCtx, settings)
+                } catch (_: Exception) {
+                    // Never interfere with live Adhan playback if replenishment encounters a transient error
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+        }
 
         // Pre-Adhan preparation reminder posts a calm notification without launching full Adhan audio
         if (alarmType != ALARM_TYPE_PRE_ADHAN) {
@@ -285,7 +312,7 @@ object AdhanScheduler {
         return armAlarmResilient(context, alarmManager, triggerAt, SELF_TEST_REQUEST_CODE, broadcastPending)
     }
 
-    fun inspectHealth(context: Context): AdhanHealthReport {
+    fun inspectHealth(context: Context, preferredMuezzinId: String = "alkafeel"): AdhanHealthReport {
         val notifEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
         val channelEnabled = isAdhanChannelEnabled(context)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
@@ -300,6 +327,7 @@ object AdhanScheduler {
         } else {
             true
         }
+        val muezzinCached = AdhanAudioCache.isCached(context, preferredMuezzinId)
 
         val manufacturer = (Build.MANUFACTURER ?: "Android").trim()
         val lower = manufacturer.lowercase(Locale.US)
@@ -325,6 +353,7 @@ object AdhanScheduler {
             channelEnabled = channelEnabled,
             exactAlarmReady = exactReady,
             batteryOptimizationIgnored = batteryIgnored,
+            muezzinAudioCached = muezzinCached,
             deviceBrandLabel = brandLabel,
             oemGuidanceAr = oemTip
         )
