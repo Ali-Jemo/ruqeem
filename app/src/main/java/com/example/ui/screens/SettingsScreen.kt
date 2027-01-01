@@ -114,6 +114,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.data.local.RaqeemBackupSummary
 import com.example.data.seed.RaqeemStaticData
+import com.example.domain.BlurQualityMode
 import com.example.domain.CalculationMethod
 import com.example.domain.CityLocation
 import com.example.domain.FontSizePreset
@@ -227,6 +228,7 @@ fun SettingsScreen(
     onThemeChange: (ThemeMode) -> Unit,
     onPaletteChange: (PaletteStyle) -> Unit,
     onSurfaceStyleChange: (UiSurfaceStyle) -> Unit,
+    onBlurQualityModeChange: (BlurQualityMode) -> Unit = {},
     onFontPresetChange: (FontSizePreset) -> Unit,
     onMethodChange: (CalculationMethod) -> Unit,
     onHijriOffsetChange: (Int) -> Unit,
@@ -550,7 +552,7 @@ fun SettingsScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Palette,
                                         contentDescription = null,
-                                        tint = Color.White,
+                                        tint = com.example.ui.theme.RaqeemContrastEngine.accessibleContentColorFor(settings.paletteStyle.swatchPrimary),
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -669,6 +671,55 @@ fun SettingsScreen(
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            Text(
+                                text = "جودة التأثيرات والضبابية",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_blur_quality_mode"),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                BlurQualityMode.entries.forEach { mode ->
+                                    val selected = settings.blurQualityMode == mode
+                                    Surface(
+                                        onClick = {
+                                            tapHaptic()
+                                            onBlurQualityModeChange(mode)
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (selected) {
+                                            colorScheme.primary
+                                        } else {
+                                            colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.40f else 0.65f)
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("settings_blur_${mode.id}")
+                                    ) {
+                                        Text(
+                                            text = mode.labelAr,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) colorScheme.onPrimary else colorScheme.onSurface,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = settings.blurQualityMode.subtitleAr,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant
+                            )
+
                             Text(
                                 text = "وضع الإضاءة",
                                 style = MaterialTheme.typography.labelLarge,

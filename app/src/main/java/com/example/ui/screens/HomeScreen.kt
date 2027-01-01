@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -77,6 +78,8 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -95,7 +98,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.core.view.WindowCompat
+import android.app.Activity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -327,13 +333,13 @@ fun HomeScreen(
     }
 
     val dayOfWeek = remember { Calendar.getInstance().get(Calendar.DAY_OF_WEEK) }
-    val dayOfYear = remember { Calendar.getInstance().get(Calendar.DAY_OF_YEAR) }
-    val nowEpochDay = remember { System.currentTimeMillis() / 86_400_000L }
+    val dayOfYear = remember(prayerState.currentHour24) { Calendar.getInstance().get(Calendar.DAY_OF_YEAR) }
+    val nowEpochDay = remember(prayerState.currentHour24) { SmartHomeRankingEngine.localEpochDay() }
     val smartOrderingEnabled = prayerState.settings.smartHomeOrderingEnabled
     val usageProfile = prayerState.settings.homeUsageProfile
 
     val todayDua = remember(dayOfWeek) {
-        DuasCatalog.allDuas.firstOrNull { it.dayOfWeek == dayOfWeek } ?: DuasCatalog.allDuas.first()
+        DuasCatalog.duaForDayOfWeek(dayOfWeek)
     }
     val todayVerse = remember(dayOfYear) {
         dailyVerses[dayOfYear % dailyVerses.size]
@@ -359,6 +365,9 @@ fun HomeScreen(
         )
     }
     val sheetBlocks = rankedResult.orderedBlocks
+    val leadPromotedBlockId = remember(rankedResult) {
+        rankedResult.orderedBlocks.firstOrNull { !it.pinned && it.id in rankedResult.smartPromotionReasons }?.id
+    }
     val bentoRows = remember(sheetBlocks, metrics.homeBlockColumns) {
         packBlocksIntoBentoRows(sheetBlocks, pairMediumBlocks = metrics.homeBlockColumns >= 2)
     }
@@ -455,6 +464,29 @@ fun HomeScreen(
         )
     }
 
+    val listState = rememberLazyListState()
+    val heroCoversStatusBar by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex == 0 }
+    }
+    val statusView = LocalView.current
+    val isDarkMode = MaterialTheme.colorScheme.background.luminance() < 0.3f
+    if (!statusView.isInEditMode) {
+        DisposableEffect(statusView, isDarkMode, heroCoversStatusBar) {
+            val window = (statusView.context as? Activity)?.window
+            if (window != null) {
+                WindowCompat.getInsetsController(window, statusView)
+                    .isAppearanceLightStatusBars = !isDarkMode && !heroCoversStatusBar
+            }
+            onDispose {
+                val exitWindow = (statusView.context as? Activity)?.window
+                if (exitWindow != null) {
+                    WindowCompat.getInsetsController(exitWindow, statusView)
+                        .isAppearanceLightStatusBars = !isDarkMode
+                }
+            }
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -462,6 +494,7 @@ fun HomeScreen(
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = metrics.contentMaxWidth)
@@ -850,6 +883,11 @@ fun HomeScreen(
                                 onRemove = { handleRemoveBlock(row.block.id) },
                                 positionIndex = row.index,
                                 blockTitle = resolveBlockTitle(row.block.id),
+                                smartReasonBadge = if (row.block.id == leadPromotedBlockId) {
+                                    rankedResult.smartPromotionReasons[row.block.id]
+                                } else {
+                                    null
+                                },
                                 onMoveToTop = { onMoveBlockToTop(row.block.id) },
                                 onTogglePin = { onToggleBlockPinned(row.block.id) },
                                 modifier = Modifier.fillMaxWidth()
@@ -880,6 +918,11 @@ fun HomeScreen(
                                     onRemove = { handleRemoveBlock(row.first.id) },
                                     positionIndex = row.firstIndex,
                                     blockTitle = resolveBlockTitle(row.first.id),
+                                    smartReasonBadge = if (row.first.id == leadPromotedBlockId) {
+                                        rankedResult.smartPromotionReasons[row.first.id]
+                                    } else {
+                                        null
+                                    },
                                     onMoveToTop = { onMoveBlockToTop(row.first.id) },
                                     onTogglePin = { onToggleBlockPinned(row.first.id) },
                                     modifier = Modifier.weight(1f)
@@ -904,6 +947,11 @@ fun HomeScreen(
                                         onRemove = { handleRemoveBlock(row.second.id) },
                                         positionIndex = row.secondIndex,
                                         blockTitle = resolveBlockTitle(row.second.id),
+                                        smartReasonBadge = if (row.second.id == leadPromotedBlockId) {
+                                            rankedResult.smartPromotionReasons[row.second.id]
+                                        } else {
+                                            null
+                                        },
                                         onMoveToTop = { onMoveBlockToTop(row.second.id) },
                                         onTogglePin = { onToggleBlockPinned(row.second.id) },
                                         modifier = Modifier.weight(1f)
@@ -1306,7 +1354,11 @@ private fun EmeraldSanctuaryHeader(
             HeroSanctuaryArtOverlay(modifier = Modifier.matchParentSize())
         }
 
-        CompositionLocalProvider(LocalOverlayBackdropState provides heroOverlayBlur) {
+        CompositionLocalProvider(
+            LocalOverlayBackdropState provides heroOverlayBlur,
+            com.example.ui.theme.LocalSurfaceBackdropColor provides activePalette.heroMid,
+            androidx.compose.material3.LocalContentColor provides Color.White
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

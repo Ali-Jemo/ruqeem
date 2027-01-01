@@ -793,7 +793,7 @@ private fun DesktopStyleBottomSheet(
                                     Icon(
                                         imageVector = Icons.Filled.Check,
                                         contentDescription = label,
-                                        tint = Color.White,
+                                        tint = com.example.ui.theme.RaqeemContrastEngine.accessibleContentColorFor(swatchColor),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -835,7 +835,7 @@ private fun DesktopStyleBottomSheet(
                                     Icon(
                                         imageVector = Icons.Filled.Check,
                                         contentDescription = label,
-                                        tint = if (isLightSwatch) MaterialTheme.colorScheme.primary else Color.White,
+                                        tint = com.example.ui.theme.RaqeemContrastEngine.accessibleContentColorFor(swatchColor),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }

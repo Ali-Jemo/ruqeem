@@ -775,7 +775,7 @@ private fun QuranIndexPane(
                                         Text(
                                             text = "المصحف",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
+                                            color = MaterialTheme.colorScheme.onPrimary,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                         )
@@ -879,7 +879,7 @@ private fun QuranIndexPane(
                                         Icon(
                                             imageVector = if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
                                             contentDescription = if (isPlaying) "إيقاف الإذاعة" else "تشغيل الإذاعة",
-                                            tint = if (isPlaying) Color.White else MaterialTheme.colorScheme.primary,
+                                            tint = if (isPlaying) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }

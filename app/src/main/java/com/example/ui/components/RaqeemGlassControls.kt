@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonElevation
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
@@ -40,13 +41,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.domain.UiSurfaceStyle
+import com.example.ui.theme.LocalSurfaceBackdropColor
 import com.example.ui.theme.LocalUiSurfaceStyle
+import com.example.ui.theme.RaqeemContrastEngine
 
 private val CachedStyleShapes16: Array<RoundedCornerShape> = Array(UiSurfaceStyle.entries.size) { idx ->
     RoundedCornerShape(UiSurfaceStyle.entries[idx].resolveCornerRadius(16.dp))
@@ -59,9 +63,47 @@ internal fun UiSurfaceStyle.cachedGlassShape16(): Shape = CachedStyleShapes16[or
 internal fun UiSurfaceStyle.cachedGlassShape14(): Shape = CachedStyleShapes14[ordinal]
 
 /**
+ * Resolves the effective composited background of a frosted glass control over the active
+ * [LocalSurfaceBackdropColor] (or theme background fallback).
+ */
+@Composable
+private fun rememberGlassBackdrop(colorScheme: ColorScheme): Color {
+    return LocalSurfaceBackdropColor.current.takeOrElse { colorScheme.background }
+}
+
+/**
+ * Resolves an accessible content color for a [RaqeemGlassSurface] by evaluating contrast against
+ * the ACTUAL composited surface color (fixing Material3 contentColorFor() fallbacks on custom
+ * and alpha-tinted colors that previously caused black-on-black / white-on-white).
+ */
+private fun resolveGlassSurfaceContentColor(
+    compositedBg: Color,
+    requestedContentColor: Color,
+    colorScheme: ColorScheme
+): Color {
+    val lightInk = if (colorScheme.background.luminance() < 0.3f) {
+        colorScheme.onSurface
+    } else {
+        RaqeemContrastEngine.AdaptiveLightInk
+    }
+    val darkInk = if (colorScheme.background.luminance() >= 0.3f) {
+        colorScheme.onSurface
+    } else {
+        RaqeemContrastEngine.AdaptiveDarkInk
+    }
+    return RaqeemContrastEngine.accessibleContentColorFor(
+        surfaceColor = compositedBg,
+        preferred = requestedContentColor,
+        lightInk = lightInk,
+        darkInk = darkInk,
+        minRatio = RaqeemContrastEngine.WCAG_AA_NORMAL
+    )
+}
+
+/**
  * Drop-in borderless GPU Backdrop-Blurred Button replacing Material3 Button.
- * Respects semantic [colors] (primary, error, gold, etc.) while rendering genuine
- * real-time GPU backdrop blur behind the button with ZERO borders.
+ * Respects semantic [colors] while enforcing WCAG AA adaptive ink contrast against the
+ * actual composited glass surface across all 12 palettes × 4 theme modes.
  */
 @Composable
 fun RaqeemGlassButton(
@@ -78,20 +120,39 @@ fun RaqeemGlassButton(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.background.luminance() < 0.3f
+    val backdrop = rememberGlassBackdrop(colorScheme)
+    val backdropIsDark = RaqeemContrastEngine.isPerceptuallyDark(backdrop)
     val actualInteraction = interactionSource ?: remember { MutableInteractionSource() }
     val triggerHaptic = rememberRaqeemHapticTrigger()
 
     val rawContainer = if (enabled) colors.containerColor else colors.disabledContainerColor
     val rawContent = if (enabled) colors.contentColor else colors.disabledContentColor
     val baseTint = if (rawContainer == Color.Transparent || rawContainer == Color.Unspecified) {
-        if (isDark) colorScheme.surfaceVariant else colorScheme.surface
+        if (backdropIsDark) Color(0xFF1E262A) else if (isDark) colorScheme.surfaceVariant else colorScheme.surface
     } else {
         rawContainer
     }
     val resolvedAlpha = when {
-        !enabled -> 0.32f
-        rawContainer == Color.Transparent -> if (isDark) 0.46f else 0.62f
-        else -> if (isDark) 0.76f else 0.84f
+        !enabled -> 0.42f
+        rawContainer == Color.Transparent -> if (backdropIsDark) 0.56f else 0.72f
+        else -> if (isDark) 0.88f else 0.92f
+    }
+    val compositedBg = RaqeemContrastEngine.resolveCompositedSurface(
+        surfaceColor = baseTint.copy(alpha = resolvedAlpha),
+        backdropColor = backdrop
+    )
+    val resolvedContent = if (enabled) {
+        RaqeemContrastEngine.accessibleContentColorFor(
+            surfaceColor = compositedBg,
+            preferred = rawContent,
+            minRatio = RaqeemContrastEngine.WCAG_AA_NORMAL
+        )
+    } else {
+        RaqeemContrastEngine.accessibleContentColorFor(
+            surfaceColor = compositedBg,
+            preferred = rawContent.copy(alpha = 0.62f),
+            minRatio = RaqeemContrastEngine.WCAG_AA_LARGE
+        )
     }
 
     Box(
@@ -111,7 +172,7 @@ fun RaqeemGlassButton(
                 enabled = enabled,
                 role = Role.Button,
                 interactionSource = actualInteraction,
-                indication = ripple(bounded = true, color = rawContent.copy(alpha = 0.24f)),
+                indication = ripple(bounded = true, color = resolvedContent.copy(alpha = 0.24f)),
                 onClick = {
                     triggerHaptic(RaqeemHapticStyle.CONFIRM)
                     onClick()
@@ -119,7 +180,10 @@ fun RaqeemGlassButton(
             )
             .padding(contentPadding)
     ) {
-        CompositionLocalProvider(LocalContentColor provides rawContent) {
+        CompositionLocalProvider(
+            LocalContentColor provides resolvedContent,
+            LocalSurfaceBackdropColor provides compositedBg
+        ) {
             ProvideTextStyle(value = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)) {
                 Row(
                     horizontalArrangement = Arrangement.Center,
@@ -133,7 +197,7 @@ fun RaqeemGlassButton(
 
 /**
  * Drop-in borderless GPU Backdrop-Blurred Button replacing Material3 OutlinedButton.
- * Strips ALL borders and turns every outlined button into frosted real-backdrop glass.
+ * Strips ALL borders and enforces WCAG AA accent contrast against the frosted glass fill.
  */
 @Composable
 fun RaqeemGlassOutlinedButton(
@@ -150,6 +214,8 @@ fun RaqeemGlassOutlinedButton(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.background.luminance() < 0.3f
+    val backdrop = rememberGlassBackdrop(colorScheme)
+    val backdropIsDark = RaqeemContrastEngine.isPerceptuallyDark(backdrop)
     val actualInteraction = interactionSource ?: remember { MutableInteractionSource() }
     val triggerHaptic = rememberRaqeemHapticTrigger()
 
@@ -160,9 +226,41 @@ fun RaqeemGlassOutlinedButton(
         colors.disabledContentColor
     }
     val baseTint = if (rawContainer == Color.Transparent || rawContainer == Color.Unspecified) {
-        if (isDark) colorScheme.surfaceVariant else colorScheme.surface
+        if (backdropIsDark && !isDark) {
+            Color.White.copy(alpha = 0.16f)
+        } else if (isDark) {
+            colorScheme.surfaceVariant
+        } else {
+            colorScheme.surface
+        }
     } else {
         rawContainer
+    }
+    val tintAlpha = if (!enabled) {
+        0.38f
+    } else if (backdropIsDark && !isDark && (rawContainer == Color.Transparent || rawContainer == Color.Unspecified)) {
+        0.18f
+    } else if (isDark) {
+        0.64f
+    } else {
+        0.78f
+    }
+    val compositedBg = RaqeemContrastEngine.resolveCompositedSurface(
+        surfaceColor = baseTint.copy(alpha = tintAlpha),
+        backdropColor = backdrop
+    )
+    val resolvedContent = if (enabled) {
+        RaqeemContrastEngine.ensureReadableAccent(
+            accent = rawContent,
+            backgroundColor = compositedBg,
+            minRatio = RaqeemContrastEngine.WCAG_AA_NORMAL
+        )
+    } else {
+        RaqeemContrastEngine.accessibleContentColorFor(
+            surfaceColor = compositedBg,
+            preferred = rawContent.copy(alpha = 0.58f),
+            minRatio = RaqeemContrastEngine.WCAG_AA_LARGE
+        )
     }
 
     Box(
@@ -175,14 +273,14 @@ fun RaqeemGlassOutlinedButton(
             .pressBounce(actualInteraction, pressedScale = 0.965f)
             .raqeemBackdropBlur(
                 shape = shape,
-                tintColor = baseTint,
-                tintAlpha = if (!enabled) 0.30f else if (isDark) 0.48f else 0.64f
+                tintColor = baseTint.copy(alpha = 1f),
+                tintAlpha = tintAlpha
             )
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
                 interactionSource = actualInteraction,
-                indication = ripple(bounded = true, color = rawContent.copy(alpha = 0.22f)),
+                indication = ripple(bounded = true, color = resolvedContent.copy(alpha = 0.22f)),
                 onClick = {
                     triggerHaptic(RaqeemHapticStyle.LIGHT_TAP)
                     onClick()
@@ -190,7 +288,10 @@ fun RaqeemGlassOutlinedButton(
             )
             .padding(contentPadding)
     ) {
-        CompositionLocalProvider(LocalContentColor provides rawContent) {
+        CompositionLocalProvider(
+            LocalContentColor provides resolvedContent,
+            LocalSurfaceBackdropColor provides compositedBg
+        ) {
             ProvideTextStyle(value = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)) {
                 Row(
                     horizontalArrangement = Arrangement.Center,
@@ -220,6 +321,7 @@ fun RaqeemGlassTonalButton(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.background.luminance() < 0.3f
+    val backdrop = rememberGlassBackdrop(colorScheme)
     val actualInteraction = interactionSource ?: remember { MutableInteractionSource() }
     val triggerHaptic = rememberRaqeemHapticTrigger()
 
@@ -229,6 +331,24 @@ fun RaqeemGlassTonalButton(
         colorScheme.primaryContainer
     } else {
         rawContainer
+    }
+    val tintAlpha = if (!enabled) 0.40f else if (isDark) 0.72f else 0.82f
+    val compositedBg = RaqeemContrastEngine.resolveCompositedSurface(
+        surfaceColor = baseTint.copy(alpha = tintAlpha),
+        backdropColor = backdrop
+    )
+    val resolvedContent = if (enabled) {
+        RaqeemContrastEngine.accessibleContentColorFor(
+            surfaceColor = compositedBg,
+            preferred = rawContent,
+            minRatio = RaqeemContrastEngine.WCAG_AA_NORMAL
+        )
+    } else {
+        RaqeemContrastEngine.accessibleContentColorFor(
+            surfaceColor = compositedBg,
+            preferred = rawContent.copy(alpha = 0.58f),
+            minRatio = RaqeemContrastEngine.WCAG_AA_LARGE
+        )
     }
 
     Box(
@@ -242,13 +362,13 @@ fun RaqeemGlassTonalButton(
             .raqeemBackdropBlur(
                 shape = shape,
                 tintColor = baseTint,
-                tintAlpha = if (!enabled) 0.30f else if (isDark) 0.52f else 0.66f
+                tintAlpha = tintAlpha
             )
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
                 interactionSource = actualInteraction,
-                indication = ripple(bounded = true, color = rawContent.copy(alpha = 0.22f)),
+                indication = ripple(bounded = true, color = resolvedContent.copy(alpha = 0.22f)),
                 onClick = {
                     triggerHaptic(RaqeemHapticStyle.LIGHT_TAP)
                     onClick()
@@ -256,7 +376,10 @@ fun RaqeemGlassTonalButton(
             )
             .padding(contentPadding)
     ) {
-        CompositionLocalProvider(LocalContentColor provides rawContent) {
+        CompositionLocalProvider(
+            LocalContentColor provides resolvedContent,
+            LocalSurfaceBackdropColor provides compositedBg
+        ) {
             ProvideTextStyle(value = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)) {
                 Row(
                     horizontalArrangement = Arrangement.Center,
@@ -286,26 +409,56 @@ fun RaqeemGlassTextButton(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.background.luminance() < 0.3f
+    val backdrop = rememberGlassBackdrop(colorScheme)
+    val backdropIsDark = RaqeemContrastEngine.isPerceptuallyDark(backdrop)
     val actualInteraction = interactionSource ?: remember { MutableInteractionSource() }
     val triggerHaptic = rememberRaqeemHapticTrigger()
     val rawContent = if (enabled) colors.contentColor else colors.disabledContentColor
-    val baseTint = if (isDark) colorScheme.surfaceVariant else colorScheme.surface
+    val isDarkHeroInLightTheme = backdropIsDark && !isDark
+    val baseTint = when {
+        isDarkHeroInLightTheme -> Color.White
+        isDark -> colorScheme.surfaceVariant
+        else -> colorScheme.surface
+    }
+    val tintAlpha = when {
+        !enabled -> 0.24f
+        isDarkHeroInLightTheme -> 0.14f
+        isDark -> 0.48f
+        else -> 0.64f
+    }
+    val compositedBg = RaqeemContrastEngine.resolveCompositedSurface(
+        surfaceColor = baseTint.copy(alpha = tintAlpha),
+        backdropColor = backdrop
+    )
+    val resolvedContent = if (enabled) {
+        RaqeemContrastEngine.ensureReadableAccent(
+            accent = rawContent,
+            backgroundColor = compositedBg,
+            minRatio = RaqeemContrastEngine.WCAG_AA_NORMAL
+        )
+    } else {
+        RaqeemContrastEngine.accessibleContentColorFor(
+            surfaceColor = compositedBg,
+            preferred = rawContent.copy(alpha = 0.58f),
+            minRatio = RaqeemContrastEngine.WCAG_AA_LARGE
+        )
+    }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 38.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
             .pressBounce(actualInteraction, pressedScale = 0.96f)
             .raqeemBackdropBlur(
                 shape = shape,
                 tintColor = baseTint,
-                tintAlpha = if (!enabled) 0.22f else if (isDark) 0.38f else 0.52f
+                tintAlpha = tintAlpha
             )
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
                 interactionSource = actualInteraction,
-                indication = ripple(bounded = true, color = rawContent.copy(alpha = 0.20f)),
+                indication = ripple(bounded = true, color = resolvedContent.copy(alpha = 0.20f)),
                 onClick = {
                     triggerHaptic(RaqeemHapticStyle.LIGHT_TAP)
                     onClick()
@@ -313,7 +466,10 @@ fun RaqeemGlassTextButton(
             )
             .padding(contentPadding)
     ) {
-        CompositionLocalProvider(LocalContentColor provides rawContent) {
+        CompositionLocalProvider(
+            LocalContentColor provides resolvedContent,
+            LocalSurfaceBackdropColor provides compositedBg
+        ) {
             ProvideTextStyle(value = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)) {
                 Row(
                     horizontalArrangement = Arrangement.Center,
@@ -327,6 +483,8 @@ fun RaqeemGlassTextButton(
 
 /**
  * Drop-in borderless circular GPU Backdrop-Blurred IconButton replacing Material3 IconButton.
+ * Context-aware: adapts its glass tint automatically when placed inside dark sanctuary headers
+ * during Light Mode so white icons NEVER wash out onto a white circle.
  */
 @Composable
 fun RaqeemGlassIconButton(
@@ -339,30 +497,62 @@ fun RaqeemGlassIconButton(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.background.luminance() < 0.3f
+    val backdrop = rememberGlassBackdrop(colorScheme)
+    val backdropIsDark = RaqeemContrastEngine.isPerceptuallyDark(backdrop)
+    val currentInk = LocalContentColor.current
     val actualInteraction = interactionSource ?: remember { MutableInteractionSource() }
     val triggerHaptic = rememberRaqeemHapticTrigger()
-    val baseTint = if (colors.containerColor != Color.Transparent && colors.containerColor != Color.Unspecified) {
-        colors.containerColor
-    } else if (isDark) {
-        colorScheme.surfaceVariant
-    } else {
-        colorScheme.surface
-    }
-    val fgColor = if (enabled) {
-        if (colors.contentColor == Color.Unspecified) LocalContentColor.current else colors.contentColor
+
+    val hasExplicitContainer = colors.containerColor != Color.Transparent && colors.containerColor != Color.Unspecified
+    val requestedInk = if (enabled) {
+        if (colors.contentColor == Color.Unspecified) currentInk else colors.contentColor
     } else {
         colors.disabledContentColor
+    }
+    // Detect dark hero / dark overlay context even when app theme is Light Mode
+    val inDarkContext = backdropIsDark || (!isDark && !hasExplicitContainer && requestedInk.luminance() > 0.72f)
+
+    val baseTint = when {
+        hasExplicitContainer -> colors.containerColor
+        inDarkContext && !isDark -> Color.White
+        isDark -> colorScheme.surfaceVariant
+        else -> colorScheme.surface
+    }
+    val tintAlpha = when {
+        !enabled -> 0.24f
+        hasExplicitContainer -> if (isDark) 0.72f else 0.80f
+        inDarkContext && !isDark -> 0.16f
+        isDark -> 0.50f
+        else -> 0.66f
+    }
+    val compositedBg = RaqeemContrastEngine.resolveCompositedSurface(
+        surfaceColor = baseTint.copy(alpha = tintAlpha),
+        backdropColor = if (inDarkContext && !backdropIsDark) Color(0xFF102A22) else backdrop
+    )
+    val fgColor = if (enabled) {
+        RaqeemContrastEngine.accessibleContentColorFor(
+            surfaceColor = compositedBg,
+            preferred = requestedInk,
+            minRatio = RaqeemContrastEngine.WCAG_AA_LARGE
+        )
+    } else {
+        RaqeemContrastEngine.accessibleContentColorFor(
+            surfaceColor = compositedBg,
+            preferred = requestedInk.copy(alpha = 0.52f),
+            minRatio = 2.6f
+        )
     }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .pressBounce(actualInteraction, pressedScale = 0.90f)
             .raqeemBackdropBlur(
                 shape = CircleShape,
                 tintColor = baseTint,
-                tintAlpha = if (!enabled) 0.22f else if (isDark) 0.38f else 0.54f
+                tintAlpha = tintAlpha,
+                specularHighlight = !(inDarkContext && !isDark)
             )
             .clickable(
                 enabled = enabled,
@@ -376,7 +566,10 @@ fun RaqeemGlassIconButton(
             )
             .padding(6.dp)
     ) {
-        CompositionLocalProvider(LocalContentColor provides fgColor) {
+        CompositionLocalProvider(
+            LocalContentColor provides fgColor,
+            LocalSurfaceBackdropColor provides compositedBg
+        ) {
             content()
         }
     }
@@ -397,20 +590,36 @@ fun RaqeemGlassFilledIconButton(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.background.luminance() < 0.3f
+    val backdrop = rememberGlassBackdrop(colorScheme)
     val actualInteraction = interactionSource ?: remember { MutableInteractionSource() }
     val triggerHaptic = rememberRaqeemHapticTrigger()
-    val baseTint = if (enabled) colors.containerColor else colors.disabledContainerColor
-    val fgColor = if (enabled) colors.contentColor else colors.disabledContentColor
+    val rawTint = if (enabled) colors.containerColor else colors.disabledContainerColor
+    val resolvedTint = if (rawTint == Color.Transparent || rawTint == Color.Unspecified) {
+        colorScheme.primaryContainer
+    } else {
+        rawTint
+    }
+    val tintAlpha = if (!enabled) 0.38f else if (isDark) 0.72f else 0.82f
+    val compositedBg = RaqeemContrastEngine.resolveCompositedSurface(
+        surfaceColor = resolvedTint.copy(alpha = tintAlpha),
+        backdropColor = backdrop
+    )
+    val rawFg = if (enabled) colors.contentColor else colors.disabledContentColor
+    val fgColor = RaqeemContrastEngine.accessibleContentColorFor(
+        surfaceColor = compositedBg,
+        preferred = rawFg,
+        minRatio = if (enabled) RaqeemContrastEngine.WCAG_AA_LARGE else 2.6f
+    )
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .defaultMinSize(minWidth = 42.dp, minHeight = 42.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .pressBounce(actualInteraction, pressedScale = 0.92f)
             .raqeemBackdropBlur(
                 shape = shape,
-                tintColor = if (baseTint == Color.Transparent || baseTint == Color.Unspecified) colorScheme.primaryContainer else baseTint,
-                tintAlpha = if (!enabled) 0.30f else if (isDark) 0.52f else 0.66f
+                tintColor = resolvedTint,
+                tintAlpha = tintAlpha
             )
             .clickable(
                 enabled = enabled,
@@ -424,7 +633,10 @@ fun RaqeemGlassFilledIconButton(
             )
             .padding(6.dp)
     ) {
-        CompositionLocalProvider(LocalContentColor provides fgColor) {
+        CompositionLocalProvider(
+            LocalContentColor provides fgColor,
+            LocalSurfaceBackdropColor provides compositedBg
+        ) {
             content()
         }
     }
@@ -432,7 +644,8 @@ fun RaqeemGlassFilledIconButton(
 
 /**
  * Drop-in borderless GPU Backdrop-Blurred FilterChip replacing Material3 FilterChip.
- * Always forces border = null and renders real GPU backdrop blur behind the chip.
+ * Always forces border = null and automatically selects WCAG AA contrasting ink
+ * (eliminating white-on-pastel-primary in all 12 Dark/AMOLED themes).
  */
 @Composable
 fun RaqeemGlassFilterChip(
@@ -451,41 +664,51 @@ fun RaqeemGlassFilterChip(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.background.luminance() < 0.3f
+    val backdrop = rememberGlassBackdrop(colorScheme)
     val actualInteraction = interactionSource ?: remember { MutableInteractionSource() }
     val triggerHaptic = rememberRaqeemHapticTrigger()
 
+    val targetTint = if (selected) {
+        colorScheme.primary
+    } else if (isDark) {
+        colorScheme.surfaceVariant
+    } else {
+        colorScheme.surface
+    }
     val animTint by animateColorAsState(
-        targetValue = if (selected) {
-            colorScheme.primary
-        } else if (isDark) {
-            colorScheme.surfaceVariant
-        } else {
-            colorScheme.surface
-        },
+        targetValue = targetTint,
         animationSpec = tween(180),
         label = "glassFilterChipTint"
     )
-    val fgColor = if (selected) {
-        Color.White
-    } else if (enabled) {
-        colorScheme.onSurface
+    val tintAlpha = if (selected) {
+        if (isDark) 0.90f else 0.94f
     } else {
-        colorScheme.onSurface.copy(alpha = 0.42f)
+        if (isDark) 0.70f else 0.80f
     }
+    val compositedBg = RaqeemContrastEngine.resolveCompositedSurface(
+        surfaceColor = targetTint.copy(alpha = tintAlpha),
+        backdropColor = backdrop
+    )
+    val preferredFg = when {
+        !enabled -> colorScheme.onSurface.copy(alpha = 0.56f)
+        selected -> colorScheme.onPrimary
+        else -> colorScheme.onSurface
+    }
+    val fgColor = RaqeemContrastEngine.accessibleContentColorFor(
+        surfaceColor = compositedBg,
+        preferred = preferredFg,
+        minRatio = if (enabled) RaqeemContrastEngine.WCAG_AA_NORMAL else RaqeemContrastEngine.WCAG_AA_LARGE
+    )
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .defaultMinSize(minHeight = 36.dp)
+            .defaultMinSize(minHeight = 40.dp)
             .pressBounce(actualInteraction, pressedScale = 0.96f)
             .raqeemBackdropBlur(
                 shape = shape,
                 tintColor = animTint,
-                tintAlpha = if (selected) {
-                    if (isDark) 0.78f else 0.86f
-                } else {
-                    if (isDark) 0.46f else 0.64f
-                }
+                tintAlpha = tintAlpha
             )
             .clickable(
                 enabled = enabled,
@@ -499,7 +722,10 @@ fun RaqeemGlassFilterChip(
             )
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        CompositionLocalProvider(LocalContentColor provides fgColor) {
+        CompositionLocalProvider(
+            LocalContentColor provides fgColor,
+            LocalSurfaceBackdropColor provides compositedBg
+        ) {
             ProvideTextStyle(
                 value = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
@@ -520,7 +746,8 @@ fun RaqeemGlassFilterChip(
 
 /**
  * Drop-in borderless GPU Backdrop-Blurred TextField replacing Material3 OutlinedTextField.
- * Strips all 4 outline borders and wraps the input field in genuine frosted GPU backdrop blur.
+ * Strips all 4 outline borders, wraps the input in frosted GPU backdrop blur, and enforces
+ * crisp text/placeholder/label contrast against the field surface.
  */
 @Composable
 fun RaqeemGlassTextField(
@@ -548,6 +775,31 @@ fun RaqeemGlassTextField(
     shape: Shape = LocalUiSurfaceStyle.current.cachedGlassShape16(),
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors()
 ) {
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = colorScheme.background.luminance() < 0.3f
+    val backdrop = rememberGlassBackdrop(colorScheme)
+    val fieldTint = if (isDark) colorScheme.surfaceVariant else colorScheme.surface
+    val fieldAlpha = if (isDark) 0.80f else 0.88f
+    val compositedField = RaqeemContrastEngine.resolveCompositedSurface(
+        surfaceColor = fieldTint.copy(alpha = fieldAlpha),
+        backdropColor = backdrop
+    )
+    val safeText = RaqeemContrastEngine.accessibleContentColorFor(
+        surfaceColor = compositedField,
+        preferred = colorScheme.onSurface,
+        minRatio = RaqeemContrastEngine.WCAG_AAA_NORMAL
+    )
+    val safeMuted = RaqeemContrastEngine.ensureReadableAccent(
+        accent = colorScheme.onSurfaceVariant,
+        backgroundColor = compositedField,
+        minRatio = RaqeemContrastEngine.WCAG_AA_NORMAL
+    )
+    val safeAccent = RaqeemContrastEngine.ensureReadableAccent(
+        accent = colorScheme.primary,
+        backgroundColor = compositedField,
+        minRatio = RaqeemContrastEngine.WCAG_AA_NORMAL
+    )
+
     val borderlessColors = colors.copy(
         focusedIndicatorColor = Color.Transparent,
         unfocusedIndicatorColor = Color.Transparent,
@@ -556,12 +808,27 @@ fun RaqeemGlassTextField(
         focusedContainerColor = Color.Transparent,
         unfocusedContainerColor = Color.Transparent,
         disabledContainerColor = Color.Transparent,
-        errorContainerColor = Color.Transparent
+        errorContainerColor = Color.Transparent,
+        focusedTextColor = safeText,
+        unfocusedTextColor = safeText,
+        focusedPlaceholderColor = safeMuted,
+        unfocusedPlaceholderColor = safeMuted,
+        focusedLabelColor = safeAccent,
+        unfocusedLabelColor = safeMuted,
+        focusedLeadingIconColor = safeAccent,
+        unfocusedLeadingIconColor = safeMuted,
+        focusedTrailingIconColor = safeMuted,
+        unfocusedTrailingIconColor = safeMuted,
+        cursorColor = safeAccent
     )
     androidx.compose.material3.OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.raqeemBackdropBlur(shape = shape),
+        modifier = modifier.raqeemBackdropBlur(
+            shape = shape,
+            tintColor = fieldTint,
+            tintAlpha = fieldAlpha
+        ),
         enabled = enabled,
         readOnly = readOnly,
         textStyle = textStyle,
@@ -588,7 +855,9 @@ fun RaqeemGlassTextField(
 /**
  * Drop-in borderless GPU Backdrop-Blurred clickable Surface (replaces Material3 clickable Surface
  * for pills, segmented tabs, action chips, and interactive cards across all screens).
- * Never draws borders and never expands visual blur to the 48dp minimum touch target.
+ *
+ * Automatically resolves WCAG AA content color against the ACTUAL composited surface over
+ * [LocalSurfaceBackdropColor] and propagates the new backdrop down to child controls.
  */
 @Composable
 fun RaqeemGlassSurface(
@@ -606,19 +875,29 @@ fun RaqeemGlassSurface(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.background.luminance() < 0.3f
-    val hasLocalOverlay = LocalOverlayBackdropState.current?.isLiveOverlayCapable == true
+    val rawBackdrop = rememberGlassBackdrop(colorScheme)
+    val inferredDarkHeroPill = !isDark &&
+        rawBackdrop == colorScheme.background &&
+        color.alpha in 0.04f..0.38f &&
+        color.luminance() > 0.85f &&
+        (contentColor == Color.Unspecified || contentColor.luminance() > 0.70f)
+    val backdrop = if (inferredDarkHeroPill) Color(0xFF102A22) else rawBackdrop
+    val hasLiveRecordedOverlay = LocalOverlayBackdropState.current?.let {
+        it.isLiveOverlayCapable && it.hardwareBlurReady && it.hasRecorded
+    } == true
     val isNeutralSurface = color == colorScheme.surface || color == colorScheme.surfaceVariant || color == colorScheme.background
 
     when {
         // 1. Fully transparent container
         color == Color.Transparent || color.alpha <= 0.01f -> {
+            val safeContent = resolveGlassSurfaceContentColor(backdrop, contentColor, colorScheme)
             androidx.compose.material3.Surface(
                 onClick = onClick,
                 modifier = modifier,
                 enabled = enabled,
                 shape = shape,
                 color = Color.Transparent,
-                contentColor = contentColor,
+                contentColor = safeContent,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
                 border = null,
@@ -628,33 +907,38 @@ fun RaqeemGlassSurface(
         }
 
         // 2. Translucent overlay pill/badge (e.g. Color.White.copy(alpha = 0.16f) inside a dark card or hero photo).
-        // When a local live overlay source exists (Home hero / Full Player), blur it at the exact requested alpha;
-        // otherwise render the crisp translucent tint directly so we NEVER punch a Light-Mode white wallpaper hole
-        // through dark emerald cards (About Jemo pill, Prayer Countdown, Audio Studio shuffle button, etc.)!
-        color.alpha < 0.72f && !hasLocalOverlay -> {
+        color.alpha < 0.72f && !hasLiveRecordedOverlay -> {
+            val compositedBg = RaqeemContrastEngine.resolveCompositedSurface(color, backdrop)
+            val safeContent = resolveGlassSurfaceContentColor(compositedBg, contentColor, colorScheme)
             androidx.compose.material3.Surface(
                 onClick = onClick,
                 modifier = modifier,
                 enabled = enabled,
                 shape = shape,
                 color = color,
-                contentColor = contentColor,
+                contentColor = safeContent,
                 tonalElevation = 0.dp,
                 shadowElevation = shadowElevation,
                 border = null,
-                interactionSource = interactionSource,
-                content = content
-            )
+                interactionSource = interactionSource
+            ) {
+                CompositionLocalProvider(LocalSurfaceBackdropColor provides compositedBg) {
+                    content()
+                }
+            }
         }
 
-        color.alpha < 0.72f && hasLocalOverlay -> {
+        color.alpha < 0.72f && hasLiveRecordedOverlay -> {
+            val effectiveAlpha = color.alpha.coerceIn(0.08f, 0.56f)
+            val compositedBg = RaqeemContrastEngine.resolveCompositedSurface(color.copy(alpha = effectiveAlpha), backdrop)
+            val safeContent = resolveGlassSurfaceContentColor(compositedBg, contentColor, colorScheme)
             androidx.compose.material3.Surface(
                 onClick = onClick,
                 modifier = modifier,
                 enabled = enabled,
                 shape = shape,
                 color = Color.Transparent,
-                contentColor = contentColor,
+                contentColor = safeContent,
                 tonalElevation = 0.dp,
                 shadowElevation = shadowElevation,
                 border = null,
@@ -664,12 +948,14 @@ fun RaqeemGlassSurface(
                     modifier = Modifier.raqeemBackdropBlur(
                         shape = shape,
                         tintColor = color.copy(alpha = 1f),
-                        tintAlpha = color.alpha.coerceIn(0.08f, 0.56f),
+                        tintAlpha = effectiveAlpha,
                         specularHighlight = false
                     ),
                     propagateMinConstraints = true
                 ) {
-                    content()
+                    CompositionLocalProvider(LocalSurfaceBackdropColor provides compositedBg) {
+                        content()
+                    }
                 }
             }
         }
@@ -678,19 +964,19 @@ fun RaqeemGlassSurface(
         else -> {
             val baseRgb = color.copy(alpha = 1f)
             val calibratedAlpha = if (!isNeutralSurface) {
-                // Keep rich semantic/brand pills (GoldLight, alabaster white, primary CTAs) crisp & high-contrast
-                if (isDark) 0.88f else 0.90f
+                if (isDark) 0.90f else 0.94f
             } else {
-                // Neutral elevated card/pill surfaces: clear separation in Dark/AMOLED & Light with calm glass depth
-                if (isDark) 0.72f else 0.78f
+                if (isDark) 0.80f else 0.86f
             }
+            val compositedBg = RaqeemContrastEngine.resolveCompositedSurface(baseRgb.copy(alpha = calibratedAlpha), backdrop)
+            val safeContent = resolveGlassSurfaceContentColor(compositedBg, contentColor, colorScheme)
             androidx.compose.material3.Surface(
                 onClick = onClick,
                 modifier = modifier,
                 enabled = enabled,
                 shape = shape,
                 color = Color.Transparent,
-                contentColor = contentColor,
+                contentColor = safeContent,
                 tonalElevation = 0.dp,
                 shadowElevation = shadowElevation,
                 border = null,
@@ -705,7 +991,9 @@ fun RaqeemGlassSurface(
                     ),
                     propagateMinConstraints = true
                 ) {
-                    content()
+                    CompositionLocalProvider(LocalSurfaceBackdropColor provides compositedBg) {
+                        content()
+                    }
                 }
             }
         }
@@ -714,7 +1002,7 @@ fun RaqeemGlassSurface(
 
 /**
  * Drop-in borderless GPU Backdrop-Blurred non-clickable Surface (replaces Material3 Surface
- * for cards, pills, and status badges). Always strips borders cleanly.
+ * for cards, pills, and status badges). Always strips borders and enforces WCAG AA content contrast.
  */
 @Composable
 fun RaqeemGlassSurface(
@@ -729,16 +1017,26 @@ fun RaqeemGlassSurface(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.background.luminance() < 0.3f
-    val hasLocalOverlay = LocalOverlayBackdropState.current?.isLiveOverlayCapable == true
+    val rawBackdrop = rememberGlassBackdrop(colorScheme)
+    val inferredDarkHeroPill = !isDark &&
+        rawBackdrop == colorScheme.background &&
+        color.alpha in 0.04f..0.38f &&
+        color.luminance() > 0.85f &&
+        (contentColor == Color.Unspecified || contentColor.luminance() > 0.70f)
+    val backdrop = if (inferredDarkHeroPill) Color(0xFF102A22) else rawBackdrop
+    val hasLiveRecordedOverlay = LocalOverlayBackdropState.current?.let {
+        it.isLiveOverlayCapable && it.hardwareBlurReady && it.hasRecorded
+    } == true
     val isNeutralSurface = color == colorScheme.surface || color == colorScheme.surfaceVariant || color == colorScheme.background
 
     when {
         color == Color.Transparent || color.alpha <= 0.01f -> {
+            val safeContent = resolveGlassSurfaceContentColor(backdrop, contentColor, colorScheme)
             androidx.compose.material3.Surface(
                 modifier = modifier,
                 shape = shape,
                 color = Color.Transparent,
-                contentColor = contentColor,
+                contentColor = safeContent,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
                 border = null,
@@ -746,25 +1044,33 @@ fun RaqeemGlassSurface(
             )
         }
 
-        color.alpha < 0.72f && !hasLocalOverlay -> {
+        color.alpha < 0.72f && !hasLiveRecordedOverlay -> {
+            val compositedBg = RaqeemContrastEngine.resolveCompositedSurface(color, backdrop)
+            val safeContent = resolveGlassSurfaceContentColor(compositedBg, contentColor, colorScheme)
             androidx.compose.material3.Surface(
                 modifier = modifier,
                 shape = shape,
                 color = color,
-                contentColor = contentColor,
+                contentColor = safeContent,
                 tonalElevation = 0.dp,
                 shadowElevation = shadowElevation,
-                border = null,
-                content = content
-            )
+                border = null
+            ) {
+                CompositionLocalProvider(LocalSurfaceBackdropColor provides compositedBg) {
+                    content()
+                }
+            }
         }
 
-        color.alpha < 0.72f && hasLocalOverlay -> {
+        color.alpha < 0.72f && hasLiveRecordedOverlay -> {
+            val effectiveAlpha = color.alpha.coerceIn(0.08f, 0.56f)
+            val compositedBg = RaqeemContrastEngine.resolveCompositedSurface(color.copy(alpha = effectiveAlpha), backdrop)
+            val safeContent = resolveGlassSurfaceContentColor(compositedBg, contentColor, colorScheme)
             androidx.compose.material3.Surface(
                 modifier = modifier,
                 shape = shape,
                 color = Color.Transparent,
-                contentColor = contentColor,
+                contentColor = safeContent,
                 tonalElevation = 0.dp,
                 shadowElevation = shadowElevation,
                 border = null
@@ -773,12 +1079,14 @@ fun RaqeemGlassSurface(
                     modifier = Modifier.raqeemBackdropBlur(
                         shape = shape,
                         tintColor = color.copy(alpha = 1f),
-                        tintAlpha = color.alpha.coerceIn(0.08f, 0.56f),
+                        tintAlpha = effectiveAlpha,
                         specularHighlight = false
                     ),
                     propagateMinConstraints = true
                 ) {
-                    content()
+                    CompositionLocalProvider(LocalSurfaceBackdropColor provides compositedBg) {
+                        content()
+                    }
                 }
             }
         }
@@ -786,15 +1094,17 @@ fun RaqeemGlassSurface(
         else -> {
             val baseRgb = color.copy(alpha = 1f)
             val calibratedAlpha = if (!isNeutralSurface) {
-                if (isDark) 0.88f else 0.90f
+                if (isDark) 0.90f else 0.94f
             } else {
-                if (isDark) 0.72f else 0.78f
+                if (isDark) 0.80f else 0.86f
             }
+            val compositedBg = RaqeemContrastEngine.resolveCompositedSurface(baseRgb.copy(alpha = calibratedAlpha), backdrop)
+            val safeContent = resolveGlassSurfaceContentColor(compositedBg, contentColor, colorScheme)
             androidx.compose.material3.Surface(
                 modifier = modifier,
                 shape = shape,
                 color = Color.Transparent,
-                contentColor = contentColor,
+                contentColor = safeContent,
                 tonalElevation = 0.dp,
                 shadowElevation = shadowElevation,
                 border = null
@@ -808,7 +1118,9 @@ fun RaqeemGlassSurface(
                     ),
                     propagateMinConstraints = true
                 ) {
-                    content()
+                    CompositionLocalProvider(LocalSurfaceBackdropColor provides compositedBg) {
+                        content()
+                    }
                 }
             }
         }

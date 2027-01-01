@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
                 launchDestinationRequest = launchDestinationRequest
             )
         }
-        window?.decorView?.post {
+        window?.decorView?.postOnAnimation {
             runCatching { reportFullyDrawn() }
         }
     }

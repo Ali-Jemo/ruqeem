@@ -448,14 +448,14 @@ fun RakaatCounterScreen(
                                     text = preset.titleAr,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                 )
                                 Box(
                                     modifier = Modifier
                                         .size(22.dp)
                                         .clip(CircleShape)
                                         .background(
-                                            if (selected) Color.White.copy(alpha = 0.22f)
+                                            if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f)
                                             else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                                         ),
                                     contentAlignment = Alignment.Center
@@ -464,7 +464,7 @@ fun RakaatCounterScreen(
                                         text = toArabicDigits(preset.totalRakaat),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (selected) Color.White else MaterialTheme.colorScheme.primary
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
@@ -1072,7 +1072,7 @@ fun RakaatCounterScreen(
                                             text = label,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                         )
                                     }
@@ -1194,7 +1194,7 @@ private fun RakaatStepperPill(
                 Icon(
                     imageVector = Icons.Filled.Check,
                     contentDescription = null,
-                    tint = GoldLight,
+                    tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(Modifier.width(3.dp))
@@ -1204,7 +1204,7 @@ private fun RakaatStepperPill(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = when {
-                    isCompleted -> Color.White
+                    isCompleted -> MaterialTheme.colorScheme.onPrimary
                     isCurrent -> MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }

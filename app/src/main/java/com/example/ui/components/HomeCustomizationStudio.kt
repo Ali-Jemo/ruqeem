@@ -581,7 +581,7 @@ fun UpgradedHomeCustomizerSheet(
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "يقدّم أكثر ما تستخدمه تلقائياً دون الحاجة للترتيب اليدوي — مثالي لكبار السن",
+                                            text = "يعتمد على معدل التكرار وتاريخ الاستخدام اليومي ليقدّم عاداتك تلقائياً بثبات وهدوء — مثالي لكبار السن",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -606,7 +606,7 @@ fun UpgradedHomeCustomizerSheet(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "الأكثر استخداماً لديك حالياً:",
+                                            text = "عاداتك اليومية الأكثر تكراراً:",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.Bold
@@ -628,12 +628,25 @@ fun UpgradedHomeCustomizerSheet(
                                     }
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         items(topHabits.withIndex().toList(), key = { it.value.featureKey.id }) { (idx, habit) ->
+                                            val detailSuffix = buildString {
+                                                when {
+                                                    habit.currentStreakDays >= 2 ->
+                                                        append(" • ${toArabicDigits(habit.currentStreakDays)} أيام")
+                                                    habit.activeDaysLast14 >= 2 ->
+                                                        append(" • ${toArabicDigits(habit.activeDaysLast14)} أيام")
+                                                    else ->
+                                                        append(" (${toArabicDigits(habit.usesCount)})")
+                                                }
+                                                habit.dominantPeriodAr?.let { period ->
+                                                    append(" • $period")
+                                                }
+                                            }
                                             Surface(
                                                 shape = CircleShape,
                                                 color = MaterialTheme.colorScheme.surface
                                             ) {
                                                 Text(
-                                                    text = "${toArabicDigits(idx + 1)}. ${habit.featureKey.titleAr} (${toArabicDigits(habit.usesCount)})",
+                                                    text = "${toArabicDigits(idx + 1)}. ${habit.featureKey.titleAr}$detailSuffix",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                     fontWeight = FontWeight.SemiBold,
@@ -645,7 +658,7 @@ fun UpgradedHomeCustomizerSheet(
                                 }
                             } else {
                                 Text(
-                                    text = "مع استخدامك اليومي للقرآن والأدعية والمسبحة، سيتعرّف رقيم تلقائياً على أولوياتك ويرتبها لك بخصوصية كاملة على جهازك.",
+                                    text = "مع استخدامك اليومي للقرآن والأدعية والمسبحة، يتعرّف رقيم على انتظامك وأوقات عبادتك ويرتب الواجهة بهدوء وخصوصية تامة على جهازك.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

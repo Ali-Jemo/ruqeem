@@ -595,19 +595,29 @@ fun SectionCircleIconTile(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
+            val badgeAlpha = if (isDark) 0.78f else 0.84f
+            val compositedTileBg = com.example.ui.theme.RaqeemContrastEngine.resolveCompositedSurface(
+                surfaceColor = tintBg.copy(alpha = badgeAlpha),
+                backdropColor = colorScheme.background
+            )
+            val safeIconTint = com.example.ui.theme.RaqeemContrastEngine.ensureReadableAccent(
+                accent = iconColor,
+                backgroundColor = compositedTileBg,
+                minRatio = com.example.ui.theme.RaqeemContrastEngine.WCAG_AA_LARGE
+            )
             Box(
                 modifier = Modifier
                     .size(58.dp)
                     .raqeemBackdropBlur(
                         shape = circleShape,
                         tintColor = tintBg,
-                        tintAlpha = if (isDark) 0.72f else 0.78f,
+                        tintAlpha = badgeAlpha,
                         preferOverlaySource = false
                     )
                     .softNeumorphCircle(
                         fillColor = tintBg,
                         isDark = isDark,
-                        accentRim = iconColor,
+                        accentRim = safeIconTint,
                         style = surfaceStyle,
                         primaryAccent = colorScheme.primary,
                         secondaryAccent = colorScheme.secondary,
@@ -618,7 +628,7 @@ fun SectionCircleIconTile(
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = iconColor,
+                    tint = safeIconTint,
                     modifier = Modifier.size(25.dp)
                 )
             }
@@ -649,16 +659,22 @@ fun GroupedSettingsCard(
     val surfaceStyle = LocalUiSurfaceStyle.current
     val resolvedCorner = surfaceStyle.resolveCornerRadius(22.dp)
     val shape = remember(resolvedCorner) { RoundedCornerShape(resolvedCorner) }
+    val cardAlpha = if (isDark) 0.82f else 0.86f
+    val compositedBg = com.example.ui.theme.RaqeemContrastEngine.resolveCompositedSurface(
+        surfaceColor = colorScheme.surface.copy(alpha = cardAlpha),
+        backdropColor = colorScheme.background
+    )
     Surface(
         shape = shape,
         color = Color.Transparent,
+        contentColor = colorScheme.onSurface,
         tonalElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .raqeemBackdropBlur(
                 shape = shape,
                 tintColor = colorScheme.surface,
-                tintAlpha = if (isDark) 0.74f else 0.78f,
+                tintAlpha = cardAlpha,
                 preferOverlaySource = false,
                 specularHighlight = surfaceStyle != UiSurfaceStyle.FROSTED_GLASS
             )
@@ -672,8 +688,13 @@ fun GroupedSettingsCard(
                 backdropBlurred = true
             )
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            content()
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides colorScheme.onSurface,
+            com.example.ui.theme.LocalSurfaceBackdropColor provides compositedBg
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                content()
+            }
         }
     }
 }

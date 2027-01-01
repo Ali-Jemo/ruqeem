@@ -42,6 +42,7 @@ import com.example.domain.HijriDate
 import com.example.domain.HomeBackdropStyle
 import com.example.domain.HomeBlockConfig
 import com.example.domain.HomeFeatureKey
+import com.example.domain.SmartHomeRankingEngine
 import com.example.domain.HomeLayoutPreset
 import com.example.domain.PrayerName
 import com.example.domain.PrayerTimeCalculator
@@ -196,47 +197,59 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
             initialValue = RaqeemThemeConfig()
         )
 
-    val bookmarks: StateFlow<List<QuranBookmarkEntity>> = repository.bookmarksFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList()
-    )
-
-    val favoriteDuaIds: StateFlow<Set<String>> = repository.favoriteDuaIdsFlow
-        .map { it.toSet() }
-        .stateIn(
+    val bookmarks: StateFlow<List<QuranBookmarkEntity>> by lazy {
+        repository.bookmarksFlow.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptySet()
+            initialValue = emptyList()
         )
+    }
 
-    val favoriteDhikrIds: StateFlow<Set<String>> = repository.favoriteDhikrIdsFlow
-        .map { it.toSet() }
-        .stateIn(
+    val favoriteDuaIds: StateFlow<Set<String>> by lazy {
+        repository.favoriteDuaIdsFlow
+            .map { it.toSet() }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = emptySet()
+            )
+    }
+
+    val favoriteDhikrIds: StateFlow<Set<String>> by lazy {
+        repository.favoriteDhikrIdsFlow
+            .map { it.toSet() }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = emptySet()
+            )
+    }
+
+    val customTasbeehList: StateFlow<List<CustomTasbeehEntity>> by lazy {
+        repository.customTasbeehFlow.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptySet()
+            initialValue = emptyList()
         )
+    }
 
-    val customTasbeehList: StateFlow<List<CustomTasbeehEntity>> = repository.customTasbeehFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList()
-    )
+    val completedKhatmahJuz: StateFlow<Set<Int>> by lazy {
+        repository.khatmahJuzFlow
+            .map { list -> list.filter { it.isCompleted }.map { it.juzNumber }.toSet() }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = emptySet()
+            )
+    }
 
-    val completedKhatmahJuz: StateFlow<Set<Int>> = repository.khatmahJuzFlow
-        .map { list -> list.filter { it.isCompleted }.map { it.juzNumber }.toSet() }
-        .stateIn(
+    val personalAdhkarList: StateFlow<List<PersonalDhikrEntity>> by lazy {
+        repository.personalAdhkarFlow.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptySet()
+            initialValue = emptyList()
         )
-
-    val personalAdhkarList: StateFlow<List<PersonalDhikrEntity>> = repository.personalAdhkarFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList()
-    )
+    }
 
     private val _minuteTick = MutableStateFlow(System.currentTimeMillis() / 60_000L)
     private val _remainingSeconds = MutableStateFlow(3600)
@@ -255,26 +268,32 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
             initialValue = DailyFardLogEntity(dateKey = todayDateKey)
         )
 
-    val recentDailyFardLogs: StateFlow<List<DailyFardLogEntity>> = repository.observeRecentDailyFard(14)
-        .stateIn(
+    val recentDailyFardLogs: StateFlow<List<DailyFardLogEntity>> by lazy {
+        repository.observeRecentDailyFard(14)
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = emptyList()
+            )
+    }
+
+    val qadaDebt: StateFlow<QadaDebtEntity> by lazy {
+        repository.qadaDebtFlow
+            .map { it ?: QadaDebtEntity() }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = QadaDebtEntity()
+            )
+    }
+
+    val cachedSurahCount: StateFlow<Int> by lazy {
+        repository.cachedSurahCountFlow.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
+            initialValue = 0
         )
-
-    val qadaDebt: StateFlow<QadaDebtEntity> = repository.qadaDebtFlow
-        .map { it ?: QadaDebtEntity() }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = QadaDebtEntity()
-        )
-
-    val cachedSurahCount: StateFlow<Int> = repository.cachedSurahCountFlow.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = 0
-    )
+    }
 
     val dailyWirdProgress: StateFlow<com.example.domain.DailyWirdProgress> = combine(
         settings,
@@ -498,6 +517,7 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun saveLastRead(surahNumber: Int, ayahNumber: Int) {
+        recordFeatureUse(HomeFeatureKey.QURAN, weight = 1.2, throttleMs = 30_000L)
         viewModelScope.launch { repository.updateLastRead(surahNumber, ayahNumber) }
     }
 
@@ -513,16 +533,19 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleFavoriteDua(duaId: String) {
+        recordFeatureUse(HomeFeatureKey.DUAS, weight = 0.85, throttleMs = 15_000L)
         val isFav = favoriteDuaIds.value.contains(duaId)
         viewModelScope.launch { repository.toggleFavoriteDua(duaId, isFav) }
     }
 
     fun toggleFavoriteDhikr(dhikrId: String) {
+        recordFeatureUse(HomeFeatureKey.ADHKAR, weight = 0.85, throttleMs = 15_000L)
         val isFav = favoriteDhikrIds.value.contains(dhikrId)
         viewModelScope.launch { repository.toggleFavoriteDhikr(dhikrId, isFav) }
     }
 
     fun toggleKhatmahJuz(juzNumber: Int) {
+        recordFeatureUse(HomeFeatureKey.KHATMAH, weight = 1.2, throttleMs = 15_000L)
         val currentlyDone = completedKhatmahJuz.value.contains(juzNumber)
         viewModelScope.launch {
             repository.setKhatmahJuzCompleted(juzNumber, !currentlyDone)
@@ -534,6 +557,7 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun participateFatiha() {
+        recordFeatureUse(HomeFeatureKey.FATIHA, weight = 1.2, throttleMs = 20_000L)
         viewModelScope.launch { repository.incrementFatihaParticipations() }
     }
 
@@ -609,6 +633,7 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleDailyAdhkarEvening() {
+        recordFeatureUse(HomeFeatureKey.ADHKAR, throttleMs = 15_000L)
         viewModelScope.launch {
             repository.toggleDailyAdhkarEvening(
                 todayKey = todayDateKey,
@@ -959,7 +984,7 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         if (throttleMs > 0L && (nowMs - prevMs) < throttleMs) return
         lastUsageRecordAtMs[featureId] = nowMs
         val cal = Calendar.getInstance()
-        val epochDay = nowMs / 86_400_000L
+        val epochDay = SmartHomeRankingEngine.localEpochDay(nowMs)
         val hour = cal.get(Calendar.HOUR_OF_DAY)
         viewModelScope.launch(Dispatchers.IO) {
             repository.recordHomeFeatureUsage(
@@ -1302,6 +1327,7 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playAudioTrackWithResume(track: AudioTrackItem, queue: List<AudioTrackItem> = listOf(track)) {
+        recordFeatureUse(HomeFeatureKey.AUDIO_STUDIO, weight = 1.2, throttleMs = 20_000L)
         val savedPos = audioStudioPrefs.value.trackResumePositionsMs[track.id] ?: 0L
         audioController.playTrack(track, queue, startPositionMs = savedPos)
     }

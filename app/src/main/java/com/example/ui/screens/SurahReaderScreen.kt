@@ -642,7 +642,7 @@ fun SurahReaderPane(
                             Text(
                                 text = mode.labelAr,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
@@ -1236,7 +1236,7 @@ private fun AyahCardItem(
                     Text(
                         text = "الآية ${toArabicDigits(ayah.numberInSurah)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isActive) Color.White else MaterialTheme.colorScheme.primary,
+                        color = if (isActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )

@@ -778,7 +778,7 @@ fun DuaReaderPane(
                             Text(
                                 text = style.labelAr,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp)

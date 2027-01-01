@@ -621,7 +621,7 @@ fun PrayerTimesScreen(
                                                     Icon(
                                                         imageVector = prayerIconFor(prayer),
                                                         contentDescription = null,
-                                                        tint = if (isNext) Color.White else MaterialTheme.colorScheme.primary,
+                                                        tint = if (isNext) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                                                         modifier = Modifier.size(20.dp)
                                                     )
                                                 }

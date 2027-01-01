@@ -189,6 +189,7 @@ fun EditableBlockWrapper(
     modifier: Modifier = Modifier,
     positionIndex: Int = 0,
     blockTitle: String = "",
+    smartReasonBadge: String? = null,
     onMoveToTop: () -> Unit = {},
     onTogglePin: () -> Unit = {},
     content: @Composable () -> Unit
@@ -216,6 +217,34 @@ fun EditableBlockWrapper(
             ),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        if (!isEditMode && !smartReasonBadge.isNullOrBlank()) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.62f),
+                modifier = Modifier.testTag("smart_reason_badge_${config.id}")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = smartReasonBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
         if (isEditMode) {
             Column(
                 modifier = Modifier

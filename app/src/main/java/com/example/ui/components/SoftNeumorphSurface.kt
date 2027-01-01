@@ -470,11 +470,30 @@ fun SoftNeumorphCard(
     val surfaceStyle = LocalUiSurfaceStyle.current
     val resolvedCorner = surfaceStyle.resolveCornerRadius(cornerRadius)
     val shape = remember(resolvedCorner) { RoundedCornerShape(resolvedCorner) }
+    val backdrop = com.example.ui.theme.LocalSurfaceBackdropColor.current.let {
+        if (it == Color.Unspecified) colorScheme.background else it
+    }
+    val cardTintAlpha = if (surfaceColor.alpha < 0.99f) {
+        surfaceColor.alpha.coerceIn(0.42f, 0.92f)
+    } else if (isDark) {
+        0.82f
+    } else {
+        0.86f
+    }
+    val compositedBg = com.example.ui.theme.RaqeemContrastEngine.resolveCompositedSurface(
+        surfaceColor = surfaceColor.copy(alpha = cardTintAlpha),
+        backdropColor = backdrop
+    )
+    val cardContentColor = com.example.ui.theme.RaqeemContrastEngine.accessibleContentColorFor(
+        surfaceColor = compositedBg,
+        preferred = colorScheme.onSurface,
+        minRatio = com.example.ui.theme.RaqeemContrastEngine.WCAG_AA_NORMAL
+    )
     val blurAndStyleMod = Modifier
         .raqeemBackdropBlur(
             shape = shape,
-            tintColor = surfaceColor,
-            tintAlpha = if (isDark) 0.74f else 0.78f,
+            tintColor = surfaceColor.copy(alpha = 1f),
+            tintAlpha = cardTintAlpha,
             preferOverlaySource = false,
             specularHighlight = surfaceStyle != UiSurfaceStyle.CRISP_FLAT
         )
@@ -496,24 +515,36 @@ fun SoftNeumorphCard(
             interactionSource = interactionSource,
             shape = shape,
             color = Color.Transparent,
+            contentColor = cardContentColor,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             modifier = modifier.pressBounce(interactionSource, pressedScale = 0.982f)
         ) {
             Box(modifier = blurAndStyleMod) {
-                content()
+                CompositionLocalProvider(
+                    androidx.compose.material3.LocalContentColor provides cardContentColor,
+                    com.example.ui.theme.LocalSurfaceBackdropColor provides compositedBg
+                ) {
+                    content()
+                }
             }
         }
     } else {
         Surface(
             shape = shape,
             color = Color.Transparent,
+            contentColor = cardContentColor,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             modifier = modifier
         ) {
             Box(modifier = blurAndStyleMod) {
-                content()
+                CompositionLocalProvider(
+                    androidx.compose.material3.LocalContentColor provides cardContentColor,
+                    com.example.ui.theme.LocalSurfaceBackdropColor provides compositedBg
+                ) {
+                    content()
+                }
             }
         }
     }

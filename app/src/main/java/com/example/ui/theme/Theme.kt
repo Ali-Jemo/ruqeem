@@ -10,7 +10,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -760,7 +760,7 @@ enum class PaletteStyle(
             MIDNIGHT_AMETHYST -> if (darkTheme) MidnightAmethystDarkScheme else MidnightAmethystLightScheme
             NORDIC_SLATE -> if (darkTheme) NordicSlateDarkScheme else NordicSlateLightScheme
         }
-        return if (darkTheme && amoled) {
+        val effective = if (darkTheme && amoled) {
             base.copy(
                 background = AmoledBackground,
                 surface = AmoledSurface,
@@ -771,6 +771,7 @@ enum class PaletteStyle(
         } else {
             base
         }
+        return RaqeemContrastEngine.enforceSchemeContrast(effective, isDark = darkTheme)
     }
 }
 
@@ -807,7 +808,9 @@ fun RaqeemTheme(
         ThemeMode.DARK, ThemeMode.AMOLED -> true
     }
 
-    val colorScheme = paletteStyle.colorScheme(darkTheme = darkTheme, amoled = isAmoled)
+    val colorScheme = remember(paletteStyle, darkTheme, isAmoled) {
+        paletteStyle.colorScheme(darkTheme = darkTheme, amoled = isAmoled)
+    }
     val glassColors = remember(colorScheme, darkTheme, isAmoled) {
         RaqeemGlassColors(
             surface = colorScheme.surface,
@@ -827,11 +830,14 @@ fun RaqeemTheme(
 
     val view = LocalView.current
     if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as? Activity)?.window ?: return@SideEffect
-            val insetsController = WindowCompat.getInsetsController(window, view)
-            insetsController.isAppearanceLightStatusBars = !darkTheme
-            insetsController.isAppearanceLightNavigationBars = !darkTheme
+        DisposableEffect(view, darkTheme) {
+            val window = (view.context as? Activity)?.window
+            if (window != null) {
+                val insetsController = WindowCompat.getInsetsController(window, view)
+                insetsController.isAppearanceLightStatusBars = !darkTheme
+                insetsController.isAppearanceLightNavigationBars = !darkTheme
+            }
+            onDispose { }
         }
     }
 
@@ -853,7 +859,8 @@ fun RaqeemTheme(
         LocalBlurQualityMode provides blurQualityMode,
         LocalHapticsEnabled provides hapticsEnabled,
         LocalHapticFeedback provides effectiveHaptic,
-        LocalRaqeemGlassColors provides glassColors
+        LocalRaqeemGlassColors provides glassColors,
+        LocalSurfaceBackdropColor provides colorScheme.background
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

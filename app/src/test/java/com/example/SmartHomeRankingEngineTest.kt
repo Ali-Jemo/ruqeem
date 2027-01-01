@@ -199,4 +199,102 @@ class SmartHomeRankingEngineTest {
         assertEquals(4, decodedProfile.records[HomeFeatureKey.DUAS.id]?.totalUses)
         assertTrue(RaqeemBlockIds.QIBLA_GLANCE in decodedProfile.dismissedSuggestionIds)
     }
+
+    @Test
+    fun `consistent multi-day daily habit beats single-day burst tapping for elderly stability`() {
+        val blocks = listOf(
+            HomeBlockConfig(RaqeemBlockIds.CONTINUE_READING, BlockSize.STANDARD, true),
+            HomeBlockConfig(RaqeemBlockIds.WALLPAPERS_STRIP, BlockSize.STANDARD, true),
+            HomeBlockConfig(RaqeemBlockIds.MINI_TASBEEH, BlockSize.STANDARD, true)
+        )
+        val today = 20_510L
+        var profile = HomeUsageProfile.EMPTY
+        // Elder opens Tasbeeh calmly once every morning for 6 consecutive days
+        for (offset in 5 downTo 0) {
+            profile = profile.recordUse(HomeFeatureKey.TASBEEH.id, nowEpochDay = today - offset, hourOfDay = 7)
+        }
+        // Someone taps Wallpapers 12 times in a single session today
+        repeat(12) {
+            profile = profile.recordUse(HomeFeatureKey.MEDIA.id, nowEpochDay = today, hourOfDay = 7)
+        }
+
+        val tasbeehScore = SmartHomeRankingEngine.featureScore(HomeFeatureKey.TASBEEH.id, profile, today, 7)
+        val mediaScore = SmartHomeRankingEngine.featureScore(HomeFeatureKey.MEDIA.id, profile, today, 7)
+        assertTrue(
+            "Expected 6-day consistent daily habit ($tasbeehScore) > single-day 12-tap burst ($mediaScore)",
+            tasbeehScore > mediaScore
+        )
+
+        val ranked = SmartHomeRankingEngine.rankHomeBlocks(
+            sheetBlocks = blocks,
+            profile = profile,
+            smartEnabled = true,
+            nowEpochDay = today,
+            hourOfDay = 7
+        )
+        assertEquals(RaqeemBlockIds.MINI_TASBEEH, ranked.orderedBlocks.first().id)
+        val reason = ranked.smartPromotionReasons[RaqeemBlockIds.MINI_TASBEEH]
+        assertNotNull(reason)
+        assertTrue("Expected Arabic daily habit streak reason, got: $reason", reason!!.contains("عادتك اليومية"))
+    }
+
+    @Test
+    fun `time of day and weekly ritual rhythm boost the right worship card automatically`() {
+        // Epoch day 20_504 % 7 -> compute a Friday epochDay cleanly:
+        // 1970-01-02 (epochDay = 1) is Friday -> epochDay where (d + 4) % 7 == 5 -> d % 7 == 1
+        val friday = 20_511L // (20511 + 4) % 7 = 20515 % 7 = 5 (Friday)
+        val tuesday = friday - 3L
+
+        var profile = HomeUsageProfile.EMPTY
+        // User reads Quran in the morning on Mon/Tue/Wed and reads Duas on Fridays at night
+        listOf(friday - 4L, friday - 3L, friday - 2L).forEach { day ->
+            profile = profile.recordUse(HomeFeatureKey.QURAN.id, nowEpochDay = day, hourOfDay = 6)
+            profile = profile.recordUse(HomeFeatureKey.QURAN.id, nowEpochDay = day, hourOfDay = 7)
+        }
+        listOf(friday - 14L, friday - 7L, friday).forEach { fri ->
+            profile = profile.recordUse(HomeFeatureKey.DUAS.id, nowEpochDay = fri, hourOfDay = 21)
+            profile = profile.recordUse(HomeFeatureKey.DUAS.id, nowEpochDay = fri, hourOfDay = 22)
+        }
+
+        val duaFridayNight = SmartHomeRankingEngine.featureScore(HomeFeatureKey.DUAS.id, profile, friday, 21)
+        val duaTuesdayMorning = SmartHomeRankingEngine.featureScore(HomeFeatureKey.DUAS.id, profile, tuesday, 7)
+        assertTrue(
+            "Expected Friday night Dua score ($duaFridayNight) > Tuesday morning ($duaTuesdayMorning)",
+            duaFridayNight > duaTuesdayMorning
+        )
+
+        val quranMorning = SmartHomeRankingEngine.featureScore(HomeFeatureKey.QURAN.id, profile, friday - 2L, 6)
+        val quranNight = SmartHomeRankingEngine.featureScore(HomeFeatureKey.QURAN.id, profile, friday - 2L, 22)
+        assertTrue(
+            "Expected morning Quran score ($quranMorning) > night Quran score ($quranNight)",
+            quranMorning > quranNight
+        )
+    }
+
+    @Test
+    fun `daily history prunes days older than 21 days and decodes legacy JSON safely`() {
+        val startDay = 20_480L
+        var profile = HomeUsageProfile.EMPTY
+        // Record 25 consecutive days -> only the most recent 21 days should remain in dailyHistory
+        for (i in 0 until 25) {
+            profile = profile.recordUse(HomeFeatureKey.QURAN.id, nowEpochDay = startDay + i, hourOfDay = 8)
+        }
+        val today = startDay + 24L
+        val encoded = profile.encodeJson()
+        val decoded = HomeUsageProfile.decodeJson(encoded)
+        val rec = decoded.records[HomeFeatureKey.QURAN.id]
+        assertNotNull(rec)
+        assertEquals(25, rec!!.totalUses)
+        assertEquals(21, rec.dailyHistory.size)
+        assertEquals(14, rec.activeDaysInWindow(today, 14))
+        assertEquals(7, rec.activeDaysInWindow(today, 7))
+        assertEquals(21, rec.currentStreakDays(today))
+
+        // Legacy V1 JSON without "h", "w", or "fd" must still decode and score cleanly
+        val legacyJson = """{"records":{"duas":{"n":6,"s":5.2,"d":20500,"b0":1,"b1":1,"b2":2,"b3":2}}}"""
+        val legacyProfile = HomeUsageProfile.decodeJson(legacyJson)
+        val legacyScore = SmartHomeRankingEngine.featureScore(HomeFeatureKey.DUAS.id, legacyProfile, 20_500L, 20)
+        assertTrue("Expected positive score from legacy JSON profile, got $legacyScore", legacyScore > 2.0)
+    }
 }
+
