@@ -1,0 +1,41 @@
+:root {
+  --bg: #F2F5F3;
+  --surface: #FAFDFB;
+  --surface-2: #E8EFEA;
+  --glass: rgba(250, 253, 251, 0.84);
+  --glass-strong: rgba(250, 253, 251, 0.95);
+  --text: #15211D;
+  --muted: #52645D;
+  --outline: rgba(21, 33, 29, 0.09);
+  --outline-strong: rgba(21, 33, 29, 0.16);
+  --specular: inset 0 1px 0 rgba(255, 255, 255, 0.82);
+  --accent: #126E53;
+  --accent-on: #FFFFFF;
+  --accent-soft: rgba(18, 110, 83, 0.11);
+  --accent-glow: rgba(18, 110, 83, 0.26);
+  --gold: #9A7228;
+  --shadow-lg: 0 32px 84px -16px rgba(13, 35, 27, 0.18);
+  --shadow-md: 0 12px 32px -10px rgba(13, 35, 27, 0.09);
+  --card-shadow: var(--shadow-md), var(--specular);
+  --radius-xl: 26px;
+  --radius-lg: 20px;
+  --radius-md: 14px;
+  --radius-pill: 999px;
+  --font-ui: 'Cairo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Amiri', Georgia, serif;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --t: 300ms var(--ease);
+}
+
+[data-surface="neumorph"] {
+  --card-shadow: 10px 10px 26px rgba(0, 0, 0, 0.36), -4px -4px 16px rgba(255, 255, 255, 0.025);
+}
+
+[data-mode="light"][data-surface="neumorph"] {
+  --card-shadow: 9px 9px 24px rgba(15, 38, 30, 0.085), -7px -7px 20px rgba(255, 255, 255, 0.92);
+}
+
+[data-surface="flat"] {
+  --card-shadow: none;
+}
