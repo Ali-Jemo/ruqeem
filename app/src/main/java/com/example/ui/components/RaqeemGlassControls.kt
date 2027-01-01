@@ -45,7 +45,18 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.domain.UiSurfaceStyle
 import com.example.ui.theme.LocalUiSurfaceStyle
+
+private val CachedStyleShapes16: Array<RoundedCornerShape> = Array(UiSurfaceStyle.entries.size) { idx ->
+    RoundedCornerShape(UiSurfaceStyle.entries[idx].resolveCornerRadius(16.dp))
+}
+private val CachedStyleShapes14: Array<RoundedCornerShape> = Array(UiSurfaceStyle.entries.size) { idx ->
+    RoundedCornerShape(UiSurfaceStyle.entries[idx].resolveCornerRadius(14.dp))
+}
+
+internal fun UiSurfaceStyle.cachedGlassShape16(): Shape = CachedStyleShapes16[ordinal]
+internal fun UiSurfaceStyle.cachedGlassShape14(): Shape = CachedStyleShapes14[ordinal]
 
 /**
  * Drop-in borderless GPU Backdrop-Blurred Button replacing Material3 Button.
@@ -57,7 +68,7 @@ fun RaqeemGlassButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = RoundedCornerShape(LocalUiSurfaceStyle.current.resolveCornerRadius(16.dp)),
+    shape: Shape = LocalUiSurfaceStyle.current.cachedGlassShape16(),
     colors: ButtonColors = ButtonDefaults.buttonColors(),
     elevation: ButtonElevation? = null,
     border: BorderStroke? = null,
@@ -129,7 +140,7 @@ fun RaqeemGlassOutlinedButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = RoundedCornerShape(LocalUiSurfaceStyle.current.resolveCornerRadius(16.dp)),
+    shape: Shape = LocalUiSurfaceStyle.current.cachedGlassShape16(),
     colors: ButtonColors = ButtonDefaults.outlinedButtonColors(),
     elevation: ButtonElevation? = null,
     border: BorderStroke? = null,
@@ -199,7 +210,7 @@ fun RaqeemGlassTonalButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = RoundedCornerShape(LocalUiSurfaceStyle.current.resolveCornerRadius(16.dp)),
+    shape: Shape = LocalUiSurfaceStyle.current.cachedGlassShape16(),
     colors: ButtonColors = ButtonDefaults.filledTonalButtonColors(),
     elevation: ButtonElevation? = null,
     border: BorderStroke? = null,
@@ -265,7 +276,7 @@ fun RaqeemGlassTextButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = RoundedCornerShape(LocalUiSurfaceStyle.current.resolveCornerRadius(14.dp)),
+    shape: Shape = LocalUiSurfaceStyle.current.cachedGlassShape14(),
     colors: ButtonColors = ButtonDefaults.textButtonColors(),
     elevation: ButtonElevation? = null,
     border: BorderStroke? = null,
@@ -534,7 +545,7 @@ fun RaqeemGlassTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
     interactionSource: MutableInteractionSource? = null,
-    shape: Shape = RoundedCornerShape(LocalUiSurfaceStyle.current.resolveCornerRadius(16.dp)),
+    shape: Shape = LocalUiSurfaceStyle.current.cachedGlassShape16(),
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors()
 ) {
     val borderlessColors = colors.copy(

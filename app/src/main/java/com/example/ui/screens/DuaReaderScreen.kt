@@ -1,10 +1,16 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,11 +21,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FormatSize
@@ -30,6 +38,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -40,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -69,9 +80,9 @@ import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.GoldLight
 
 private enum class ReaderPaperStyle(val labelAr: String, val bgColor: Color, val cardColor: Color, val textColor: Color) {
-    PAPER("أبيض زمردي", Color(0xFFF6F9F7), Color(0xFFFFFFFF), Color(0xFF15241E)),
+    PAPER("أبيض زمردي", Color(0xFFF3F6F4), Color(0xFFFAFBFB), Color(0xFF15241E)),
     SEPIA("ورقي دافئ", Color(0xFFF2E6CE), Color(0xFFFAF1DC), Color(0xFF2B2012)),
-    NIGHT("ليلي هادئ", Color(0xFF071614), Color(0xFF0F2420), Color(0xFFEDE8DB))
+    NIGHT("ليلي هادئ", Color(0xFF0A1412), Color(0xFF12211E), Color(0xFFEDE8DB))
 }
 
 @Composable
@@ -107,34 +118,58 @@ fun DuaReaderPane(
     onFontSizeChange: (Float) -> Unit
 ) {
     val context = LocalContext.current
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.3f
     val dua = remember(duaId) { DuasCatalog.duaById(duaId) ?: DuasCatalog.allDuas.first() }
-    val scrollState = rememberScrollState()
+    val paragraphs = remember(dua.id) {
+        dua.contentAr
+            .split("\n\n")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .ifEmpty { listOf(dua.contentAr) }
+    }
+    val listState = rememberLazyListState()
 
     var autoScrolling by remember(duaId) { mutableStateOf(false) }
     var scrollSpeed by remember { mutableFloatStateOf(2f) }
     var showAppearanceSheet by remember { mutableStateOf(false) }
-    var paperStyle by remember { mutableStateOf(ReaderPaperStyle.PAPER) }
-
-    LaunchedEffect(duaId) {
-        scrollState.scrollTo(0)
+    var paperStyle by remember(isDarkTheme) {
+        mutableStateOf(if (isDarkTheme) ReaderPaperStyle.NIGHT else ReaderPaperStyle.PAPER)
     }
 
-    // Vsync-synced 60/120Hz smooth auto-scroll (replaces choppy 25fps delay loop)
+    LaunchedEffect(duaId) {
+        listState.scrollToItem(0)
+    }
+
+    // Smooth reading progress across virtualized paragraphs (handles 30,000-char Duas at 120Hz)
+    val readingProgress by remember(paragraphs.size) {
+        derivedStateOf {
+            val total = paragraphs.size.coerceAtLeast(1)
+            if (total <= 1) {
+                if (listState.canScrollForward) 0f else 1f
+            } else {
+                val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                // Index 0 is the hero/subtitle header, paragraphs occupy 1..paragraphs.size
+                val paraIdx = (lastVisible - 1).coerceIn(0, total - 1)
+                ((paraIdx + 1).toFloat() / total.toFloat()).coerceIn(0f, 1f)
+            }
+        }
+    }
+
+    // Vsync-synced 60/120Hz smooth auto-scroll on virtualized LazyColumn
     LaunchedEffect(autoScrolling, scrollSpeed) {
         if (!autoScrolling) return@LaunchedEffect
         var lastFrameMs = withFrameMillis { it }
-        var carryPx = 0f
         while (autoScrolling) {
             val nowMs = withFrameMillis { it }
             val dtSec = ((nowMs - lastFrameMs).coerceIn(0L, 100L)) / 1000f
             lastFrameMs = nowMs
-            val pxPerSec = scrollSpeed * 32f
-            carryPx += pxPerSec * dtSec
-            val delta = carryPx.toInt()
-            if (delta >= 1) {
-                carryPx -= delta
-                if (scrollState.value < scrollState.maxValue) {
-                    scrollState.scrollTo((scrollState.value + delta).coerceAtMost(scrollState.maxValue))
+            val deltaPx = scrollSpeed * 34f * dtSec
+            if (deltaPx > 0f) {
+                if (listState.canScrollForward) {
+                    val consumed = listState.scrollBy(deltaPx)
+                    if (consumed < 0.01f && !listState.canScrollForward) {
+                        autoScrolling = false
+                    }
                 } else {
                     autoScrolling = false
                 }
@@ -169,6 +204,16 @@ fun DuaReaderPane(
                     }
                     IconButton(
                         onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText(dua.titleAr, "${dua.titleAr}\n\n${dua.contentAr}"))
+                            Toast.makeText(context, "تم نسخ النص الكامل", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.testTag("dua_reader_copy_btn")
+                    ) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = "نسخ الدعاء")
+                    }
+                    IconButton(
+                        onClick = {
                             ExportUtils.sharePlainText(
                                 context,
                                 dua.titleAr,
@@ -196,156 +241,209 @@ fun DuaReaderPane(
             }
         }
     ) { padding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .background(paperStyle.bgColor),
-            contentAlignment = Alignment.TopCenter
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
+            if (paragraphs.size > 2) {
+                LinearProgressIndicator(
+                    progress = { readingProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                )
+            }
+
+            LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 760.dp)
-                    .verticalScroll(scrollState)
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .widthIn(max = 760.dp),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                val heroBg = dua.backgroundRes
-                if (heroBg != null) {
-                    // Immersive Photographic Shrine Hero Banner for Ziyarat
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(216.dp)
-                            .clip(RoundedCornerShape(26.dp))
-                            .testTag("ziyarat_reader_shrine_banner")
-                    ) {
-                        RaqeemAsyncImage(
-                            resId = heroBg,
-                            contentDescription = dua.titleAr,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                item(key = "dua_reader_hero") {
+                    val heroBg = dua.backgroundRes
+                    if (heroBg != null) {
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colorStops = arrayOf(
-                                            0.0f to Color(0x52041813),
-                                            0.45f to Color(0x66041813),
-                                            0.82f to Color(0xD9031510),
-                                            1.0f to Color(0xF503120E)
+                                .fillMaxWidth()
+                                .height(216.dp)
+                                .clip(RoundedCornerShape(26.dp))
+                                .testTag("ziyarat_reader_shrine_banner")
+                        ) {
+                            RaqeemAsyncImage(
+                                resId = heroBg,
+                                contentDescription = dua.titleAr,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colorStops = arrayOf(
+                                                0.0f to Color(0x52041813),
+                                                0.45f to Color(0x66041813),
+                                                0.82f to Color(0xD9031510),
+                                                1.0f to Color(0xF503120E)
+                                            )
                                         )
                                     )
-                                )
-                        )
+                            )
 
-                        if (!dua.shrineLocationAr.isNullOrBlank()) {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color(0x9906241C),
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .padding(top = 14.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            if (!dua.shrineLocationAr.isNullOrBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .padding(top = 14.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xB806241C))
+                                        .padding(horizontal = 12.dp, vertical = 5.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Place,
-                                        contentDescription = null,
-                                        tint = GoldLight,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = dua.shrineLocationAr,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Place,
+                                            contentDescription = null,
+                                            tint = GoldLight,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = dua.shrineLocationAr,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
-                        }
 
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .align(Alignment.BottomCenter)
-                                .padding(horizontal = 18.dp, vertical = 16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .align(Alignment.BottomCenter)
+                                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                RubElHizbEmblem(color = GoldLight, size = 16.dp)
-                                Spacer(Modifier.width(10.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    RubElHizbEmblem(color = GoldLight, size = 16.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        text = dua.titleAr,
+                                        style = MaterialTheme.typography.headlineSmall.copy(
+                                            fontFamily = AmiriFontFamily,
+                                            fontSize = 26.sp
+                                        ),
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    RubElHizbEmblem(color = GoldLight, size = 16.dp)
+                                }
                                 Text(
-                                    text = dua.titleAr,
-                                    style = MaterialTheme.typography.headlineSmall.copy(
-                                        fontFamily = AmiriFontFamily,
-                                        fontSize = 26.sp
-                                    ),
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
+                                    text = dua.subtitleAr,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.88f),
                                     textAlign = TextAlign.Center
                                 )
-                                Spacer(Modifier.width(10.dp))
-                                RubElHizbEmblem(color = GoldLight, size = 16.dp)
                             }
+                        }
+                    } else {
+                        SoftNeumorphCard(
+                            cornerRadius = 18.dp,
+                            surfaceColor = paperStyle.cardColor,
+                            accentRim = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = dua.subtitleAr,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = paperStyle.textColor.copy(alpha = 0.88f),
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "${dua.sourceAr} • ${toArabicDigits(paragraphs.size)} فقرة",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+
+                itemsIndexed(
+                    items = paragraphs,
+                    key = { index, _ -> "${dua.id}_p_$index" },
+                    contentType = { _, p -> if (p.startsWith("❖")) "section_heading" else "paragraph" }
+                ) { index, paragraph ->
+                    val isSectionHeading = paragraph.startsWith("❖")
+                    if (isSectionHeading) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = if (index == 0) 0.dp else 6.dp)
+                        ) {
                             Text(
-                                text = dua.subtitleAr,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.88f),
-                                textAlign = TextAlign.Center
+                                text = paragraph,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = AmiriFontFamily,
+                                    fontSize = (fontSizeSp * 0.95f).coerceIn(18f, 28f).sp
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                            )
+                        }
+                    } else {
+                        SoftNeumorphCard(
+                            cornerRadius = 20.dp,
+                            surfaceColor = paperStyle.cardColor,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = paragraph,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontFamily = AmiriFontFamily,
+                                    fontSize = fontSizeSp.sp,
+                                    lineHeight = (fontSizeSp * 1.95f).sp
+                                ),
+                                color = paperStyle.textColor,
+                                textAlign = TextAlign.Justify,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 16.dp)
                             )
                         }
                     }
-                } else {
-                    SoftNeumorphCard(
-                        cornerRadius = 18.dp,
-                        surfaceColor = paperStyle.cardColor,
-                        accentRim = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = dua.subtitleAr,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = paperStyle.textColor.copy(alpha = 0.85f),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp)
-                        )
-                    }
                 }
-
-                SoftNeumorphCard(
-                    cornerRadius = 24.dp,
-                    surfaceColor = paperStyle.cardColor,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = dua.contentAr,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontFamily = AmiriFontFamily,
-                            fontSize = fontSizeSp.sp,
-                            lineHeight = (fontSizeSp * 2.0f).sp
-                        ),
-                        color = paperStyle.textColor,
-                        textAlign = TextAlign.Justify,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(76.dp))
             }
         }
     }

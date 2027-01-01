@@ -297,6 +297,7 @@ class RaqeemRepository(
     suspend fun updateThemeMode(mode: ThemeMode) = settingsStore.updateThemeMode(mode)
     suspend fun updatePaletteStyle(style: PaletteStyle) = settingsStore.updatePaletteStyle(style)
     suspend fun updateUiSurfaceStyle(style: UiSurfaceStyle) = settingsStore.updateUiSurfaceStyle(style)
+    suspend fun updateBlurQualityMode(mode: com.example.domain.BlurQualityMode) = settingsStore.updateBlurQualityMode(mode)
     suspend fun updateAutoUpdateLocation(enabled: Boolean) = settingsStore.updateAutoUpdateLocation(enabled)
     suspend fun incrementFatihaParticipations() = settingsStore.incrementFatihaParticipations()
     suspend fun incrementDailyTasbeeh(delta: Int = 1) = settingsStore.incrementDailyTasbeeh(delta)

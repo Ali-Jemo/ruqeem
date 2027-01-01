@@ -84,6 +84,8 @@ import com.example.ui.components.raqeemBackdropBlur
 import com.example.ui.components.rememberAmbientBackdropState
 import com.example.ui.components.rememberBackdropBlurState
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.example.ui.screens.AdhkarScreen
 import com.example.ui.screens.BlockStoreScreen
 import com.example.ui.screens.CalendarScreen
@@ -214,6 +216,7 @@ fun RaqeemApp(
         themeMode = themeConfig.themeMode,
         paletteStyle = themeConfig.paletteStyle,
         surfaceStyle = themeConfig.surfaceStyle,
+        blurQualityMode = themeConfig.blurQualityMode,
         hapticsEnabled = themeConfig.hapticsEnabled
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -1047,6 +1050,7 @@ private fun TabContentHost(
                         onThemeChange = viewModel::setThemeMode,
                         onPaletteChange = viewModel::setPaletteStyle,
                         onSurfaceStyleChange = viewModel::setUiSurfaceStyle,
+                        onBlurQualityModeChange = viewModel::setBlurQualityMode,
                         onFontPresetChange = viewModel::setFontPreset,
                         onMethodChange = viewModel::selectCalculationMethod,
                         onHijriOffsetChange = viewModel::setHijriOffset,
@@ -1071,12 +1075,14 @@ private fun TabContentHost(
 private fun CenterAudioTabEmblem(
     audioStateFlow: StateFlow<AudioPlaybackState>
 ) {
-    val audioState by audioStateFlow.collectAsStateWithLifecycle()
+    // Only recompose when play/pause flips — never on 250ms position or buffer updates
+    val isLive by remember(audioStateFlow) {
+        audioStateFlow.map { it.isPlaying }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = audioStateFlow.value.isPlaying)
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.background.luminance() < 0.3f
     val primary = colorScheme.primary
     val secondary = colorScheme.secondary
-    val isLive = audioState.isPlaying
 
     Box(
         contentAlignment = Alignment.Center,
@@ -1122,7 +1128,10 @@ private fun RaqeemBottomNavBar(
     onOpenAudioStudio: () -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
-    val audioState by audioStateFlow.collectAsStateWithLifecycle()
+    // Observe strictly distinct play/pause boolean so audio seek/buffer ticks never recompose all 5 tabs
+    val isAudioPlaying by remember(audioStateFlow) {
+        audioStateFlow.map { it.isPlaying }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = audioStateFlow.value.isPlaying)
     val labelStyle = if (metrics.isNarrowPhone || metrics.isLargeFont) {
         MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
     } else {
@@ -1146,7 +1155,7 @@ private fun RaqeemBottomNavBar(
             RaqeemTab.entries.forEachIndexed { idx, tab ->
                 // Center flagship Audio Studio tab right in the prime thumb slot of Raqeem!
                 if (idx == 2) {
-                    val audioAccentColor = if (audioState.isPlaying) {
+                    val audioAccentColor = if (isAudioPlaying) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -1161,7 +1170,7 @@ private fun RaqeemBottomNavBar(
                             Text(
                                 text = "الصوتيات",
                                 style = labelStyle,
-                                fontWeight = if (audioState.isPlaying) FontWeight.Bold else FontWeight.Medium,
+                                fontWeight = if (isAudioPlaying) FontWeight.Bold else FontWeight.Medium,
                                 color = audioAccentColor,
                                 maxLines = 1,
                                 softWrap = false,

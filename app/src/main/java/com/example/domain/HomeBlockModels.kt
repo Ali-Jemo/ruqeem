@@ -1,9 +1,19 @@
 package com.example.domain
 
+import android.content.Context
 import android.util.Base64
 import androidx.compose.runtime.Immutable
+import com.example.R
+import com.example.domain.toArabicDigits
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.util.zip.GZIPInputStream
 
 enum class HomeBackdropStyle(
     val id: String,
@@ -364,7 +374,28 @@ object RaqeemBlockCatalog {
 
     fun findBuiltIn(id: String): BuiltInBlockMeta? = allBuiltIn.firstOrNull { it.id == id }
 
-    val imamAliWisdoms: List<Pair<String, String>> = listOf(
+    private val wisdomLoadLock = Any()
+    private val wisdomPrewarmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var wisdomAppContext: Context? = null
+
+    @Volatile
+    private var cachedWisdoms: List<Pair<String, String>>? = null
+
+    fun attachContext(context: Context) {
+        wisdomAppContext = context.applicationContext ?: context
+    }
+
+    fun prewarmWisdomsAsync(context: Context) {
+        attachContext(context)
+        if (cachedWisdoms != null) return
+        wisdomPrewarmScope.launch {
+            imamAliWisdoms
+        }
+    }
+
+    private val fallbackWisdoms: List<Pair<String, String>> = listOf(
         "قِيمَةُ كُلِّ امْرِئٍ مَا يُحْسِنُهُ" to "نهج البلاغة • الحكمة ٨١",
         "إِذَا قَدَرْتَ عَلَى عَدُوِّكَ فَاجْعَلِ الْعَفْوَ عَنْهُ شُكْراً لِلْقُدْرَةِ عَلَيْهِ" to "نهج البلاغة • الحكمة ١١",
         "مَنْ نَصَبَ نَفْسَهُ لِلنَّاسِ إِمَاماً فَلْيَبْدَأْ بِتَعْلِيمِ نَفْسِهِ قَبْلَ تَعْلِيمِ غَيْرِهِ" to "نهج البلاغة • الحكمة ٧٣",
@@ -373,6 +404,45 @@ object RaqeemBlockCatalog {
         "لَا يَسْتَحْيِيَنَّ أَحَدٌ إِذَا سُئِلَ عَمَّا لَا يَعْلَمُ أَنْ يَقُولَ: لَا أَعْلَمُ" to "نهج البلاغة • الحكمة ٨٢",
         "أَعْجَزُ النَّاسِ مَنْ عَجَزَ عَنِ اكْتِسَابِ الْإِخْوَانِ، وَأَعْجَزُ مِنْهُ مَنْ ضَيَّعَ مَنْ ظَفِرَ بِهِ مِنْهُمْ" to "نهج البلاغة • الحكمة ١٢"
     )
+
+    val imamAliWisdoms: List<Pair<String, String>>
+        get() {
+            cachedWisdoms?.let { return it }
+            synchronized(wisdomLoadLock) {
+                cachedWisdoms?.let { return it }
+                val ctx = wisdomAppContext ?: return fallbackWisdoms
+                val loaded = runCatching {
+                    val items = ArrayList<Pair<String, String>>(480)
+                    ctx.resources.openRawResource(R.raw.wisdoms_library_v1).use { raw ->
+                        GZIPInputStream(raw, 8 * 1024).use { gz ->
+                            BufferedReader(InputStreamReader(gz, Charsets.UTF_8), 16 * 1024).use { reader ->
+                                var line: String? = reader.readLine()
+                                while (line != null) {
+                                    val tab = line.indexOf('\t')
+                                    if (tab > 0 && tab + 1 < line.length) {
+                                        val num = line.substring(0, tab).trim()
+                                        val body = line.substring(tab + 1)
+                                            .replace("\\n", "\n")
+                                            .replace("\\\\", "\\")
+                                            .trim()
+                                        if (body.isNotEmpty()) {
+                                            items.add(body to "نهج البلاغة • الحكمة ${toArabicDigits(num)}")
+                                        }
+                                    }
+                                    line = reader.readLine()
+                                }
+                            }
+                        }
+                    }
+                    items
+                }.getOrDefault(emptyList())
+                if (loaded.isNotEmpty()) {
+                    cachedWisdoms = loaded
+                    return loaded
+                }
+                return fallbackWisdoms
+            }
+        }
 
     fun encodeLayout(blocks: List<HomeBlockConfig>): String {
         val arr = JSONArray()

@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.domain.BlurQualityMode
 import com.example.domain.CalculationMethod
 import com.example.domain.CityLocation
 import com.example.domain.CustomBlockPlugin
@@ -91,6 +92,7 @@ class SettingsDataStore(context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val PALETTE_STYLE = stringPreferencesKey("palette_style")
         val UI_SURFACE_STYLE = stringPreferencesKey("ui_surface_style")
+        val BLUR_QUALITY_MODE = stringPreferencesKey("blur_quality_mode")
         val AUTO_UPDATE_LOC = booleanPreferencesKey("auto_update_location")
         val FATIHA_COUNT = intPreferencesKey("fatiha_participations")
         val DAILY_TASBEEH = intPreferencesKey("daily_tasbeeh")
@@ -132,6 +134,7 @@ class SettingsDataStore(context: Context) {
                 PaletteStyle.valueOf(prefs[Keys.PALETTE_STYLE] ?: PaletteStyle.EMERALD_ISLAMIC.name)
             }.getOrDefault(PaletteStyle.EMERALD_ISLAMIC),
             uiSurfaceStyle = UiSurfaceStyle.fromId(prefs[Keys.UI_SURFACE_STYLE] ?: UiSurfaceStyle.SOFT_NEUMORPH.id),
+            blurQualityMode = BlurQualityMode.fromId(prefs[Keys.BLUR_QUALITY_MODE] ?: BlurQualityMode.AUTO.id),
             autoUpdateLocation = prefs[Keys.AUTO_UPDATE_LOC] ?: true,
             fatihaParticipations = prefs[Keys.FATIHA_COUNT] ?: 0,
             dailyTasbeehTotal = prefs[Keys.DAILY_TASBEEH] ?: 0,
@@ -231,6 +234,10 @@ class SettingsDataStore(context: Context) {
         appContext.dataStore.edit { it[Keys.UI_SURFACE_STYLE] = style.id }
     }
 
+    suspend fun updateBlurQualityMode(mode: BlurQualityMode) {
+        appContext.dataStore.edit { it[Keys.BLUR_QUALITY_MODE] = mode.id }
+    }
+
     suspend fun updateKeepScreenOnWhileReading(enabled: Boolean) {
         appContext.dataStore.edit { it[Keys.KEEP_SCREEN_ON_READING] = enabled }
     }
@@ -248,6 +255,7 @@ class SettingsDataStore(context: Context) {
             it[Keys.THEME_MODE] = ThemeMode.LIGHT.name
             it[Keys.PALETTE_STYLE] = PaletteStyle.EMERALD_ISLAMIC.name
             it[Keys.UI_SURFACE_STYLE] = UiSurfaceStyle.SOFT_NEUMORPH.id
+            it[Keys.BLUR_QUALITY_MODE] = BlurQualityMode.AUTO.id
             it[Keys.BACKDROP_STYLE] = HomeBackdropStyle.QUIET_MINIMAL.id
             it[Keys.QURAN_FONT_SP] = FontSizePreset.DEFAULT.quranSp
             it[Keys.DUA_FONT_SP] = FontSizePreset.DEFAULT.duaSp

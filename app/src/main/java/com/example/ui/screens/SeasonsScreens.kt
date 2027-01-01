@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.seed.AdhkarAndSeasonsCatalog
+import com.example.domain.HijriCalendarEngine
 import com.example.domain.MonthlyPrayerRow
 import com.example.domain.PrayerTimeCalculator
 import com.example.domain.UiSurfaceStyle
@@ -351,16 +352,44 @@ fun RamadanImsakiyahScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
-    var selectedDay by remember { mutableIntStateOf(1) }
+    val todayHijri = remember(settings.hijriOffsetDays) {
+        HijriCalendarEngine.fromGregorian(Calendar.getInstance(), settings.hijriOffsetDays)
+    }
+    val ramadanHijriYear = remember(todayHijri) {
+        if (todayHijri.month <= 9) todayHijri.year else todayHijri.year + 1
+    }
+    val ramadanDaysCount = remember(ramadanHijriYear) {
+        HijriCalendarEngine.hijriMonthLength(ramadanHijriYear, 9)
+    }
+    var selectedDay by remember(todayHijri) {
+        mutableIntStateOf(
+            if (todayHijri.month == 9) todayHijri.day.coerceIn(1, 30) else 1
+        )
+    }
 
-    // Calculate a 30-day Imsakiyah schedule starting from the next/current Ramadan reference date
-    val schedule = remember(settings.latitude, settings.longitude, settings.calculationMethod) {
-        val baseCal = Calendar.getInstance().apply {
-            set(Calendar.MONTH, Calendar.MARCH)
-            set(Calendar.DAY_OF_MONTH, 1)
+    // Calculate true 30-day Imsakiyah schedule from the exact astronomical 1 Ramadan Gregorian date
+    val ramadanStartCal = remember(ramadanHijriYear, settings.hijriOffsetDays) {
+        val (gYear, gMonth, gDay) = HijriCalendarEngine.convertHijriToGregorian(
+            hYear = ramadanHijriYear,
+            hMonth = 9,
+            hDay = 1,
+            offsetDays = settings.hijriOffsetDays
+        )
+        Calendar.getInstance().apply {
+            set(gYear, gMonth - 1, gDay, 12, 0, 0)
+            set(Calendar.MILLISECOND, 0)
         }
-        (1..30).map { day ->
-            val cal = (baseCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, day - 1) }
+    }
+    val schedule = remember(
+        settings.latitude,
+        settings.longitude,
+        settings.timeZoneOffsetHours,
+        settings.calculationMethod,
+        ramadanStartCal,
+        ramadanDaysCount
+    ) {
+        (1..ramadanDaysCount).map { day ->
+            val cal = (ramadanStartCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, day - 1) }
             val timings = PrayerTimeCalculator.calculateForDate(
                 calendar = cal,
                 latitude = settings.latitude,
@@ -386,8 +415,8 @@ fun RamadanImsakiyahScreen(
         containerColor = Color.Transparent,
         topBar = {
             RaqeemSubScreenTopBar(
-                title = "إمساكية شهر رمضان",
-                subtitle = "${settings.cityNameAr} • ${settings.calculationMethod.nameAr}",
+                title = "إمساكية رمضان ${toArabicDigits(ramadanHijriYear)} هـ",
+                subtitle = "${settings.cityNameAr} • يبدأ ${HijriCalendarEngine.formatGregorianAr(ramadanStartCal)}",
                 onBack = onBack,
                 actions = {
                     IconButton(
@@ -395,7 +424,7 @@ fun RamadanImsakiyahScreen(
                             ExportUtils.exportMonthlyPrayerPdf(
                                 context = context,
                                 cityNameAr = settings.cityNameAr,
-                                monthLabelAr = "إمساكية شهر رمضان المبارك",
+                                monthLabelAr = "إمساكية شهر رمضان المبارك ${toArabicDigits(ramadanHijriYear)} هـ",
                                 methodNameAr = settings.calculationMethod.nameAr,
                                 rows = schedule
                             )

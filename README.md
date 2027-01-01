@@ -13,7 +13,7 @@
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white" />
   <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4" />
   <img alt="Min SDK" src="https://img.shields.io/badge/Min%20SDK-24-5A67D8" />
-  <img alt="Version" src="https://img.shields.io/badge/Version-1.5.1-blue" />
+  <img alt="Version" src="https://img.shields.io/badge/Version-1.6.0-blue" />
 </p>
 
 <hr />
@@ -173,7 +173,7 @@ git push origin feat/your-feature</code></pre>
 <h2>الحالة والإصدارات</h2>
 
 <ul>
-  <li>الإصدار الحالي في إعدادات التطبيق: <code>1.5.1</code>.</li>
+  <li>الإصدار الحالي في إعدادات التطبيق: <code>1.6.0</code>.</li>
   <li>Codebase الحالي: Kotlin + Jetpack Compose.</li>
   <li>مسار البناء: GitHub Actions لبناء واختبار Debug وRelease واستخراج APK/AAB.</li>
 </ul>

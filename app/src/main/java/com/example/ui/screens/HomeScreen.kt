@@ -154,15 +154,9 @@ private data class DailyVerseItem(
     val refAr: String
 )
 
-private val dailyVerses = listOf(
-    DailyVerseItem("أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ", "سورة الرعد • ٢٨"),
-    DailyVerseItem("فَإِنَّ مَعَ الْعُسْرِ يُسْراً ۝ إِنَّ مَعَ الْعُسْرِ يُسْراً", "سورة الشرح • ٥-٦"),
-    DailyVerseItem("وَقُل رَّبِّ زِدْنِي عِلْماً", "سورة طه • ١١٤"),
-    DailyVerseItem("وَمَن يَتَوَكَّلْ عَلَى اللَّهِ فَهُوَ حَسْبُهُ", "سورة الطلاق • ٣"),
-    DailyVerseItem("رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً", "سورة البقرة • ٢٠١"),
-    DailyVerseItem("إِنَّ اللَّهَ مَعَ الصَّابِرِينَ", "سورة البقرة • ١٥٣"),
-    DailyVerseItem("فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ", "سورة البقرة • ١٥٢")
-)
+private val dailyVerses: List<DailyVerseItem> by lazy {
+    RaqeemStaticData.dailyVerses.map { (text, ref) -> DailyVerseItem(text, ref) }
+}
 
 private val homeBlockTintSwatches: List<Pair<String, Long?>> = listOf(
     "افتراضي" to null,

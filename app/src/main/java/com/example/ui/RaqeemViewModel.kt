@@ -84,6 +84,7 @@ data class RaqeemThemeConfig(
     val themeMode: ThemeMode = ThemeMode.LIGHT,
     val paletteStyle: PaletteStyle = PaletteStyle.EMERALD_ISLAMIC,
     val surfaceStyle: UiSurfaceStyle = UiSurfaceStyle.SOFT_NEUMORPH,
+    val blurQualityMode: com.example.domain.BlurQualityMode = com.example.domain.BlurQualityMode.AUTO,
     val hapticsEnabled: Boolean = true,
     val keepScreenOnWhileReading: Boolean = true
 )
@@ -166,6 +167,7 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
                 themeMode = it.themeMode,
                 paletteStyle = it.paletteStyle,
                 surfaceStyle = it.uiSurfaceStyle,
+                blurQualityMode = it.blurQualityMode,
                 hapticsEnabled = it.hapticsEnabled,
                 keepScreenOnWhileReading = it.keepScreenOnWhileReading
             )
@@ -582,6 +584,10 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setUiSurfaceStyle(style: UiSurfaceStyle) {
         viewModelScope.launch { repository.updateUiSurfaceStyle(style) }
+    }
+
+    fun setBlurQualityMode(mode: com.example.domain.BlurQualityMode) {
+        viewModelScope.launch { repository.updateBlurQualityMode(mode) }
     }
 
     fun setKeepScreenOnWhileReading(enabled: Boolean) {

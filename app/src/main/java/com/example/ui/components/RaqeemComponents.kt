@@ -78,7 +78,7 @@ fun RaqeemAsyncImage(
             .data(resId)
             .allowRgb565(true)
             .precision(Precision.INEXACT)
-            .crossfade(120)
+            .crossfade(false)
             .build()
     }
     AsyncImage(

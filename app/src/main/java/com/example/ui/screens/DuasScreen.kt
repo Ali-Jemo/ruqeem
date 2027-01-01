@@ -166,32 +166,50 @@ private fun DuasIndexPane(
     }
 
     val filteredDuas = remember(searchQuery, selectedFilter, favoriteIds) {
-        val q = searchQuery.trim()
-        DuasCatalog.allDuas.filter { dua ->
-            val matchesCat = when (selectedFilter) {
-                "all" -> true
-                "favorites" -> favoriteIds.contains(dua.id)
-                else -> dua.category.id == selectedFilter
-            }
-            val matchesQuery = q.isEmpty() ||
-                dua.titleAr.contains(q, ignoreCase = true) ||
-                dua.subtitleAr.contains(q, ignoreCase = true) ||
-                dua.contentAr.contains(q, ignoreCase = true) ||
-                (dua.shrineLocationAr?.contains(q, ignoreCase = true) == true)
-            matchesCat && matchesQuery
-        }
+        val catId = if (selectedFilter == "favorites") "all" else selectedFilter
+        DuasCatalog.searchDuas(
+            query = searchQuery,
+            categoryId = catId,
+            onlyFavorites = selectedFilter == "favorites",
+            favoriteIds = favoriteIds
+        )
     }
 
     val headerTitle = remember(selectedFilter) {
         when (selectedFilter) {
             "ziyarat" -> "الزيارات الشريفة"
+            "munajat" -> "المناجيات الخاشعة"
+            "sahifa" -> "الصحيفة السجادية الكاملة"
             "taqibat" -> "تعقيبات الصلوات"
-            "months" -> "الأعمال والليالي المباركة"
-            else -> "الأدعية والزيارات"
+            "months" -> "أعمال الشهور والليالي"
+            "prayers" -> "الصلوات المستحبة"
+            "needs" -> "الحوائج والأحراز"
+            "daily" -> "أدعية الأيام السبعة"
+            "famous" -> "الأدعية المشهورة"
+            "favorites" -> "الأدعية المفضلة"
+            else -> "موسوعة الأدعية والزيارات"
         }
     }
 
-    val countUnit = if (selectedFilter == "ziyarat") "زيارة" else "دعاء"
+    val headerSubtitle = remember(selectedFilter) {
+        when (selectedFilter) {
+            "ziyarat" -> "العتبات المقدسة وزيارات أهل البيت عليهم السلام"
+            "munajat" -> "المناجاة الشعبانية والخمس عشرة مناجاة وغيرها"
+            "sahifa" -> "أدعية الإمام زين العابدين (ع) الكاملة — ٥٤ دعاءً"
+            "prayers" -> "صلاة الليل وجعفر الطيار والغفيلة والحاجة"
+            "needs" -> "الأحراز المأثورة وأدعية الرزق والشفاء والفرج"
+            "months" -> "أعمال الشهور الهجرية وليالي القدر والجمعة"
+            else -> null
+        }
+    }
+
+    val countUnit = when (selectedFilter) {
+        "ziyarat" -> "زيارة"
+        "munajat" -> "مناجاة"
+        "prayers" -> "صلاة"
+        "months" -> "عمل"
+        else -> "دعاء"
+    }
 
     Column(
         modifier = Modifier
@@ -213,7 +231,8 @@ private fun DuasIndexPane(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     if (onBack != null) {
                         IconButton(
@@ -228,20 +247,25 @@ private fun DuasIndexPane(
                             text = headerTitle,
                             style = MaterialTheme.typography.headlineMedium.copy(
                                 fontFamily = AmiriFontFamily,
-                                fontSize = 27.sp
+                                fontSize = 26.sp
                             ),
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        if (selectedFilter == "ziyarat") {
+                        if (headerSubtitle != null) {
                             Text(
-                                text = "العتبات المقدسة وزيارات أهل البيت عليهم السلام",
+                                text = headerSubtitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
+                Spacer(Modifier.width(8.dp))
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
@@ -259,7 +283,7 @@ private fun DuasIndexPane(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("ابحث في الأدعية والزيارات والمراقد...") },
+                placeholder = { Text("ابحث بدون تشكيل: كميل، الجوشن، عاشوراء، مكارم...") },
                 leadingIcon = {
                     Icon(Icons.Filled.Search, contentDescription = "بحث", tint = MaterialTheme.colorScheme.primary)
                 },
@@ -521,19 +545,20 @@ private fun ZiyaratShrinePhotoCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color(0x9906241C),
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color(0xB806241C))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Place,
                             contentDescription = null,
-                            tint = GoldLight,
+                            tint = Color(0xFFE6CC87),
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
@@ -551,13 +576,13 @@ private fun ZiyaratShrinePhotoCard(
                     onClick = onToggleFavorite,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(Color(0x88041A14))
+                        .background(Color(0x99041A14))
                         .testTag("fav_dua_${dua.id}")
                 ) {
                     Icon(
                         imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                         contentDescription = if (isFavorite) "إزالة من المفضلة" else "إضافة للمفضلة",
-                        tint = if (isFavorite) GoldLight else Color.White,
+                        tint = if (isFavorite) Color(0xFFE6CC87) else Color.White,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -585,7 +610,7 @@ private fun ZiyaratShrinePhotoCard(
                 Text(
                     text = dua.subtitleAr,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.86f),
+                    color = Color.White.copy(alpha = 0.88f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -598,18 +623,19 @@ private fun ZiyaratShrinePhotoCard(
                     Text(
                         text = dua.sourceAr,
                         style = MaterialTheme.typography.labelSmall,
-                        color = GoldLight.copy(alpha = 0.92f),
+                        color = Color(0xFFE6CC87).copy(alpha = 0.94f),
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Surface(
-                        shape = CircleShape,
-                        color = GoldLight.copy(alpha = 0.20f),
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFFE6CC87).copy(alpha = 0.22f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
@@ -622,7 +648,7 @@ private fun ZiyaratShrinePhotoCard(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                                 contentDescription = null,
-                                tint = GoldLight,
+                                tint = Color(0xFFE6CC87),
                                 modifier = Modifier.size(15.dp)
                             )
                         }

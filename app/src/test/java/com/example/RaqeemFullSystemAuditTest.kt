@@ -14,11 +14,15 @@ import com.example.data.seed.AdhkarAndSeasonsCatalog
 import com.example.data.seed.DuasCatalog
 import com.example.data.seed.QuranCatalog
 import com.example.data.seed.RaqeemAudioCatalog
+import com.example.data.seed.RaqeemStaticData
 import com.example.domain.AudioEqPreset
 import com.example.domain.CalculationMethod
+import com.example.domain.DhikrCategory
+import com.example.domain.DuaCategory
 import com.example.domain.HijriCalendarEngine
 import com.example.domain.MochyReverbPreset
 import com.example.domain.PrayerTimeCalculator
+import com.example.domain.RaqeemBlockCatalog
 import com.example.domain.UiSurfaceStyle
 import com.example.service.AudioFxEngine
 import com.example.service.mochy.MochyPeakLimiter
@@ -465,5 +469,242 @@ class RaqeemFullSystemAuditTest {
         // Dark mode preserves deep blacks (negative toe translation) while light mode gently lifts porcelain
         assertTrue("Expected dark toe <= 0f, got ${darkMatrix[4]}", darkMatrix[4] <= 0f)
         assertTrue("Expected light lift >= 0f, got ${lightMatrix[4]}", lightMatrix[4] >= 0f)
+    }
+
+    @Test
+    fun `complete offline Islamic content library passes authenticity, length, legacy compatibility, and search audits`() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        DuasCatalog.attachContext(context)
+        RaqeemBlockCatalog.attachContext(context)
+
+        // 1. Complete 228-item offline Duas & Ziyarat library
+        val allDuas = DuasCatalog.allDuas
+        assertTrue("Expected >= 220 complete duas/ziyarat, got ${allDuas.size}", allDuas.size >= 220)
+        assertEquals("Duplicate dua IDs found", allDuas.size, allDuas.map { it.id }.toSet().size)
+
+        // Every one of the 9 DuaCategory groups must be richly populated
+        DuaCategory.entries.forEach { cat ->
+            val count = allDuas.count { it.category == cat }
+            assertTrue("Category ${cat.id} must have >= 5 items, got $count", count >= 5)
+        }
+
+        // Preserve all 25 legacy Dua IDs so upgrading users never lose Room favorites
+        val legacyDuaIds = listOf(
+            "dua_saturday", "dua_sunday", "dua_monday", "dua_tuesday", "dua_wednesday", "dua_thursday", "dua_friday",
+            "dua_kumayl", "dua_sabah", "dua_tawassul", "dua_faraj", "dua_ahd", "dua_simat",
+            "ziyarat_ashura", "ziyarat_warith", "ziyarat_amin_allah", "ziyarat_abbas", "ziyarat_al_yasin", "ziyarat_arbaeen",
+            "taqib_fajr", "taqib_dhuhr", "taqib_maghrib",
+            "acts_friday_night", "acts_ramadan_qadr", "acts_rajab_shaban"
+        )
+        legacyDuaIds.forEach { lid ->
+            assertTrue("Missing legacy dua ID $lid", DuasCatalog.duaById(lid) != null)
+        }
+
+        // Verify unabridged complete texts for flagship supplications & ziyarat
+        assertTrue("Dua Kumayl must be unabridged", (DuasCatalog.duaById("dua_kumayl")?.contentAr?.length ?: 0) >= 9_000)
+        assertTrue("Dua Tawassul must be unabridged", (DuasCatalog.duaById("dua_tawassul")?.contentAr?.length ?: 0) >= 7_000)
+        assertTrue("Dua Nudba must be unabridged", (DuasCatalog.duaById("dua_nudba")?.contentAr?.length ?: 0) >= 10_000)
+        assertTrue("Jawshan Kabir must be unabridged", (DuasCatalog.duaById("dua_jawshan_kabir")?.contentAr?.length ?: 0) >= 25_000)
+        assertTrue("Abu Hamza must be unabridged", (DuasCatalog.duaById("dua_abu_hamza")?.contentAr?.length ?: 0) >= 20_000)
+        assertTrue("Dua Arafah must be unabridged", (DuasCatalog.duaById("dua_arafah_husayn")?.contentAr?.length ?: 0) >= 20_000)
+        assertTrue("Ziyarat Ashura must be unabridged", (DuasCatalog.duaById("ziyarat_ashura")?.contentAr?.length ?: 0) >= 6_000)
+        assertTrue("Ziyarat Jamiah Kabira must be unabridged", (DuasCatalog.duaById("ziyarat_jamiah_kabira")?.contentAr?.length ?: 0) >= 15_000)
+        assertTrue("Munajat Shabaniya must be unabridged", (DuasCatalog.duaById("munajat_shabaniya")?.contentAr?.length ?: 0) >= 5_000)
+
+        // All 54 canonical Sahifa Sajjadiya supplications present
+        for (i in 1..54) {
+            val sid = "sahifa_${i.toString().padStart(2, '0')}"
+            assertTrue("Missing Sahifa supplication $sid", DuasCatalog.duaById(sid) != null)
+        }
+
+        // Zero HTML/URL/Latin scraping leaks across all 228 entries
+        val leakRegex = Regex("""<[a-z/]+>|https?://|www\.|[A-Za-z]{4,}""")
+        val leaks = allDuas.filter { leakRegex.containsMatchIn(it.contentAr) }.map { it.id }
+        assertTrue("Found HTML/Latin leaks in duas: $leaks", leaks.isEmpty())
+
+        // Diacritic-insensitive Arabic search across titles & content
+        assertTrue(DuasCatalog.searchDuas("كميل").any { it.id == "dua_kumayl" })
+        assertTrue(DuasCatalog.searchDuas("مكارم الاخلاق").any { it.id == "dua_makarim_akhlaq" || it.id == "sahifa_20" })
+        assertTrue(DuasCatalog.searchDuas("عاشوراء").any { it.id == "ziyarat_ashura" })
+        assertTrue(DuasCatalog.searchDuas("الجوشن").any { it.id == "dua_jawshan_kabir" })
+        assertTrue(DuasCatalog.searchDuas("الشعبانية").any { it.id == "munajat_shabaniya" })
+
+        // 2. Adhkar (97 items, all 9 categories, all 15 legacy IDs), 30 complete Ramadan daily duas, 14 Hajj steps
+        val allAdhkar = AdhkarAndSeasonsCatalog.allAdhkar
+        assertTrue("Expected >= 90 adhkar, got ${allAdhkar.size}", allAdhkar.size >= 90)
+        assertEquals("Duplicate dhikr IDs found", allAdhkar.size, allAdhkar.map { it.id }.toSet().size)
+        DhikrCategory.entries.forEach { cat ->
+            assertTrue("Dhikr category ${cat.id} must have >= 8 items", allAdhkar.count { it.category == cat } >= 8)
+        }
+        val legacyDhikrIds = listOf(
+            "morning_1", "morning_2", "morning_3", "morning_4", "morning_5",
+            "evening_1", "evening_2", "evening_3",
+            "sleep_1", "sleep_2", "sleep_3",
+            "travel_1", "travel_2",
+            "relief_1", "relief_2"
+        )
+        legacyDhikrIds.forEach { did ->
+            assertTrue("Missing legacy dhikr ID $did", allAdhkar.any { it.id == did })
+        }
+        assertEquals(30, AdhkarAndSeasonsCatalog.ramadanDailyDuas.size)
+        val day1Norm = OfflineQuranStore.normalizeArabicForSearch(AdhkarAndSeasonsCatalog.ramadanDailyDuas.first().duaAr)
+        val day30Norm = OfflineQuranStore.normalizeArabicForSearch(AdhkarAndSeasonsCatalog.ramadanDailyDuas.last().duaAr)
+        assertTrue("Ramadan Day 1 dua must include full ending", day1Norm.contains("عافيا عن المجرمين"))
+        assertTrue("Ramadan Day 30 dua must include full ending", day30Norm.contains("الحمد لله رب العالمين"))
+        assertTrue("Expected >= 14 Hajj steps", AdhkarAndSeasonsCatalog.hajjSteps.size >= 14)
+
+        // 3. Comprehensive Hijri occasions across all 12 months
+        assertTrue("Expected >= 60 Hijri occasions, got ${HijriCalendarEngine.islamicOccasions.size}", HijriCalendarEngine.islamicOccasions.size >= 60)
+        for (m in 1..12) {
+            assertTrue("Hijri month $m must have >= 2 occasions", HijriCalendarEngine.occasionsForMonth(m).size >= 2)
+        }
+
+        // 4. Complete 470 Nahj al-Balagha Hikam
+        val wisdoms = RaqeemBlockCatalog.imamAliWisdoms
+        assertTrue("Expected >= 450 Nahj al-Balagha wisdoms, got ${wisdoms.size}", wisdoms.size >= 450)
+        assertTrue(wisdoms.all { it.first.isNotBlank() && it.second.contains("نهج البلاغة") })
+
+        // 5. Shrines, Qibla destinations, Tasbeeh presets, and 62 verified Uthmani daily verses
+        assertTrue("Expected >= 18 pilgrim sites", RaqeemStaticData.pilgrimSites.size >= 18)
+        assertTrue("Expected >= 16 holy destinations", RaqeemStaticData.holyDestinations.size >= 16)
+        assertTrue("Expected >= 16 tasbeeh presets", RaqeemStaticData.tasbeehPresets.size >= 16)
+        assertTrue("Expected >= 60 verified daily verses", RaqeemStaticData.dailyVerses.size >= 60)
+    }
+
+    @Test
+    fun `liquid glass engine v3 adaptive performance profile and zero-overhead static guards pass across all device tiers`() {
+        // 1. BlurQualityMode enum completeness & round-trip
+        assertEquals(4, com.example.domain.BlurQualityMode.entries.size)
+        com.example.domain.BlurQualityMode.entries.forEach { mode ->
+            assertEquals(mode, com.example.domain.BlurQualityMode.fromId(mode.id))
+            assertTrue("Missing label for ${mode.name}", mode.labelAr.isNotBlank())
+            assertTrue("Missing subtitle for ${mode.name}", mode.subtitleAr.isNotBlank())
+        }
+
+        // 2. Android 10 (API 29) budget phone -> always LITE (pre-baked Gaussian frost, 0 FBO passes)
+        val legacyPhone = com.example.ui.components.RaqeemPerformanceProfile.resolveSpec(
+            sdkInt = 29,
+            totalRamMb = 3072L,
+            isLowRamDevice = false,
+            cpuCores = 8,
+            isPowerSaveMode = false,
+            userMode = com.example.domain.BlurQualityMode.AUTO
+        )
+        assertEquals(com.example.ui.components.RaqeemDeviceTier.LITE, legacyPhone.tier)
+        assertFalse(legacyPhone.liveBlurEnabled)
+        assertFalse(legacyPhone.animateAmbient)
+
+        // Even forcing HIGH on API 29 safely degrades to LITE (no RenderEffect crash)
+        val legacyForcedHigh = com.example.ui.components.RaqeemPerformanceProfile.resolveSpec(
+            sdkInt = 29,
+            totalRamMb = 8192L,
+            isLowRamDevice = false,
+            cpuCores = 8,
+            isPowerSaveMode = false,
+            userMode = com.example.domain.BlurQualityMode.HIGH
+        )
+        assertEquals(com.example.ui.components.RaqeemDeviceTier.LITE, legacyForcedHigh.tier)
+        assertFalse(legacyForcedHigh.liveBlurEnabled)
+
+        // 3. Android 13 3GB budget phone -> AUTO selects LITE
+        val budgetApi33 = com.example.ui.components.RaqeemPerformanceProfile.resolveSpec(
+            sdkInt = 33,
+            totalRamMb = 3072L,
+            isLowRamDevice = false,
+            cpuCores = 8,
+            isPowerSaveMode = false,
+            userMode = com.example.domain.BlurQualityMode.AUTO
+        )
+        assertEquals(com.example.ui.components.RaqeemDeviceTier.LITE, budgetApi33.tier)
+        assertFalse(budgetApi33.liveBlurEnabled)
+
+        // 4. Mid-range Android 14 (6GB RAM, 8 cores) -> AUTO selects BALANCED (0.16x @ ~30Hz -> 5x lower GPU fill-rate)
+        val midRange = com.example.ui.components.RaqeemPerformanceProfile.resolveSpec(
+            sdkInt = 34,
+            totalRamMb = 6144L,
+            isLowRamDevice = false,
+            cpuCores = 8,
+            isPowerSaveMode = false,
+            userMode = com.example.domain.BlurQualityMode.AUTO
+        )
+        assertEquals(com.example.ui.components.RaqeemDeviceTier.BALANCED, midRange.tier)
+        assertTrue(midRange.liveBlurEnabled)
+        assertEquals(0.16f, midRange.downsampleScale, 0.001f)
+        assertEquals(32L, midRange.minCaptureIntervalMs)
+        assertTrue(midRange.animateAmbient)
+
+        // 5. Flagship Android 15 (12GB RAM, 8 cores) -> AUTO selects ULTRA (0.22x @ 60Hz while UI scrolls at 120Hz)
+        val flagship = com.example.ui.components.RaqeemPerformanceProfile.resolveSpec(
+            sdkInt = 35,
+            totalRamMb = 12288L,
+            isLowRamDevice = false,
+            cpuCores = 8,
+            isPowerSaveMode = false,
+            userMode = com.example.domain.BlurQualityMode.AUTO
+        )
+        assertEquals(com.example.ui.components.RaqeemDeviceTier.ULTRA, flagship.tier)
+        assertTrue(flagship.liveBlurEnabled)
+        assertEquals(0.22f, flagship.downsampleScale, 0.001f)
+        assertEquals(16L, flagship.minCaptureIntervalMs)
+        assertTrue(flagship.animateAmbient)
+
+        // 6. Battery Saver on Flagship -> AUTO automatically drops to LITE (0% FBO overhead)
+        val flagshipBatterySaver = com.example.ui.components.RaqeemPerformanceProfile.resolveSpec(
+            sdkInt = 35,
+            totalRamMb = 12288L,
+            isLowRamDevice = false,
+            cpuCores = 8,
+            isPowerSaveMode = true,
+            userMode = com.example.domain.BlurQualityMode.AUTO
+        )
+        assertEquals(com.example.ui.components.RaqeemDeviceTier.LITE, flagshipBatterySaver.tier)
+        assertFalse(flagshipBatterySaver.liveBlurEnabled)
+        assertFalse(flagshipBatterySaver.animateAmbient)
+
+        // 7. Explicit user overrides on Flagship
+        val overrideLite = com.example.ui.components.RaqeemPerformanceProfile.resolveSpec(
+            sdkInt = 35, totalRamMb = 12288L, isLowRamDevice = false, cpuCores = 8, isPowerSaveMode = false,
+            userMode = com.example.domain.BlurQualityMode.LITE
+        )
+        assertEquals(com.example.ui.components.RaqeemDeviceTier.LITE, overrideLite.tier)
+        assertFalse(overrideLite.liveBlurEnabled)
+
+        val overrideBalanced = com.example.ui.components.RaqeemPerformanceProfile.resolveSpec(
+            sdkInt = 35, totalRamMb = 12288L, isLowRamDevice = false, cpuCores = 8, isPowerSaveMode = false,
+            userMode = com.example.domain.BlurQualityMode.BALANCED
+        )
+        assertEquals(com.example.ui.components.RaqeemDeviceTier.BALANCED, overrideBalanced.tier)
+        assertEquals(32L, overrideBalanced.minCaptureIntervalMs)
+
+        // 8. Static Engine v3 performance guards across UI sources
+        val candidates = listOf(File("src/main/java/com/example/ui"), File("app/src/main/java/com/example/ui"))
+        val uiDir = candidates.firstOrNull { it.isDirectory }
+            ?: error("Could not locate UI source directory")
+
+        // Zero Modifier.composed anywhere in UI!
+        val composedViolations = uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filter { it.readText().contains("= composed {") }
+            .map { it.name }
+            .toList()
+        assertTrue("Found slow Modifier.composed in UI files: $composedViolations", composedViolations.isEmpty())
+
+        val motionCode = File(uiDir, "components/RaqeemMotion.kt").readText()
+        assertTrue(
+            "RaqeemMotion.kt must implement pure ModifierNodeElement<PressBounceNode>",
+            motionCode.contains("ModifierNodeElement<PressBounceNode>")
+        )
+
+        // Zero full-res live Modifier.blur( calls in Mochy screens (replaced with 80x80 pre-blurred cover bitmaps)
+        val mochyAmbientCode = File(uiDir, "screens/mochy/MochyAmbientAndArtwork.kt").readText()
+        val mochySearchCode = File(uiDir, "screens/mochy/MochySearchScreen.kt").readText()
+        assertFalse("MochyAmbientAndArtwork.kt must not use full-res live .blur(", mochyAmbientCode.contains(".blur("))
+        assertFalse("MochySearchScreen.kt must not use full-res live .blur(", mochySearchCode.contains(".blur("))
+        assertTrue("MochyAmbientAndArtwork.kt must provide MochyPreBlurredCoverBackdrop", mochyAmbientCode.contains("fun MochyPreBlurredCoverBackdrop("))
+        assertTrue("MochySearchScreen.kt must use MochyPreBlurredCoverBackdrop", mochySearchCode.contains("MochyPreBlurredCoverBackdrop("))
+
+        // RaqeemBackdropBlur.kt must not perform redundant stencil clipPath (relies on hardware Modifier.clip)
+        val blurCode = File(uiDir, "components/RaqeemBackdropBlur.kt").readText()
+        assertFalse("RaqeemBackdropBlur.kt must not duplicate clipPath inside draw()", blurCode.contains("clipPath("))
     }
 }

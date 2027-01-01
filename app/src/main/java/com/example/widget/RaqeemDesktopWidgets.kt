@@ -35,20 +35,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.example.data.seed.RaqeemStaticData
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
 
 private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-private val widgetVerses = listOf(
-    "أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ" to "سورة الرعد • ٢٨",
-    "فَإِنَّ مَعَ الْعُسْرِ يُسْراً ۝ إِنَّ مَعَ الْعُسْرِ يُسْراً" to "سورة الشرح • ٥-٦",
-    "وَمَن يَتَوَكَّلْ عَلَى اللَّهِ فَهُوَ حَسْبُهُ" to "سورة الطلاق • ٣",
-    "وَقُل رَّبِّ زِدْنِي عِلْماً" to "سورة طه • ١١٤",
-    "إِنَّ اللَّهَ مَعَ الصَّابِرِينَ" to "سورة البقرة • ١٥٣",
-    "فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ" to "سورة البقرة • ١٥٢"
-)
+private val widgetVerses: List<Pair<String, String>>
+    get() = RaqeemStaticData.dailyVerses
 
 private data class WidgetColorSpec(
     val bgStart: Int,

@@ -50,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +81,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -490,30 +492,22 @@ fun SoftNeumorphCard(
 
     if (onClick != null) {
         val interactionSource = remember { MutableInteractionSource() }
-        Surface(
-            onClick = onClick,
-            interactionSource = interactionSource,
-            shape = shape,
-            color = Color.Transparent,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            modifier = modifier.pressBounce(interactionSource, pressedScale = 0.982f)
+        Box(
+            modifier = modifier
+                .pressBounce(interactionSource, pressedScale = 0.982f)
+                .then(blurAndStyleMod)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(bounded = true),
+                    role = Role.Button,
+                    onClick = onClick
+                )
         ) {
-            Box(modifier = blurAndStyleMod) {
-                content()
-            }
+            content()
         }
     } else {
-        Surface(
-            shape = shape,
-            color = Color.Transparent,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            modifier = modifier
-        ) {
-            Box(modifier = blurAndStyleMod) {
-                content()
-            }
+        Box(modifier = modifier.then(blurAndStyleMod)) {
+            content()
         }
     }
 }

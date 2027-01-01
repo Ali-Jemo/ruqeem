@@ -789,12 +789,14 @@ val LocalUiSurfaceStyle = staticCompositionLocalOf { UiSurfaceStyle.SOFT_NEUMORP
 val LocalPaletteStyle = staticCompositionLocalOf { PaletteStyle.EMERALD_ISLAMIC }
 val LocalHapticsEnabled = staticCompositionLocalOf { true }
 val LocalRaqeemGlassColors = staticCompositionLocalOf { RaqeemGlassColors() }
+val LocalBlurQualityMode = staticCompositionLocalOf { com.example.domain.BlurQualityMode.AUTO }
 
 @Composable
 fun RaqeemTheme(
     themeMode: ThemeMode = ThemeMode.LIGHT,
     paletteStyle: PaletteStyle = PaletteStyle.EMERALD_ISLAMIC,
     surfaceStyle: UiSurfaceStyle = UiSurfaceStyle.SOFT_NEUMORPH,
+    blurQualityMode: com.example.domain.BlurQualityMode = com.example.domain.BlurQualityMode.AUTO,
     hapticsEnabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
@@ -848,6 +850,7 @@ fun RaqeemTheme(
         LocalLayoutDirection provides LayoutDirection.Rtl,
         LocalUiSurfaceStyle provides surfaceStyle,
         LocalPaletteStyle provides paletteStyle,
+        LocalBlurQualityMode provides blurQualityMode,
         LocalHapticsEnabled provides hapticsEnabled,
         LocalHapticFeedback provides effectiveHaptic,
         LocalRaqeemGlassColors provides glassColors

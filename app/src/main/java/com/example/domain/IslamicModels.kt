@@ -246,8 +246,16 @@ enum class DuaCategory(val id: String, val titleAr: String) {
     DAILY("daily", "أدعية الأيام"),
     FAMOUS("famous", "الأدعية المشهورة"),
     ZIYARAT("ziyarat", "الزيارات"),
+    MUNAJAT("munajat", "المناجيات"),
+    SAHIFA("sahifa", "الصحيفة السجادية"),
     TAQIBAT("taqibat", "تعقيبات الصلوات"),
-    MONTHS("months", "أعمال الشهور والليالي")
+    MONTHS("months", "أعمال الشهور والليالي"),
+    PRAYERS("prayers", "الصلوات المستحبة"),
+    NEEDS("needs", "الحوائج والأحراز");
+
+    companion object {
+        fun fromId(id: String): DuaCategory? = entries.firstOrNull { it.id == id }
+    }
 }
 
 @Immutable
@@ -324,8 +332,12 @@ enum class DhikrCategory(val id: String, val titleAr: String) {
     MORNING("morning", "أذكار الصباح"),
     EVENING("evening", "أذكار المساء"),
     SLEEP("sleep", "أذكار النوم"),
+    PRAYER("prayer", "الصلاة والمسجد"),
+    FOOD("food", "الطعام والمنزل"),
     TRAVEL("travel", "الخروج والسفر"),
-    RELIEF("relief", "الفرج والرزق")
+    RELIEF("relief", "الفرج والرزق"),
+    PROTECTION("protection", "التحصين والشفاء"),
+    SALAWAT("salawat", "الصلوات والتسابيح")
 }
 
 @Immutable
@@ -379,6 +391,21 @@ enum class UiSurfaceStyle(
     }
 }
 
+enum class BlurQualityMode(
+    val id: String,
+    val labelAr: String,
+    val subtitleAr: String
+) {
+    AUTO("auto", "تلقائي ذكي", "يتكيّف تلقائياً مع قدرات الجهاز والبطارية بأقصى سلاسة"),
+    HIGH("high", "فائق السلاسة", "بلور حي عالي الدقة (٦٠ هرتز للطبقات العائمة مع ١٢٠ هرتز للتمرير)"),
+    BALANCED("balanced", "متوازن", "بلور حي خفيف مع توفير ٥ أضعاف استهلاك المعالج الرسومي"),
+    LITE("lite", "خفيف جداً", "زجاج ضبابي مخبوز مسبقاً بدون عبء GPU — أقصى خفة وبطارية");
+
+    companion object {
+        fun fromId(id: String): BlurQualityMode = entries.firstOrNull { it.id == id } ?: AUTO
+    }
+}
+
 @Immutable
 data class UserSettings(
     val cityId: String = "karbala",
@@ -402,6 +429,7 @@ data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.LIGHT,
     val paletteStyle: PaletteStyle = PaletteStyle.EMERALD_ISLAMIC,
     val uiSurfaceStyle: UiSurfaceStyle = UiSurfaceStyle.SOFT_NEUMORPH,
+    val blurQualityMode: BlurQualityMode = BlurQualityMode.AUTO,
     val autoUpdateLocation: Boolean = true,
     val fatihaParticipations: Int = 0,
     val dailyTasbeehTotal: Int = 0,

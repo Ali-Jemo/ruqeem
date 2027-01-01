@@ -91,9 +91,9 @@ private fun shrinePhotoForSite(site: PilgrimSite): Int {
     return when {
         label.contains("العباس") || label.contains("abbas", ignoreCase = true) -> R.drawable.img_ziyarat_abbas_1798554791690
         label.contains("الحسين") || label.contains("hussein", ignoreCase = true) -> R.drawable.img_hero_sanctuary_1798542810713
-        label.contains("علي") || label.contains("النجف") || label.contains("najaf", ignoreCase = true) -> R.drawable.img_ziyarat_najaf_1798554791110
-        label.contains("العسكري") || label.contains("سامراء") || label.contains("samarra", ignoreCase = true) -> R.drawable.img_ziyarat_samarra_1798554793819
-        label.contains("الكعبة") || label.contains("مكة") -> R.drawable.img_wallpaper_kaaba_1798542810704
+        label.contains("علي") || label.contains("النجف") || label.contains("الكوفة") || label.contains("السهلة") || label.contains("najaf", ignoreCase = true) -> R.drawable.img_ziyarat_najaf_1798554791110
+        label.contains("العسكري") || label.contains("سامراء") || label.contains("بلد") || label.contains("samarra", ignoreCase = true) -> R.drawable.img_ziyarat_samarra_1798554793819
+        label.contains("الكعبة") || label.contains("مكة") || label.contains("المدينة") || label.contains("الأقصى") -> R.drawable.img_wallpaper_kaaba_1798542810704
         else -> R.drawable.img_wallpaper_shrine_1798542814551
     }
 }

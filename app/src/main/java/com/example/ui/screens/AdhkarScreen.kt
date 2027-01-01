@@ -24,10 +24,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import com.example.ui.components.RaqeemGlassButton as Button
 import com.example.ui.components.RaqeemGlassFilterChip as FilterChip
@@ -37,6 +39,7 @@ import androidx.compose.material3.Icon
 import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import com.example.ui.components.RaqeemGlassTextField as OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
@@ -59,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.OfflineQuranStore
 import com.example.data.local.PersonalDhikrEntity
 import com.example.data.seed.AdhkarAndSeasonsCatalog
 import com.example.domain.DhikrCategory
@@ -91,12 +95,25 @@ fun AdhkarScreen(
 
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
     var selectedCategory by remember { mutableStateOf<DhikrCategory?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
     val sessionCounts = remember { mutableStateMapOf<String, Int>() }
     var showAddDialog by remember { mutableStateOf(false) }
 
-    val filteredAdhkar = remember(selectedCategory) {
-        if (selectedCategory == null) AdhkarAndSeasonsCatalog.allAdhkar
-        else AdhkarAndSeasonsCatalog.allAdhkar.filter { it.category == selectedCategory }
+    val normalizedDhikrIndex = remember {
+        AdhkarAndSeasonsCatalog.allAdhkar.associate { d ->
+            d.id to OfflineQuranStore.normalizeArabicForSearch("${d.titleAr} ${d.textAr} ${d.virtueAr} ${d.category.titleAr}")
+        }
+    }
+
+    val filteredAdhkar = remember(selectedCategory, searchQuery) {
+        val normQuery = OfflineQuranStore.normalizeArabicForSearch(searchQuery)
+        val tokens = if (normQuery.isEmpty()) emptyList() else normQuery.split(' ').filter { it.isNotEmpty() }
+        AdhkarAndSeasonsCatalog.allAdhkar.filter { dhikr ->
+            val matchCat = selectedCategory == null || dhikr.category == selectedCategory
+            val matchQuery = tokens.isEmpty() ||
+                (normalizedDhikrIndex[dhikr.id]?.let { hay -> tokens.all { hay.contains(it) } } == true)
+            matchCat && matchQuery
+        }
     }
 
     val adhkarMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
@@ -105,7 +122,7 @@ fun AdhkarScreen(
         topBar = {
             RaqeemSubScreenTopBar(
                 title = if (selectedTab == 0) "الأذكار اليومية" else "أذكاري الخاصة",
-                subtitle = "حصن المؤمن بالذكر والتسبيح",
+                subtitle = "حصن المؤمن • ${toArabicDigits(AdhkarAndSeasonsCatalog.allAdhkar.size)} ذكراً مأثوراً",
                 onBack = onBack
             )
         },
@@ -147,7 +164,7 @@ fun AdhkarScreen(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 listOf(
-                    Triple(0, "الأذكار المأثورة", "adhkar_tab_catalog"),
+                    Triple(0, "الأذكار المأثورة (${toArabicDigits(filteredAdhkar.size)})", "adhkar_tab_catalog"),
                     Triple(1, "أذكاري (${toArabicDigits(personalAdhkar.size)})", "adhkar_tab_personal")
                 ).forEach { (idx, label, tag) ->
                     val selected = selectedTab == idx
@@ -187,11 +204,48 @@ fun AdhkarScreen(
             }
 
             if (selectedTab == 0) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("ابحث في الأذكار (الصباح، السفر، الرزق، الشفاء...)") },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Search, contentDescription = "بحث", tint = MaterialTheme.colorScheme.primary)
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "مسح")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = CircleShape,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                        unfocusedBorderColor = Color.Transparent
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 700.dp)
+                        .padding(horizontal = 16.dp, vertical = 2.dp)
+                        .softNeumorphInset(
+                            cornerRadius = 28.dp,
+                            wellColor = wellColor,
+                            isDark = isDark,
+                            style = LocalUiSurfaceStyle.current,
+                            primaryAccent = MaterialTheme.colorScheme.primary,
+                            secondaryAccent = MaterialTheme.colorScheme.secondary
+                        )
+                        .testTag("adhkar_search_input")
+                )
+
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 700.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     item {

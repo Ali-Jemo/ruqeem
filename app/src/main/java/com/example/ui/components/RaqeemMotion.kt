@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -12,7 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -35,28 +35,122 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
- * Lightweight GPU-only spring press scale. Zero layout passes, zero idle CPU usage.
+ * Zero-overhead pure `Modifier.Node` spring press scale (zero `Modifier.composed` sub-composition).
+ *
+ * When idle or scrolling (`scale == 1f`), places the child directly WITHOUT creating a GPU
+ * `graphicsLayer` or running any sub-composition. Animates smoothly with spring physics ONLY
+ * during an active touch press!
  */
 fun Modifier.pressBounce(
     interactionSource: InteractionSource,
     pressedScale: Float = 0.97f
-): Modifier = composed {
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 480f),
-        label = "raqeem_press_bounce"
-    )
-    this.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
+): Modifier = this then PressBounceElement(
+    interactionSource = interactionSource,
+    pressedScale = pressedScale
+)
+
+private data class PressBounceElement(
+    val interactionSource: InteractionSource,
+    val pressedScale: Float
+) : ModifierNodeElement<PressBounceNode>() {
+    override fun create(): PressBounceNode = PressBounceNode(interactionSource, pressedScale)
+
+    override fun update(node: PressBounceNode) {
+        val sourceChanged = node.interactionSource !== interactionSource
+        node.interactionSource = interactionSource
+        node.pressedScale = pressedScale
+        if (sourceChanged && node.isAttached) {
+            node.restartCollection()
+        }
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "pressBounce"
+        properties["pressedScale"] = pressedScale
+    }
+}
+
+private class PressBounceNode(
+    var interactionSource: InteractionSource,
+    var pressedScale: Float
+) : Modifier.Node(), LayoutModifierNode {
+
+    private val scaleAnim = Animatable(1f)
+    private var collectorJob: Job? = null
+    private var animJob: Job? = null
+    private val activePresses = mutableListOf<PressInteraction.Press>()
+
+    override fun onAttach() {
+        restartCollection()
+    }
+
+    override fun onDetach() {
+        collectorJob?.cancel()
+        collectorJob = null
+        animJob?.cancel()
+        animJob = null
+        activePresses.clear()
+    }
+
+    fun restartCollection() {
+        collectorJob?.cancel()
+        animJob?.cancel()
+        activePresses.clear()
+        collectorJob = coroutineScope.launch {
+            if (scaleAnim.value != 1f) {
+                scaleAnim.snapTo(1f)
+            }
+            interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> activePresses.add(interaction)
+                    is PressInteraction.Release -> activePresses.remove(interaction.press)
+                    is PressInteraction.Cancel -> activePresses.remove(interaction.press)
+                }
+                val target = if (activePresses.isNotEmpty()) pressedScale else 1f
+                if (scaleAnim.targetValue != target) {
+                    animJob?.cancel()
+                    animJob = launch {
+                        scaleAnim.animateTo(
+                            targetValue = target,
+                            animationSpec = spring(dampingRatio = 0.62f, stiffness = 480f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            val s = scaleAnim.value
+            if (s == 1f) {
+                placeable.placeRelative(0, 0)
+            } else {
+                placeable.placeRelativeWithLayer(0, 0) {
+                    scaleX = s
+                    scaleY = s
+                }
+            }
+        }
     }
 }
 

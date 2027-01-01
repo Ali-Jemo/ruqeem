@@ -106,6 +106,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.data.seed.RaqeemStaticData
+import com.example.domain.BlurQualityMode
 import com.example.domain.CalculationMethod
 import com.example.domain.CityLocation
 import com.example.domain.FontSizePreset
@@ -125,6 +126,7 @@ import com.example.ui.components.GroupedSettingsCard
 import com.example.ui.components.IslamicSectionHeader
 import com.example.ui.components.OfflineCityPickerDialog
 import com.example.ui.components.RaqeemAsyncImage
+import com.example.ui.components.RaqeemPerformanceProfile
 import com.example.ui.components.RaqeemSubScreenTopBar
 import com.example.ui.components.RubElHizbEmblem
 import com.example.ui.components.SettingsRowItem
@@ -458,6 +460,7 @@ fun SettingsScreen(
     onThemeChange: (ThemeMode) -> Unit,
     onPaletteChange: (PaletteStyle) -> Unit,
     onSurfaceStyleChange: (UiSurfaceStyle) -> Unit,
+    onBlurQualityModeChange: (BlurQualityMode) -> Unit = {},
     onFontPresetChange: (FontSizePreset) -> Unit,
     onMethodChange: (CalculationMethod) -> Unit,
     onHijriOffsetChange: (Int) -> Unit,
@@ -993,6 +996,89 @@ fun SettingsScreen(
                                     ) {
                                         Text(
                                             text = backdrop.titleAr,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) colorScheme.onPrimary else colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        SettingsRowDivider()
+
+                        // E. Liquid Glass Engine v3 — Device-Adaptive Blur & Performance Control
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 14.dp, bottom = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            val activeEngineSummary = remember(settings.blurQualityMode) {
+                                RaqeemPerformanceProfile.describeActiveTierAr(settings.blurQualityMode)
+                            }
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = "محرك البلور والأداء",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = colorScheme.onSurface,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = colorScheme.primary.copy(alpha = if (isDark) 0.22f else 0.12f)
+                                    ) {
+                                        Text(
+                                            text = activeEngineSummary,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = settings.blurQualityMode.subtitleAr,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                            }
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(BlurQualityMode.entries, key = { it.id }) { mode ->
+                                    val selected = settings.blurQualityMode == mode
+                                    Surface(
+                                        onClick = {
+                                            tapHaptic()
+                                            onBlurQualityModeChange(mode)
+                                        },
+                                        shape = CircleShape,
+                                        color = if (selected) colorScheme.primary else colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.50f else 0.72f)
+                                    ) {
+                                        Text(
+                                            text = mode.labelAr,
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                             color = if (selected) colorScheme.onPrimary else colorScheme.onSurface,
