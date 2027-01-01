@@ -1,9 +1,9 @@
 {
   "name": "ruqeem-website",
-  "version": "1.6.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Official web showcase for Raqeem (رقيم) — Islamic Companion Android App by Jemo",
+  "description": "Official web showcase for Raqeem (رقيم) — Obsidian Pro React + Three.js + Framer Motion",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -13,7 +13,8 @@
     "framer-motion": "^12.0.0",
     "lucide-react": "^1.0.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "three": "^0.178.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.5.0",
