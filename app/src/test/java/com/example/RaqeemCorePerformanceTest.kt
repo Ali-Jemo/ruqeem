@@ -418,8 +418,24 @@ class RaqeemCorePerformanceTest {
         override suspend fun upsertPersonalDhikr(entity: PersonalDhikrEntity) = Unit
         override suspend fun deletePersonalDhikr(id: Int) = Unit
         override fun observeDailyFard(dateKey: String): Flow<DailyFardLogEntity?> = flowOf(null)
+        override fun observeRecentDailyFard(limit: Int): Flow<List<DailyFardLogEntity>> = flowOf(emptyList())
         override suspend fun upsertDailyFard(entity: DailyFardLogEntity) = Unit
         override fun observeQadaDebt(): Flow<QadaDebtEntity?> = flowOf(null)
         override suspend fun upsertQadaDebt(entity: QadaDebtEntity) = Unit
+
+        override suspend fun getBookmarksSnapshot(): List<QuranBookmarkEntity> = emptyList()
+        override suspend fun clearAllBookmarks() = Unit
+        override suspend fun getFavoriteDuaIdsSnapshot(): List<String> = emptyList()
+        override suspend fun clearAllFavoriteDuas() = Unit
+        override suspend fun getFavoriteDhikrIdsSnapshot(): List<String> = emptyList()
+        override suspend fun clearAllFavoriteAdhkar() = Unit
+        override suspend fun getCustomTasbeehSnapshot(): List<CustomTasbeehEntity> = emptyList()
+        override suspend fun clearAllCustomTasbeeh() = Unit
+        override suspend fun getKhatmahJuzSnapshot(): List<KhatmahJuzEntity> = emptyList()
+        override suspend fun getPersonalAdhkarSnapshot(): List<PersonalDhikrEntity> = emptyList()
+        override suspend fun clearAllPersonalAdhkar() = Unit
+        override suspend fun getAllDailyFardSnapshot(): List<DailyFardLogEntity> = emptyList()
+        override suspend fun clearAllDailyFard() = Unit
+        override suspend fun getQadaDebtSnapshot(): QadaDebtEntity? = null
     }
 }

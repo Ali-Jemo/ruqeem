@@ -107,6 +107,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -136,6 +137,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -224,8 +226,15 @@ fun MochyHomeTab(
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val listBottomPadding = 168.dp + navBottom
 
+    val context = LocalContext.current
+    val batchStatus by OfflineAudioDownloadManager.batchStatus.collectAsState()
+    val failedBatchCount by OfflineAudioDownloadManager.failedBatchCount.collectAsState()
     val mixes = remember { RaqeemAudioCatalog.curatedMixes }
     val liveRadios = remember { RaqeemAudioCatalog.liveRadioTracks }
+    val duaTracks = remember { RaqeemAudioCatalog.duaZiyaratTracks }
+    val smartPlaylists = remember(studioPrefs, downloadedIds) {
+        buildSmartPlaylists(studioPrefs, downloadedIds, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+    }
     val featuredPicks = remember {
         RaqeemAudioCatalog.quranSurahTracks.take(4) + RaqeemAudioCatalog.adhanTracks.take(2)
     }
@@ -497,6 +506,132 @@ fun MochyHomeTab(
                                     else colorScheme.outlineVariant.copy(alpha = 0.65f)
                                 )
                         )
+                    }
+                }
+            }
+        }
+
+        // Batch Download Progress / Retry Failed Banner (when active)
+        if (batchStatus != null || failedBatchCount > 0) {
+            item(key = "home_batch_banner") {
+                BatchDownloadRetryBanner(
+                    batchStatus = batchStatus,
+                    failedBatchCount = failedBatchCount,
+                    onRetryFailed = { OfflineAudioDownloadManager.retryFailedBatch(context) },
+                    onCancelBatch = { OfflineAudioDownloadManager.cancelBatchDownload() },
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
+            }
+        }
+
+        // Automatic Smart Playlists Carousel
+        if (smartPlaylists.isNotEmpty()) {
+            item(key = "home_smart_playlists") {
+                SmartPlaylistsCarousel(
+                    smartPlaylists = smartPlaylists,
+                    onPlaySmartPlaylist = { smart ->
+                        smart.tracks.firstOrNull()?.let { first ->
+                            onPlayTrack(first, smart.tracks)
+                        }
+                    },
+                    onDownloadSmartPlaylist = { smart ->
+                        val items = smart.tracks
+                            .filterNot { it.isLiveStream || it.isLocal }
+                            .map { it.id to it.streamUrl }
+                        OfflineAudioDownloadManager.startBatchDownload(
+                            context = context,
+                            labelAr = smart.titleAr,
+                            items = items
+                        )
+                    }
+                )
+            }
+        }
+
+        // Curated Dua & Ziyarat Audio Library Shelf (linked directly to full Arabic text)
+        item(key = "home_dua_ziyarat_shelf") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                HomeSectionHeader(
+                    title = "أدعية وزيارات مسموعة",
+                    actionLabel = "تحميل الكل",
+                    onAction = {
+                        OfflineAudioDownloadManager.startBatchDownload(
+                            context = context,
+                            labelAr = "الأدعية والزيارات",
+                            items = duaTracks.map { it.id to it.streamUrl }
+                        )
+                    }
+                )
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(duaTracks, key = { "home_dua_${it.id}" }) { track ->
+                        val isActive = audioState.activeKey == track.id && audioState.isActive
+                        val isSaved = OfflineAudioDownloadManager.isTrackDownloaded(track.id, downloadedIds)
+                        Surface(
+                            onClick = { onPlayTrack(track, duaTracks) },
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (isActive) {
+                                colorScheme.primary.copy(alpha = 0.18f)
+                            } else if (isDark) {
+                                colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                            } else {
+                                colorScheme.surface
+                            },
+                            modifier = Modifier
+                                .width(196.dp)
+                                .testTag("home_dua_card_${track.id}")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                    ) {
+                                        MochyArtworkImage(
+                                            track = track,
+                                            contentDescription = track.titleAr,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = track.titleAr,
+                                            fontFamily = CairoFontFamily,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (isSaved) "${track.artistAr} • محفوظة" else track.artistAr,
+                                            fontFamily = CairoFontFamily,
+                                            fontSize = 11.sp,
+                                            color = if (isSaved) colorScheme.primary else colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = track.subtitleAr,
+                                    fontFamily = CairoFontFamily,
+                                    fontSize = 11.sp,
+                                    color = colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1293,6 +1428,9 @@ fun MochyLibraryTab(
     onRenamePlaylist: (String, String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onRemoveTrackFromPlaylist: (String, String) -> Unit,
+    onUpdatePlaylistDetails: (String, String, String) -> Unit = { id, name, _ -> onRenamePlaylist(id, name) },
+    onDuplicatePlaylist: (String) -> Unit = {},
+    onMoveTrackInPlaylist: (String, Int, Int) -> Unit = { _, _, _ -> },
     onClearHistory: () -> Unit,
     onBack: () -> Unit = {},
     librarySubTabNonce: Int = 0,
@@ -1326,6 +1464,11 @@ fun MochyLibraryTab(
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var renameTargetPlaylist by remember { mutableStateOf<MochyPlaylist?>(null) }
     var deleteTargetPlaylist by remember { mutableStateOf<MochyPlaylist?>(null) }
+    var manageSheetPlaylistId by remember { mutableStateOf<String?>(null) }
+    val failedBatchCount by OfflineAudioDownloadManager.failedBatchCount.collectAsState()
+    val librarySmartPlaylists = remember(studioPrefs, downloadedIds) {
+        buildSmartPlaylists(studioPrefs, downloadedIds, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+    }
     var pendingDeleteDownloadedTrack by remember { mutableStateOf<AudioTrackItem?>(null) }
     var pendingRemoveLocalTrack by remember { mutableStateOf<AudioTrackItem?>(null) }
     var showClearDownloadsDialog by remember { mutableStateOf(false) }
@@ -1376,6 +1519,10 @@ fun MochyLibraryTab(
         RaqeemAudioCatalog.fullSurahTracksForReciter(selectedReciter)
     }
 
+    val context = LocalContext.current
+    val batchStatus by OfflineAudioDownloadManager.batchStatus.collectAsState()
+    var offlineOnlyFilter by rememberSaveable { mutableStateOf(false) }
+
     fun selectSubTab(nextTab: Int) {
         selectedSubTab = nextTab.coerceIn(0, 5)
         libraryQuery = ""
@@ -1383,6 +1530,10 @@ fun MochyLibraryTab(
     }
 
     fun matchesLibraryQuery(track: AudioTrackItem): Boolean {
+        if (offlineOnlyFilter && selectedSubTab in listOf(0, 1, 4)) {
+            val isOfflineReady = track.isLocal || OfflineAudioDownloadManager.isTrackDownloaded(track.id, downloadedIds)
+            if (!isOfflineReady) return false
+        }
         if (normalizedQuery.isBlank()) return true
         val normTitle = OfflineQuranStore.normalizeArabicForSearch(track.titleAr).lowercase(Locale.ROOT)
         val normArtist = OfflineQuranStore.normalizeArabicForSearch(track.artistAr).lowercase(Locale.ROOT)
@@ -1563,7 +1714,49 @@ fun MochyLibraryTab(
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        // Offline-Only Quick Filter Chip (visible on All, Playlists, and 114 Surahs)
+        AnimatedVisibility(
+            visible = selectedSubTab in listOf(0, 1, 4),
+            enter = expandVertically(tween(180)) + fadeIn(tween(140)),
+            exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Surface(
+                    onClick = { offlineOnlyFilter = !offlineOnlyFilter },
+                    shape = CircleShape,
+                    color = if (offlineOnlyFilter) colorScheme.primary else colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.65f),
+                    modifier = Modifier.testTag("audio_library_offline_only_chip")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CloudDone,
+                            contentDescription = null,
+                            tint = if (offlineOnlyFilter) colorScheme.onPrimary else colorScheme.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = if (offlineOnlyFilter) "المحفوظ بدون إنترنت فقط ✓" else "تصفية: المحفوظ بدون إنترنت فقط",
+                            fontFamily = CairoFontFamily,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (offlineOnlyFilter) colorScheme.onPrimary else colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
 
         // Active Sub-Tab Body
         when (selectedSubTab) {
@@ -1571,10 +1764,10 @@ fun MochyLibraryTab(
             // SUB-TAB 0: الكل (2x2 Mochy Category Grid + 2 Wide Highlight Cards)
             // =================================================================
             0 -> {
-                val filteredFavs = remember(favoriteTracks, normalizedQuery) {
+                val filteredFavs = remember(favoriteTracks, normalizedQuery, offlineOnlyFilter, downloadedIds) {
                     favoriteTracks.filter(::matchesLibraryQuery)
                 }
-                val filteredAdhanRadios = remember(adhanAndRadios, normalizedQuery) {
+                val filteredAdhanRadios = remember(adhanAndRadios, normalizedQuery, offlineOnlyFilter, downloadedIds) {
                     adhanAndRadios.filter(::matchesLibraryQuery)
                 }
                 LazyColumn(
@@ -1902,9 +2095,27 @@ fun MochyLibraryTab(
                                                     onPlayTrack(shuf.first(), shuf)
                                                 }
                                             )
+                                            SmallActionPill(
+                                                label = "إدارة وتحميل",
+                                                icon = Icons.Filled.Edit,
+                                                primary = false,
+                                                onClick = { manageSheetPlaylistId = activePlaylist.id }
+                                            )
                                         }
                                     }
                                 }
+                            }
+                        }
+
+                        if (batchStatus != null || failedBatchCount > 0) {
+                            item(key = "pl_detail_batch_banner") {
+                                BatchDownloadRetryBanner(
+                                    batchStatus = batchStatus,
+                                    failedBatchCount = failedBatchCount,
+                                    onRetryFailed = { OfflineAudioDownloadManager.retryFailedBatch(context) },
+                                    onCancelBatch = { OfflineAudioDownloadManager.cancelBatchDownload() },
+                                    modifier = Modifier.padding(horizontal = 20.dp)
+                                )
                             }
                         }
 
@@ -1973,6 +2184,41 @@ fun MochyLibraryTab(
                         contentPadding = PaddingValues(top = 6.dp, bottom = listBottomPadding),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        if (librarySmartPlaylists.isNotEmpty() && normalizedQuery.isBlank()) {
+                            item(key = "library_smart_playlists") {
+                                SmartPlaylistsCarousel(
+                                    smartPlaylists = librarySmartPlaylists,
+                                    onPlaySmartPlaylist = { smart ->
+                                        smart.tracks.firstOrNull()?.let { first ->
+                                            onPlayTrack(first, smart.tracks)
+                                        }
+                                    },
+                                    onDownloadSmartPlaylist = { smart ->
+                                        val items = smart.tracks
+                                            .filterNot { it.isLiveStream || it.isLocal }
+                                            .map { it.id to it.streamUrl }
+                                        OfflineAudioDownloadManager.startBatchDownload(
+                                            context = context,
+                                            labelAr = smart.titleAr,
+                                            items = items
+                                        )
+                                    }
+                                )
+                            }
+                        }
+
+                        if (batchStatus != null || failedBatchCount > 0) {
+                            item(key = "playlists_batch_banner") {
+                                BatchDownloadRetryBanner(
+                                    batchStatus = batchStatus,
+                                    failedBatchCount = failedBatchCount,
+                                    onRetryFailed = { OfflineAudioDownloadManager.retryFailedBatch(context) },
+                                    onCancelBatch = { OfflineAudioDownloadManager.cancelBatchDownload() },
+                                    modifier = Modifier.padding(horizontal = 20.dp)
+                                )
+                            }
+                        }
+
                         item(key = "create_playlist_btn") {
                             Surface(
                                 onClick = { showCreatePlaylistDialog = true },
@@ -2138,7 +2384,94 @@ fun MochyLibraryTab(
                         }
                     }
 
-                    if (downloadProgress.isNotEmpty()) {
+                    // Batch Category Offline Pack Downloader + Live Batch Progress
+                    item(key = "batch_offline_packs_card") {
+                        val activeBatch = batchStatus
+                        EditorialSurfaceCard(
+                            accentBorder = colorScheme.secondary.copy(alpha = 0.30f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "تحميل باقات جاهزة بدون إنترنت",
+                                    fontFamily = CairoFontFamily,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colorScheme.onSurface
+                                )
+                                if (activeBatch != null) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            CircularProgressIndicator(
+                                                color = colorScheme.primary,
+                                                strokeWidth = 2.2.dp,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = "جاري تحميل ${activeBatch.labelAr}: ${toArabicDigits(activeBatch.completed)} / ${toArabicDigits(activeBatch.total)}",
+                                                fontFamily = CairoFontFamily,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = colorScheme.primary
+                                            )
+                                        }
+                                        TextButton(onClick = { OfflineAudioDownloadManager.cancelBatchDownload() }) {
+                                            Text("إيقاف", color = colorScheme.error, fontFamily = CairoFontFamily, fontSize = 12.sp)
+                                        }
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        SmallActionPill(
+                                            label = "باقة الأذان (${toArabicDigits(RaqeemAudioCatalog.adhanTracks.size)})",
+                                            icon = Icons.Filled.CloudDone,
+                                            primary = true,
+                                            onClick = {
+                                                val items = RaqeemAudioCatalog.adhanTracks.map { it.id to it.streamUrl }
+                                                OfflineAudioDownloadManager.startBatchDownload(
+                                                    context = context,
+                                                    labelAr = "أصوات الأذان",
+                                                    items = items
+                                                )
+                                            }
+                                        )
+                                        SmallActionPill(
+                                            label = "جزء عم (${selectedReciter.nameAr.substringBefore(" ")})",
+                                            icon = Icons.Filled.CloudDone,
+                                            primary = false,
+                                            onClick = {
+                                                val juzAmma = reciterSurahs
+                                                    .filter { (it.surahNumber ?: 0) >= 78 }
+                                                    .map { it.id to it.streamUrl }
+                                                OfflineAudioDownloadManager.startBatchDownload(
+                                                    context = context,
+                                                    labelAr = "جزء عم",
+                                                    items = juzAmma
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (downloadProgress.isNotEmpty() && batchStatus == null) {
                         item(key = "active_downloads_banner") {
                             EditorialSurfaceCard(
                                 containerColor = colorScheme.secondaryContainer.copy(alpha = if (isDark) 0.35f else 0.55f),
@@ -2325,7 +2658,7 @@ fun MochyLibraryTab(
             // SUB-TAB 4: السور ١١٤ (All 7 Reciters)
             // =================================================================
             4 -> {
-                val filteredSurahs = remember(reciterSurahs, normalizedQuery) {
+                val filteredSurahs = remember(reciterSurahs, normalizedQuery, offlineOnlyFilter, downloadedIds) {
                     reciterSurahs.filter(::matchesLibraryQuery)
                 }
                 LazyColumn(
@@ -2382,48 +2715,88 @@ fun MochyLibraryTab(
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp)
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = selectedReciter.nameAr,
-                                        fontFamily = AmiriFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 19.sp,
-                                        color = colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "المصحف المرتل • ${toArabicDigits(filteredSurahs.size)} سورة",
-                                        fontFamily = CairoFontFamily,
-                                        fontSize = 11.5.sp,
-                                        color = colorScheme.onSurfaceVariant
-                                    )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = selectedReciter.nameAr,
+                                            fontFamily = AmiriFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 19.sp,
+                                            color = colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "المصحف المرتل • ${toArabicDigits(filteredSurahs.size)} سورة",
+                                            fontFamily = CairoFontFamily,
+                                            fontSize = 11.5.sp,
+                                            color = colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        SmallActionPill(
+                                            label = "تشغيل الكل",
+                                            icon = Icons.Filled.PlayArrow,
+                                            primary = true,
+                                            onClick = {
+                                                filteredSurahs.firstOrNull()?.let { onPlayTrack(it, filteredSurahs) }
+                                            }
+                                        )
+                                        SmallActionPill(
+                                            label = "عشوائي",
+                                            icon = Icons.Filled.Shuffle,
+                                            primary = false,
+                                            onClick = {
+                                                if (filteredSurahs.isNotEmpty()) {
+                                                    val shuf = filteredSurahs.shuffled()
+                                                    onPlayTrack(shuf.first(), shuf)
+                                                }
+                                            }
+                                        )
+                                    }
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    SmallActionPill(
-                                        label = "تشغيل الكل",
-                                        icon = Icons.Filled.PlayArrow,
-                                        primary = true,
-                                        onClick = {
-                                            filteredSurahs.firstOrNull()?.let { onPlayTrack(it, filteredSurahs) }
+                                val activeBatch = batchStatus
+                                if (activeBatch != null) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "جاري التحميل: ${toArabicDigits(activeBatch.completed)} / ${toArabicDigits(activeBatch.total)}",
+                                            fontFamily = CairoFontFamily,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colorScheme.primary
+                                        )
+                                        TextButton(onClick = { OfflineAudioDownloadManager.cancelBatchDownload() }) {
+                                            Text("إيقاف", color = colorScheme.error, fontFamily = CairoFontFamily, fontSize = 11.5.sp)
                                         }
-                                    )
+                                    }
+                                } else {
                                     SmallActionPill(
-                                        label = "عشوائي",
-                                        icon = Icons.Filled.Shuffle,
+                                        label = "تحميل جزء عم بدون إنترنت (${selectedReciter.nameAr.substringBefore(" ")})",
+                                        icon = Icons.Filled.CloudDone,
                                         primary = false,
                                         onClick = {
-                                            if (filteredSurahs.isNotEmpty()) {
-                                                val shuf = filteredSurahs.shuffled()
-                                                onPlayTrack(shuf.first(), shuf)
-                                            }
+                                            val juzAmma = reciterSurahs
+                                                .filter { (it.surahNumber ?: 0) >= 78 }
+                                                .map { it.id to it.streamUrl }
+                                            OfflineAudioDownloadManager.startBatchDownload(
+                                                context = context,
+                                                labelAr = "جزء عم",
+                                                items = juzAmma
+                                            )
                                         }
                                     )
                                 }
@@ -3047,6 +3420,47 @@ fun MochyLibraryTab(
             }
         )
     }
+
+    // Pro Playlist Detail / Reorder / Duplicate / Full-Offline Download Sheet
+    manageSheetPlaylistId?.let { targetId ->
+        val pl = studioPrefs.customPlaylists.firstOrNull { it.id == targetId }
+        if (pl != null) {
+            val resolved = remember(pl, studioPrefs) { resolvePlaylistTracks(pl, studioPrefs) }
+            MochyPlaylistDetailSheet(
+                playlist = pl,
+                resolvedTracks = resolved,
+                downloadedIds = downloadedIds,
+                batchStatus = batchStatus,
+                failedBatchCount = failedBatchCount,
+                onPlayTrack = onPlayTrack,
+                onShufflePlay = { list ->
+                    val shuf = list.shuffled()
+                    shuf.firstOrNull()?.let { onPlayTrack(it, shuf) }
+                },
+                onDownloadAllOffline = { label, tracks ->
+                    OfflineAudioDownloadManager.startBatchDownload(
+                        context = context,
+                        labelAr = label,
+                        items = tracks.map { it.id to it.streamUrl }
+                    )
+                },
+                onRetryFailedBatch = { OfflineAudioDownloadManager.retryFailedBatch(context) },
+                onCancelBatch = { OfflineAudioDownloadManager.cancelBatchDownload() },
+                onUpdateDetails = onUpdatePlaylistDetails,
+                onDuplicatePlaylist = onDuplicatePlaylist,
+                onDeletePlaylist = { id ->
+                    onDeletePlaylist(id)
+                    if (openedPlaylistId == id) openedPlaylistId = null
+                    manageSheetPlaylistId = null
+                },
+                onMoveTrack = onMoveTrackInPlaylist,
+                onRemoveTrack = onRemoveTrackFromPlaylist,
+                onDismiss = { manageSheetPlaylistId = null }
+            )
+        } else {
+            manageSheetPlaylistId = null
+        }
+    }
 }
 
 // =========================================================================
@@ -3078,6 +3492,7 @@ fun MochyAudioLabTab(
     onSelectSeekBarStyle: (MochySeekBarStyle) -> Unit,
     onSelectTransportLayout: (MochyTransportLayout) -> Unit,
     onSelectBottomBarStyle: (MochyBottomBarStyle) -> Unit,
+    onSetCrossfadeSeconds: (Int) -> Unit = {},
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -3793,6 +4208,11 @@ fun MochyAudioLabTab(
                                 subtitle = "يحافظ على مستوى صوت متوازن بين كل المقاطع",
                                 checked = fxState.normalizeAudio,
                                 onCheckedChange = onNormalizeToggle
+                            )
+                            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            MochyCrossfadeSelectorRow(
+                                selectedSeconds = studioPrefs.crossfadeSeconds,
+                                onSelectSeconds = onSetCrossfadeSeconds
                             )
                         }
                     }

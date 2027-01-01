@@ -35,9 +35,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
@@ -94,11 +97,12 @@ import com.example.ui.components.islamicLatticeBackground
 import com.example.ui.components.pressBounce
 import com.example.ui.components.softNeumorphInset
 import com.example.ui.theme.AmiriFontFamily
-import com.example.ui.theme.EmeraldDeep
-import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.GoldAntique
 import com.example.ui.theme.GoldLight
+import com.example.ui.theme.LocalPaletteStyle
 import com.example.ui.theme.LocalUiSurfaceStyle
+import org.json.JSONArray
+import org.json.JSONObject
 
 private data class PrayerRakaatPreset(val id: String, val titleAr: String, val totalRakaat: Int)
 
@@ -153,7 +157,11 @@ private class ProximityDistanceClassifier(private val maxRange: Float) {
 
 @Composable
 fun RakaatCounterScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    savedCustomPrayersJson: String = "",
+    onSaveCustomPrayersJson: (String) -> Unit = {},
+    onOpenTasbeeh: () -> Unit = {},
+    onOpenTaqibat: () -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
@@ -161,10 +169,27 @@ fun RakaatCounterScreen(
     val coroutineScope = rememberCoroutineScope()
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
     val surfaceStyle = LocalUiSurfaceStyle.current
+    val activePalette = LocalPaletteStyle.current
     val wellColor = MaterialTheme.colorScheme.surfaceVariant
 
-    val allPresets = remember {
-        mutableStateListOf<PrayerRakaatPreset>().apply { addAll(prayerPresets) }
+    val allPresets = remember(savedCustomPrayersJson) {
+        mutableStateListOf<PrayerRakaatPreset>().apply {
+            addAll(prayerPresets)
+            if (savedCustomPrayersJson.isNotBlank()) {
+                runCatching {
+                    val arr = JSONArray(savedCustomPrayersJson)
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        val id = obj.optString("id")
+                        val title = obj.optString("title")
+                        val count = obj.optInt("rakaat", 2).coerceIn(1, 10)
+                        if (id.isNotBlank() && title.isNotBlank() && none { it.id == id }) {
+                            add(PrayerRakaatPreset(id, title, count))
+                        }
+                    }
+                }
+            }
+        }
     }
     var selectedPreset by remember { mutableStateOf(prayerPresets[1]) }
     var showCustomPrayerDialog by remember { mutableStateOf(false) }
@@ -179,6 +204,21 @@ fun RakaatCounterScreen(
     var graceRemainingSec by remember { mutableIntStateOf(0) }
     var isFastPrayerWarning by remember { mutableStateOf(false) }
     var sensorCurrentlyNear by remember { mutableStateOf(false) }
+
+    fun persistCustomPresets() {
+        val builtInIds = prayerPresets.map { it.id }.toSet()
+        val arr = JSONArray()
+        allPresets.filter { it.id !in builtInIds }.forEach { preset ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", preset.id)
+                    put("title", preset.titleAr)
+                    put("rakaat", preset.totalRakaat)
+                }
+            )
+        }
+        onSaveCustomPrayersJson(arr.toString())
+    }
 
     fun recordSajdah() {
         if (isPrayerComplete) return
@@ -204,6 +244,28 @@ fun RakaatCounterScreen(
             sujoodInRakaat = 1
         }
     }
+
+    fun undoLastSajdah() {
+        if (isPrayerComplete) {
+            isPrayerComplete = false
+            sujoodInRakaat = 1
+            triggerHaptic(context, 30L)
+            return
+        }
+        when {
+            sujoodInRakaat > 0 -> {
+                sujoodInRakaat -= 1
+                triggerHaptic(context, 30L)
+            }
+            currentRakaat > 1 -> {
+                currentRakaat -= 1
+                sujoodInRakaat = 1
+                triggerHaptic(context, 30L)
+            }
+        }
+    }
+
+    val canUndo = isPrayerComplete || sujoodInRakaat > 0 || currentRakaat > 1
 
     fun resetSession() {
         currentRakaat = 1
@@ -490,7 +552,7 @@ fun RakaatCounterScreen(
                     }
                 }
 
-                // Giant Sculpted Interactive Sajdah Sanctuary Card
+                // Giant Sculpted Interactive Sajdah Sanctuary Card (Theme-Harmonized)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -498,9 +560,9 @@ fun RakaatCounterScreen(
                         .background(
                             Brush.verticalGradient(
                                 if (isPrayerComplete) {
-                                    listOf(Color(0xFF0A6E53), EmeraldDeep)
+                                    listOf(activePalette.heroBright, activePalette.heroMid, activePalette.heroDeep)
                                 } else {
-                                    listOf(Color(0xFF063B2F), EmeraldDeep, Color(0xFF03231C))
+                                    listOf(activePalette.heroMid, activePalette.heroDeep)
                                 }
                             )
                         )
@@ -626,9 +688,36 @@ fun RakaatCounterScreen(
                                     Text(
                                         text = if (i == 1) "السجدة ١" else "السجدة ٢",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (lit) EmeraldDeep else Color.White.copy(alpha = 0.72f),
+                                        color = if (lit) activePalette.heroDeep else Color.White.copy(alpha = 0.72f),
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Live Proximity Readiness Indicator Pill
+                        if (isSessionActive && !isPrayerComplete) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (sensorCurrentlyNear) GoldLight.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.10f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (sensorCurrentlyNear) GoldLight else Color.White.copy(alpha = 0.6f))
+                                    )
+                                    Text(
+                                        text = if (sensorCurrentlyNear) "حالة القرب: قريب (جبهة مرصودة)" else "حالة القرب: بعيد (بانتظار السجود)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (sensorCurrentlyNear) GoldLight else Color.White.copy(alpha = 0.85f),
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                             }
@@ -665,7 +754,7 @@ fun RakaatCounterScreen(
                                             if (isPrayerComplete) {
                                                 listOf(GoldLight, GoldAntique)
                                             } else {
-                                                listOf(Color(0xFF149E76), Color(0xFF095944))
+                                                listOf(activePalette.heroBright, activePalette.heroMid)
                                             }
                                         )
                                     )
@@ -679,7 +768,7 @@ fun RakaatCounterScreen(
                                     Icon(
                                         imageVector = if (isPrayerComplete) Icons.Filled.CheckCircle else Icons.Filled.TouchApp,
                                         contentDescription = if (isPrayerComplete) "تمت الصلاة" else "تسجيل سجدة",
-                                        tint = if (isPrayerComplete) EmeraldDeep else GoldLight,
+                                        tint = if (isPrayerComplete) activePalette.heroDeep else GoldLight,
                                         modifier = Modifier.size(34.dp)
                                     )
                                     Spacer(Modifier.height(4.dp))
@@ -690,7 +779,7 @@ fun RakaatCounterScreen(
                                             fontSize = 21.sp
                                         ),
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isPrayerComplete) EmeraldDeep else Color.White
+                                        color = if (isPrayerComplete) activePalette.heroDeep else Color.White
                                     )
                                     if (!isPrayerComplete) {
                                         Text(
@@ -745,6 +834,71 @@ fun RakaatCounterScreen(
                                         )
                                     }
                                 }
+                                if (isPrayerComplete) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Surface(
+                                            onClick = onOpenTasbeeh,
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = GoldLight,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("rakaat_complete_tasbeeh_btn")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.AutoAwesome,
+                                                    contentDescription = null,
+                                                    tint = activePalette.heroDeep,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(Modifier.width(5.dp))
+                                                Text(
+                                                    text = "تسبيح الزهراء",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = activePalette.heroDeep,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                        Surface(
+                                            onClick = onOpenTaqibat,
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = Color.White.copy(alpha = 0.18f),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("rakaat_complete_taqibat_btn")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.MenuBook,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(Modifier.width(5.dp))
+                                                Text(
+                                                    text = "التعقيبات",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -778,10 +932,10 @@ fun RakaatCounterScreen(
                     }
                 }
 
-                // Primary Sensor & Reset Control Dock
-                Row(
+                // Primary Sensor + Undo + Reset Control Dock
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
                         onClick = {
@@ -793,7 +947,7 @@ fun RakaatCounterScreen(
                             containerColor = if (isSessionActive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                         ),
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .height(54.dp)
                             .testTag("toggle_rakaat_sensor_btn")
                     ) {
@@ -808,19 +962,39 @@ fun RakaatCounterScreen(
                         )
                     }
 
-                    OutlinedButton(
-                        onClick = {
-                            isSessionActive = false
-                            resetSession()
-                        },
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier
-                            .height(54.dp)
-                            .testTag("reset_rakaat_btn")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "إعادة ضبط")
-                        Spacer(Modifier.width(6.dp))
-                        Text("تصفير", fontWeight = FontWeight.SemiBold)
+                        OutlinedButton(
+                            onClick = { undoLastSajdah() },
+                            enabled = canUndo,
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                                .testTag("undo_rakaat_btn")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "تراجع عن آخر سجدة")
+                            Spacer(Modifier.width(6.dp))
+                            Text("تراجع", fontWeight = FontWeight.SemiBold)
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                isSessionActive = false
+                                resetSession()
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                                .testTag("reset_rakaat_btn")
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "إعادة ضبط")
+                            Spacer(Modifier.width(6.dp))
+                            Text("تصفير", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
 
@@ -974,6 +1148,7 @@ fun RakaatCounterScreen(
                             totalRakaat = customRakaat
                         )
                         allPresets.add(newPreset)
+                        persistCustomPresets()
                         selectedPreset = newPreset
                         resetSession()
                         showCustomPrayerDialog = false
@@ -999,7 +1174,7 @@ private fun RakaatStepperPill(
 ) {
     val pillBg by animateColorAsState(
         when {
-            isCompleted -> EmeraldPrimary
+            isCompleted -> MaterialTheme.colorScheme.primary
             isCurrent -> MaterialTheme.colorScheme.surface
             else -> Color.Transparent
         },

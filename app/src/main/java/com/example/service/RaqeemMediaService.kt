@@ -14,6 +14,7 @@ import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -33,32 +34,45 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 /**
- * Background Media Playback Foreground Service for Raqeem Audio Studio & Quran Reader:
- * - Zero extra Gradle dependencies (uses native Android platform MediaSession + Notification.MediaStyle)
- * - Keeps Quran/Dua/Radio audio playing reliably when the screen turns off or user switches apps
- * - Displays rich lockscreen & Quick Settings media player card (title, reciter, artwork, seekbar,
- *   Previous / Play-Pause / Next / Close) and handles Bluetooth/headset media buttons
- * - Holds a bounded PARTIAL_WAKE_LOCK strictly while actively playing or buffering (0 drain on pause)
+ * Resilient Background Media Playback Foreground Service for Raqeem Audio Studio & Quran/Dua Readers:
+ * - Holds both PARTIAL_WAKE_LOCK and WifiLock strictly while playing, buffering, or reconnecting
+ *   so screen-off streaming and auto-advance between Surahs/Duas never stall from Wi-Fi Doze
+ * - Tracks live service state (`isServiceRunning`) so background track switches update in-place
+ *   without tripping Android 12+ `ForegroundServiceStartNotAllowedException`
+ * - Supports lockscreen/Bluetooth Play, Pause, Next, Previous, Seek, Rewind 10s, Fast-Forward 10s
  */
 class RaqeemMediaService : Service() {
 
     companion object {
         const val MEDIA_CHANNEL_ID = "raqeem_media_playback_channel"
         private const val MEDIA_NOTIF_ID = 3101
-        private const val WAKE_LOCK_TIMEOUT_MS = 2 * 60 * 60 * 1000L // 2h safety cap, refreshed on track changes
+        private const val WAKE_LOCK_TIMEOUT_MS = 2 * 60 * 60 * 1000L
 
         const val ACTION_START_OR_SYNC = "com.example.action.MEDIA_START_OR_SYNC"
         const val ACTION_TOGGLE_PLAY_PAUSE = "com.example.action.MEDIA_TOGGLE_PLAY_PAUSE"
         const val ACTION_NEXT = "com.example.action.MEDIA_NEXT"
         const val ACTION_PREVIOUS = "com.example.action.MEDIA_PREVIOUS"
+        const val ACTION_REWIND_10 = "com.example.action.MEDIA_REWIND_10"
+        const val ACTION_FORWARD_10 = "com.example.action.MEDIA_FORWARD_10"
         const val ACTION_STOP = "com.example.action.MEDIA_STOP"
 
+        @Volatile
+        private var isServiceRunning: Boolean = false
+
         fun startOrSync(context: Context): Boolean {
-            val intent = Intent(context.applicationContext, RaqeemMediaService::class.java).apply {
+            // If already running, StateFlow observers inside the service react immediately without
+            // needing a potentially background-restricted startForegroundService() call.
+            if (isServiceRunning) return true
+            val appCtx = context.applicationContext
+            val intent = Intent(appCtx, RaqeemMediaService::class.java).apply {
                 action = ACTION_START_OR_SYNC
             }
             return runCatching {
-                ContextCompat.startForegroundService(context.applicationContext, intent)
+                ContextCompat.startForegroundService(appCtx, intent)
+                true
+            }.recoverCatching {
+                // Fallback when called from background on Android 12+ where FGS launch is restricted
+                appCtx.startService(intent)
                 true
             }.getOrDefault(false)
         }
@@ -86,6 +100,7 @@ class RaqeemMediaService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var mediaSession: MediaSession
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
     private var isInForeground: Boolean = false
     private var lastSyncedPositionMs: Long = -1L
     private var lastSyncedDurationMs: Long = -1L
@@ -98,6 +113,7 @@ class RaqeemMediaService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isServiceRunning = true
         ensureChannel(this)
 
         mediaSession = MediaSession(this, "RaqeemAudioStudioSession").apply {
@@ -118,6 +134,14 @@ class RaqeemMediaService : Service() {
                     audioController.previousTrack()
                 }
 
+                override fun onFastForward() {
+                    audioController.seekByDeltaMs(10_000L)
+                }
+
+                override fun onRewind() {
+                    audioController.seekByDeltaMs(-10_000L)
+                }
+
                 override fun onSeekTo(pos: Long) {
                     audioController.seekTo(pos)
                 }
@@ -129,7 +153,7 @@ class RaqeemMediaService : Service() {
             isActive = true
         }
 
-        // Observe AudioPlayerController state + queue to update MediaSession, WakeLock, and Notification
+        // Observe AudioPlayerController state + queue to update MediaSession, WakeLock/WifiLock, and Notification
         serviceScope.launch {
             combine(audioController.state, audioController.queue) { state, queue -> state to queue }
                 .collect { (state, queue) ->
@@ -137,7 +161,7 @@ class RaqeemMediaService : Service() {
                 }
         }
 
-        // Observe timeline for duration discovery & user seeks without spamming notifications at 4Hz
+        // Observe timeline for duration discovery & user seeks without spamming notifications
         serviceScope.launch {
             audioController.timeline.collect { timeline ->
                 val state = audioController.state.value
@@ -175,6 +199,8 @@ class RaqeemMediaService : Service() {
             ACTION_TOGGLE_PLAY_PAUSE -> audioController.togglePauseResume()
             ACTION_NEXT -> audioController.nextTrack()
             ACTION_PREVIOUS -> audioController.previousTrack()
+            ACTION_REWIND_10 -> audioController.seekByDeltaMs(-10_000L)
+            ACTION_FORWARD_10 -> audioController.seekByDeltaMs(10_000L)
             ACTION_STOP -> {
                 audioController.stop()
                 teardownAndStopSelf()
@@ -197,8 +223,8 @@ class RaqeemMediaService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         val state = audioController.state.value
-        // Keep playing if active; cleanly exit if paused/idle when swiped from recents
-        if (!state.isPlaying && !state.isBuffering) {
+        // Keep playing/reconnecting when swiped from recents; cleanly exit only when paused/idle
+        if (!state.isPlaying && !state.isBuffering && !state.isWaitingForNetwork) {
             audioController.stop()
             teardownAndStopSelf()
         }
@@ -223,17 +249,18 @@ class RaqeemMediaService : Service() {
         updateMediaSessionState(state, queue, timeline)
 
         val notification = buildMediaNotification(state, queue, artwork)
-        if (state.isPlaying || state.isBuffering) {
-            acquireWakeLock()
-            enterForeground(notification)
-        } else if (state.isPaused) {
-            releaseWakeLock()
+        if (state.isPlaying || state.isBuffering || state.isWaitingForNetwork) {
+            acquireLocks(needsNetwork = state.isOnlineStream || state.isWaitingForNetwork)
             if (isInForeground) {
-                runCatching {
-                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
-                }
-                isInForeground = false
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                nm?.notify(MEDIA_NOTIF_ID, notification)
+            } else {
+                enterForeground(notification)
             }
+        } else if (state.isPaused) {
+            releaseLocks()
+            // Keep notification live without repeatedly detaching/re-promoting foreground on every
+            // brief pause, preventing Android 12+ background FGS promotion failures on lockscreen resume.
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             nm?.notify(MEDIA_NOTIF_ID, notification)
         }
@@ -270,6 +297,7 @@ class RaqeemMediaService : Service() {
     ) {
         lastSyncedPositionMs = timeline.positionMs
         val pbState = when {
+            state.isWaitingForNetwork || state.isReconnecting -> PlaybackState.STATE_CONNECTING
             state.isBuffering -> PlaybackState.STATE_BUFFERING
             state.isPlaying -> PlaybackState.STATE_PLAYING
             state.isPaused -> PlaybackState.STATE_PAUSED
@@ -283,7 +311,10 @@ class RaqeemMediaService : Service() {
             actions = actions or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
         }
         if (!timeline.isLiveStream && timeline.durationMs > 0L) {
-            actions = actions or PlaybackState.ACTION_SEEK_TO
+            actions = actions or
+                PlaybackState.ACTION_SEEK_TO or
+                PlaybackState.ACTION_REWIND or
+                PlaybackState.ACTION_FAST_FORWARD
         }
         val speed = if (state.isPlaying) state.playbackSpeed else 0f
         val playbackState = PlaybackState.Builder()
@@ -325,10 +356,10 @@ class RaqeemMediaService : Service() {
         val playPauseAction = Notification.Action.Builder(
             Icon.createWithResource(
                 this,
-                if (state.isPlaying || state.isBuffering) android.R.drawable.ic_media_pause
+                if (state.isPlaying || state.isBuffering || state.isWaitingForNetwork) android.R.drawable.ic_media_pause
                 else android.R.drawable.ic_media_play
             ),
-            if (state.isPlaying || state.isBuffering) "إيقاف مؤقت" else "تشغيل",
+            if (state.isPlaying || state.isBuffering || state.isWaitingForNetwork) "إيقاف مؤقت" else "تشغيل",
             togglePending
         ).build()
 
@@ -346,6 +377,8 @@ class RaqeemMediaService : Service() {
 
         val title = state.titleAr.ifBlank { "ستوديو رقيم الصوتي" }
         val subtitle = when {
+            state.isWaitingForNetwork -> "بانتظار عودة الاتصال بالإنترنت..."
+            state.isReconnecting -> "جاري إعادة الاتصال تلقائياً..."
             state.isBuffering -> "جاري التحضير والتشغيل..."
             state.artistAr.isNotBlank() -> state.artistAr
             else -> "تطبيق رقيم"
@@ -375,7 +408,7 @@ class RaqeemMediaService : Service() {
             .setContentIntent(contentPending)
             .setDeleteIntent(stopPending)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setOngoing(state.isPlaying || state.isBuffering)
+            .setOngoing(state.isPlaying || state.isBuffering || state.isWaitingForNetwork)
             .setOnlyAlertOnce(true)
             .setStyle(mediaStyle)
 
@@ -477,31 +510,60 @@ class RaqeemMediaService : Service() {
         runCatching {
             ServiceCompat.startForeground(this, MEDIA_NOTIF_ID, notification, fgsType)
             isInForeground = true
+        }.onFailure {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.notify(MEDIA_NOTIF_ID, notification)
         }
     }
 
-    private fun acquireWakeLock() {
+    private fun acquireLocks(needsNetwork: Boolean) {
         runCatching {
-            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-            if (wakeLock == null) {
-                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Raqeem:MediaPlaybackWakeLock").apply {
-                    setReferenceCounted(false)
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (pm != null) {
+                if (wakeLock == null) {
+                    wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Raqeem:MediaPlaybackWakeLock").apply {
+                        setReferenceCounted(false)
+                    }
+                }
+                if (wakeLock?.isHeld != true) {
+                    wakeLock?.acquire(WAKE_LOCK_TIMEOUT_MS)
                 }
             }
-            if (wakeLock?.isHeld != true) {
-                wakeLock?.acquire(WAKE_LOCK_TIMEOUT_MS)
+        }
+        if (needsNetwork) {
+            runCatching {
+                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                if (wm != null) {
+                    if (wifiLock == null) {
+                        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                        } else {
+                            @Suppress("DEPRECATION")
+                            WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                        }
+                        wifiLock = wm.createWifiLock(mode, "Raqeem:MediaWifiLock").apply {
+                            setReferenceCounted(false)
+                        }
+                    }
+                    if (wifiLock?.isHeld != true) {
+                        wifiLock?.acquire()
+                    }
+                }
             }
         }
     }
 
-    private fun releaseWakeLock() {
+    private fun releaseLocks() {
         runCatching {
             if (wakeLock?.isHeld == true) wakeLock?.release()
+        }
+        runCatching {
+            if (wifiLock?.isHeld == true) wifiLock?.release()
         }
     }
 
     private fun teardownAndStopSelf() {
-        releaseWakeLock()
+        releaseLocks()
         runCatching { mediaSession.isActive = false }
         if (isInForeground) {
             runCatching {
@@ -509,11 +571,13 @@ class RaqeemMediaService : Service() {
             }
             isInForeground = false
         }
+        isServiceRunning = false
         stopSelf()
     }
 
     override fun onDestroy() {
-        releaseWakeLock()
+        isServiceRunning = false
+        releaseLocks()
         runCatching {
             mediaSession.isActive = false
             mediaSession.release()

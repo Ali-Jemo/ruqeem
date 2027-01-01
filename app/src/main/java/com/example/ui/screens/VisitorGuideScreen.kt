@@ -34,8 +34,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -92,23 +95,61 @@ private fun shrinePhotoForSite(site: PilgrimSite): Int {
         label.contains("العباس") || label.contains("abbas", ignoreCase = true) -> R.drawable.img_ziyarat_abbas_1798554791690
         label.contains("الحسين") || label.contains("hussein", ignoreCase = true) -> R.drawable.img_hero_sanctuary_1798542810713
         label.contains("علي") || label.contains("النجف") || label.contains("الكوفة") || label.contains("السهلة") || label.contains("najaf", ignoreCase = true) -> R.drawable.img_ziyarat_najaf_1798554791110
-        label.contains("العسكري") || label.contains("سامراء") || label.contains("بلد") || label.contains("samarra", ignoreCase = true) -> R.drawable.img_ziyarat_samarra_1798554793819
-        label.contains("الكعبة") || label.contains("مكة") || label.contains("المدينة") || label.contains("الأقصى") -> R.drawable.img_wallpaper_kaaba_1798542810704
+        label.contains("العسكري") || label.contains("سامراء") || label.contains("samarra", ignoreCase = true) -> R.drawable.img_ziyarat_samarra_1798554793819
+        label.contains("الكعبة") || label.contains("مكة") || label.contains("الأقصى") -> R.drawable.img_wallpaper_kaaba_1798542810704
         else -> R.drawable.img_wallpaper_shrine_1798542814551
     }
+}
+
+private fun ziyaratIdForSite(siteId: String): String = when (siteId) {
+    "imam_hussein" -> "ziyarat_warith"
+    "abbas_shrine" -> "ziyarat_abbas"
+    "imam_ali" -> "ziyarat_amin_allah"
+    "kufa_mosque" -> "dua_kumayl"
+    "muslim_ibn_aqil" -> "ziyarat_muslim"
+    "masjid_sahlah" -> "ziyarat_al_yasin"
+    "kadhimiya" -> "ziyarat_kadhimayn"
+    "samarra" -> "ziyarat_askariyayn"
+    "lady_zainab" -> "ziyarat_zainab"
+    "imam_ridha" -> "ziyarat_ridha"
+    "lady_masumah" -> "ziyarat_zahra"
+    "masjid_haram" -> "dua_arafah"
+    "masjid_nabawi" -> "ziyarat_prophet"
+    "masjid_aqsa" -> "dua_faraj"
+    else -> "ziyarat_ashura"
+}
+
+private fun qiblaDestIdForSite(siteId: String): String = when (siteId) {
+    "imam_hussein", "abbas_shrine" -> "karbala"
+    "imam_ali" -> "najaf"
+    "kufa_mosque", "muslim_ibn_aqil" -> "kufa"
+    "masjid_sahlah" -> "sahlah"
+    "kadhimiya" -> "kadhimiya"
+    "samarra" -> "samarra"
+    "lady_zainab" -> "zainab"
+    "imam_ridha" -> "mashhad"
+    "lady_masumah" -> "qom"
+    "masjid_haram" -> "kaaba"
+    "masjid_nabawi" -> "madinah"
+    "masjid_aqsa" -> "aqsa"
+    else -> "kaaba"
 }
 
 @Composable
 fun VisitorGuideScreen(
     settings: UserSettings,
     onBack: () -> Unit,
-    onSaveWalkSteps: (Int) -> Unit
+    onSaveWalkSteps: (Int) -> Unit,
+    onOpenDua: (String) -> Unit = {},
+    onOpenQiblaDestination: (String) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
     var isWalking by remember { mutableStateOf(false) }
     var steps by remember(settings.savedWalkSteps) { mutableIntStateOf(settings.savedWalkSteps) }
+    var walkStartedAtMs by remember { mutableStateOf(0L) }
+    var sessionSteps by remember { mutableIntStateOf(0) }
 
     val activityPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -127,6 +168,10 @@ fun VisitorGuideScreen(
         if (!isWalking) {
             onDispose { }
         } else {
+            if (walkStartedAtMs == 0L) {
+                walkStartedAtMs = System.currentTimeMillis()
+                sessionSteps = 0
+            }
             val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
             val stepDetector = sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
             val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
@@ -137,6 +182,7 @@ fun VisitorGuideScreen(
                 override fun onSensorChanged(event: SensorEvent) {
                     if (event.sensor.type == Sensor.TYPE_STEP_DETECTOR) {
                         steps += 1
+                        sessionSteps += 1
                         unsavedSteps += 1
                         if (unsavedSteps >= 10) {
                             unsavedSteps = 0
@@ -152,6 +198,7 @@ fun VisitorGuideScreen(
                         if (mag > 12.2f && now - lastPeakTime > 380L) {
                             lastPeakTime = now
                             steps += 1
+                            sessionSteps += 1
                             unsavedSteps += 1
                             if (unsavedSteps >= 10) {
                                 unsavedSteps = 0
@@ -178,9 +225,18 @@ fun VisitorGuideScreen(
     }
 
     val distanceKm = steps * 0.00075 // ~0.75m per step
+    val remainingKm = (80.0 - distanceKm).coerceAtLeast(0.0)
     // Najaf to Karbala walk is ~80 km with 1452 numbered poles (أعمدة طريق يا حسين)
     val estimatedPole = ((distanceKm / 80.0) * 1452.0).roundToInt().coerceIn(0, 1452)
     val walkProgress = (distanceKm / 80.0).toFloat().coerceIn(0f, 1f)
+    val elapsedMinutes = if (walkStartedAtMs > 0L) {
+        ((System.currentTimeMillis() - walkStartedAtMs) / 60_000.0).coerceAtLeast(0.5)
+    } else 0.0
+    val liveStepsPerMin = if (isWalking && sessionSteps > 0 && elapsedMinutes > 0.0) {
+        (sessionSteps / elapsedMinutes).roundToInt().coerceIn(20, 160)
+    } else 95 // standard comfortable pilgrim pace
+    val speedKmH = (liveStepsPerMin * 0.00075 * 60.0).coerceAtLeast(2.5)
+    val etaHours = (remainingKm / speedKmH).roundToInt().coerceAtLeast(0)
 
     val visitorMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
     Scaffold(
@@ -304,6 +360,105 @@ fun VisitorGuideScreen(
                                     .height(8.dp)
                                     .clip(CircleShape)
                             )
+
+                            // Live Pace, Remaining Distance & Estimated Arrival Telemetry
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color.White.copy(alpha = 0.12f),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text("الوتيرة", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.72f))
+                                        Text(
+                                            text = "${toArabicDigits(liveStepsPerMin)} خ/د",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = GoldLight,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color.White.copy(alpha = 0.12f),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text("المتبقي", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.72f))
+                                        Text(
+                                            text = "${toArabicDigits(String.format("%.1f", remainingKm))} كم",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color.White.copy(alpha = 0.12f),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text("الوصول التقديري", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.72f))
+                                        Text(
+                                            text = if (remainingKm <= 0.1) "مبارك!" else "~${toArabicDigits(etaHours)} س",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = GoldLight,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Arbaeen Pole Milestone Badges (٢٨٥، ٧٠٠، ١٠٠٠، ١٤٥٢)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(285 to "عمود ٢٨٥", 700 to "عمود ٧٠٠", 1000 to "عمود ١٠٠٠", 1452 to "الحرم").forEach { (poleGoal, badgeText) ->
+                                    val reached = estimatedPole >= poleGoal
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (reached) GoldLight else Color.White.copy(alpha = 0.10f),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (reached) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = null,
+                                                    tint = EmeraldDeep,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                                Spacer(Modifier.width(2.dp))
+                                            }
+                                            Text(
+                                                text = badgeText,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                color = if (reached) EmeraldDeep else Color.White.copy(alpha = 0.76f),
+                                                fontWeight = if (reached) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -477,7 +632,38 @@ fun VisitorGuideScreen(
                                     )
                                 }
 
-                                FilledTonalButton(
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = { onOpenDua(ziyaratIdForSite(site.id)) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("site_read_ziyarat_${site.id}")
+                                    ) {
+                                        Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(17.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text("قراءة الزيارة", fontWeight = FontWeight.Bold, maxLines = 1)
+                                    }
+
+                                    FilledTonalButton(
+                                        onClick = { onOpenQiblaDestination(qiblaDestIdForSite(site.id)) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("site_qibla_${site.id}")
+                                    ) {
+                                        Icon(Icons.Filled.Explore, contentDescription = null, modifier = Modifier.size(17.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text("اتجاه المرقد", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    }
+                                }
+
+                                OutlinedButton(
                                     onClick = {
                                         val uri = Uri.parse("geo:${site.latitude},${site.longitude}?q=${site.latitude},${site.longitude}(${Uri.encode(site.nameAr)})")
                                         val mapIntent = Intent(Intent.ACTION_VIEW, uri)

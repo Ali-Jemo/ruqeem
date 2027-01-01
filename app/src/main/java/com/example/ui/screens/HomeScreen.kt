@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -114,11 +115,16 @@ import com.example.domain.AudioTrackItem
 import com.example.domain.BlockSize
 import com.example.domain.CityLocation
 import com.example.domain.CustomBlockPlugin
+import com.example.domain.DailyWirdProgress
 import com.example.domain.HomeBackdropStyle
 import com.example.domain.HomeBlockConfig
+import com.example.domain.HomeLayoutPreset
+import com.example.domain.HomeUsageProfile
 import com.example.domain.PrayerName
+import com.example.domain.QuickToolTarget
 import com.example.domain.RaqeemBlockCatalog
 import com.example.domain.RaqeemBlockIds
+import com.example.domain.SmartHomeRankingEngine
 import com.example.domain.UiSurfaceStyle
 import com.example.domain.formatMinutes12hAr
 import com.example.domain.toArabicDigits
@@ -126,8 +132,12 @@ import com.example.service.AudioPlaybackState
 import com.example.service.AudioQueueState
 import com.example.ui.LivePrayerUiState
 import com.example.ui.components.AdaptiveMetrics
+import com.example.ui.components.DailyWirdRoutineCard
+import com.example.ui.components.FloatingHomeEditDock
 import com.example.ui.components.LocalAdaptiveMetrics
 import com.example.ui.components.LocalOverlayBackdropState
+import com.example.ui.components.SmartHomeSuggestionCard
+import com.example.ui.components.UpgradedHomeCustomizerSheet
 import com.example.ui.components.backdropBlurSource
 import com.example.ui.components.rememberBackdropBlurState
 import com.example.ui.components.FluidTapHalo
@@ -136,6 +146,7 @@ import com.example.ui.components.HeroSanctuaryArtOverlay
 import com.example.ui.components.OfflineCityPickerDialog
 import com.example.ui.components.RaqeemAsyncImage
 import com.example.ui.components.SoftNeumorphCard
+import com.example.ui.components.UnifiedSearchSheet
 import com.example.ui.components.formatCountdownHmsAr
 import com.example.ui.components.resolveCornerRadius
 import com.example.ui.components.softNeumorphBevel
@@ -154,9 +165,8 @@ private data class DailyVerseItem(
     val refAr: String
 )
 
-private val dailyVerses: List<DailyVerseItem> by lazy {
-    RaqeemStaticData.dailyVerses.map { (text, ref) -> DailyVerseItem(text, ref) }
-}
+private val dailyVerses: List<DailyVerseItem> =
+    RaqeemBlockCatalog.dailyVerses.map { (text, ref) -> DailyVerseItem(text, ref) }
 
 private val homeBlockTintSwatches: List<Pair<String, Long?>> = listOf(
     "افتراضي" to null,
@@ -263,17 +273,65 @@ fun HomeScreen(
     onOpenAudioFullPlayer: () -> Unit = onOpenAudioStudio,
     onPlayQuickAudioTrack: (AudioTrackItem, List<AudioTrackItem>) -> Unit = { _, _ -> onOpenAudioStudio() },
     onToggleAudioPauseResume: () -> Unit = {},
-    onNextAudioTrack: () -> Unit = {}
+    onNextAudioTrack: () -> Unit = {},
+    dailyWirdProgress: DailyWirdProgress = DailyWirdProgress(0, 0, 4, false, false, 0),
+    onOpenMushafPage: (Int) -> Unit = { onOpenQuran() },
+    onLogWirdQuranPage: (Int) -> Unit = {},
+    onSetWirdQuranGoal: (Int) -> Unit = {},
+    onToggleWirdMorningAdhkar: () -> Unit = {},
+    onToggleWirdEveningAdhkar: () -> Unit = {},
+    onOpenAdhkarTab: (Int) -> Unit = { onOpenAdhkar() },
+    onMoveBlockToTop: (String) -> Unit = {},
+    onToggleBlockPinned: (String) -> Unit = {},
+    onRestoreBlocksSnapshot: (List<HomeBlockConfig>) -> Unit = {},
+    onSetSmartOrderingEnabled: (Boolean) -> Unit = {},
+    onApplyLayoutPreset: (HomeLayoutPreset) -> Unit = {},
+    onDismissSmartSuggestion: (String) -> Unit = {},
+    onResetSmartLearning: () -> Unit = {}
 ) {
     var showCityPicker by remember { mutableStateOf(false) }
     var showMoreOptionsSheet by remember { mutableStateOf(false) }
     var showCustomizerSheet by remember { mutableStateOf(false) }
+    var showUnifiedSearch by remember { mutableStateOf(false) }
     var showCountdownPrimary by remember { mutableStateOf(false) }
     var isEditMode by remember { mutableStateOf(false) }
+    var editSnapshotBlocks by remember { mutableStateOf<List<HomeBlockConfig>?>(null) }
+    var lastHiddenBlock by remember { mutableStateOf<Pair<String, String>?>(null) }
     var stylingBlockId by remember { mutableStateOf<String?>(null) }
+
+    val enterEditMode: () -> Unit = {
+        if (!isEditMode) {
+            editSnapshotBlocks = homeBlocks
+            lastHiddenBlock = null
+            isEditMode = true
+        }
+    }
+    val exitEditModeSave: () -> Unit = {
+        isEditMode = false
+        editSnapshotBlocks = null
+        lastHiddenBlock = null
+    }
+    val exitEditModeCancel: () -> Unit = {
+        val snap = editSnapshotBlocks
+        if (snap != null && snap != homeBlocks) {
+            onRestoreBlocksSnapshot(snap)
+        }
+        isEditMode = false
+        editSnapshotBlocks = null
+        lastHiddenBlock = null
+    }
+
+    // Accidental-tap safeguard: pressing system Back immediately exits Edit Mode cleanly
+    BackHandler(enabled = isEditMode) {
+        exitEditModeSave()
+    }
 
     val dayOfWeek = remember { Calendar.getInstance().get(Calendar.DAY_OF_WEEK) }
     val dayOfYear = remember { Calendar.getInstance().get(Calendar.DAY_OF_YEAR) }
+    val nowEpochDay = remember { System.currentTimeMillis() / 86_400_000L }
+    val smartOrderingEnabled = prayerState.settings.smartHomeOrderingEnabled
+    val usageProfile = prayerState.settings.homeUsageProfile
+
     val todayDua = remember(dayOfWeek) {
         DuasCatalog.allDuas.firstOrNull { it.dayOfWeek == dayOfWeek } ?: DuasCatalog.allDuas.first()
     }
@@ -285,13 +343,60 @@ fun HomeScreen(
     }
 
     // Filter out PRAYER_HERO and QUICK_ACTIONS from the lower sheet since Zone 1 Sanctuary Header renders them natively
-    val sheetBlocks = remember(homeBlocks) {
+    val rawSheetBlocks = remember(homeBlocks) {
         homeBlocks.filter {
             it.enabled && it.id != RaqeemBlockIds.PRAYER_HERO && it.id != RaqeemBlockIds.QUICK_ACTIONS
         }
     }
+    // Apply Smart Adaptive Ordering outside Edit Mode (inside Edit Mode, show exact manual order for calm editing)
+    val rankedResult = remember(rawSheetBlocks, usageProfile, smartOrderingEnabled, isEditMode, nowEpochDay, prayerState.currentHour24) {
+        SmartHomeRankingEngine.rankHomeBlocks(
+            sheetBlocks = rawSheetBlocks,
+            profile = usageProfile,
+            smartEnabled = smartOrderingEnabled && !isEditMode,
+            nowEpochDay = nowEpochDay,
+            hourOfDay = prayerState.currentHour24
+        )
+    }
+    val sheetBlocks = rankedResult.orderedBlocks
     val bentoRows = remember(sheetBlocks, metrics.homeBlockColumns) {
         packBlocksIntoBentoRows(sheetBlocks, pairMediumBlocks = metrics.homeBlockColumns >= 2)
+    }
+    val smartSuggestion = remember(homeBlocks, usageProfile, smartOrderingEnabled, nowEpochDay, prayerState.currentHour24) {
+        SmartHomeRankingEngine.findSmartBlockSuggestion(
+            allConfiguredBlocks = homeBlocks,
+            profile = usageProfile,
+            smartEnabled = smartOrderingEnabled,
+            nowEpochDay = nowEpochDay,
+            hourOfDay = prayerState.currentHour24
+        )
+    }
+    val prioritizeAudioHub = remember(usageProfile, smartOrderingEnabled, nowEpochDay, prayerState.currentHour24) {
+        SmartHomeRankingEngine.shouldPrioritizeAudioHub(
+            profile = usageProfile,
+            smartEnabled = smartOrderingEnabled,
+            nowEpochDay = nowEpochDay,
+            hourOfDay = prayerState.currentHour24
+        )
+    }
+    val topHabits = remember(usageProfile, nowEpochDay, prayerState.currentHour24) {
+        SmartHomeRankingEngine.topUsedFeatures(
+            profile = usageProfile,
+            nowEpochDay = nowEpochDay,
+            hourOfDay = prayerState.currentHour24,
+            limit = 3
+        )
+    }
+    val resolveBlockTitle: (String) -> String = remember(prayerState.settings.customBlocks) {
+        { id ->
+            RaqeemBlockCatalog.findBuiltIn(id)?.titleAr
+                ?: prayerState.settings.customBlocks.firstOrNull { it.id == id }?.titleAr
+                ?: "بطاقة"
+        }
+    }
+    val handleRemoveBlock: (String) -> Unit = { blockId ->
+        lastHiddenBlock = blockId to resolveBlockTitle(blockId)
+        onRemoveBlock(blockId)
     }
 
     val renderState = remember(
@@ -361,7 +466,14 @@ fun HomeScreen(
                 .fillMaxSize()
                 .widthIn(max = metrics.contentMaxWidth)
                 .testTag("home_scroll_list"),
-            contentPadding = PaddingValues(bottom = if (metrics.useNavigationRail) 104.dp else 142.dp),
+            contentPadding = PaddingValues(
+                bottom = when {
+                    isEditMode && metrics.useNavigationRail -> 196.dp
+                    isEditMode -> 252.dp
+                    metrics.useNavigationRail -> 104.dp
+                    else -> 142.dp
+                }
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // =========================================================================
@@ -373,10 +485,13 @@ fun HomeScreen(
                     remainingSecondsFlow = remainingSecondsFlow,
                     showCountdownPrimary = showCountdownPrimary,
                     isEditMode = isEditMode,
+                    smartOrderingEnabled = smartOrderingEnabled,
+                    usageProfile = usageProfile,
+                    nowEpochDay = nowEpochDay,
                     todayDuaId = todayDua.id,
                     todayDuaTitle = todayDua.titleAr,
                     onTogglePrimaryMetric = { showCountdownPrimary = !showCountdownPrimary },
-                    onToggleEditMode = { isEditMode = !isEditMode },
+                    onToggleEditMode = { if (isEditMode) exitEditModeSave() else enterEditMode() },
                     onOpenCustomizer = { showCustomizerSheet = true },
                     onOpenMoreOptions = { showMoreOptionsSheet = true },
                     onOpenCalendar = onOpenCalendar,
@@ -388,7 +503,9 @@ fun HomeScreen(
                     onOpenDua = onOpenDua,
                     onOpenTasbeeh = onOpenTasbeeh,
                     onOpenAdhkar = onOpenAdhkar,
-                    onOpenAudioStudio = onOpenAudioStudio
+                    onOpenAudioStudio = onOpenAudioStudio,
+                    onOpenUnifiedSearch = { showUnifiedSearch = true },
+                    onResumeMushaf = { onOpenMushafPage(lastSurahMeta.startPage) }
                 )
             }
 
@@ -405,23 +522,85 @@ fun HomeScreen(
                 )
             }
 
-            // Smart Interactive Audio Studio & Universal Search Showcase (organic flagship discovery!)
-            item(key = "home_audio_hub_showcase") {
-                HomeAudioShowcaseCard(
-                    audioStateFlow = audioStateFlow,
-                    audioQueueFlow = audioQueueFlow,
-                    audioStudioPrefsFlow = audioStudioPrefsFlow,
-                    onOpenAudioStudio = onOpenAudioStudio,
-                    onOpenAudioSearch = onOpenAudioSearch,
-                    onOpenAudioFullPlayer = onOpenAudioFullPlayer,
-                    onPlayQuickAudioTrack = onPlayQuickAudioTrack,
-                    onToggleAudioPauseResume = onToggleAudioPauseResume,
-                    onNextAudioTrack = onNextAudioTrack,
-                    modifier = Modifier.padding(horizontal = metrics.horizontalPadding)
-                )
+            // Smart Zone 2 Priority: if Audio Studio is user's primary habit, surface Audio Hub first
+            if (prioritizeAudioHub) {
+                item(key = "home_audio_hub_showcase") {
+                    HomeAudioShowcaseCard(
+                        audioStateFlow = audioStateFlow,
+                        audioQueueFlow = audioQueueFlow,
+                        audioStudioPrefsFlow = audioStudioPrefsFlow,
+                        onOpenAudioStudio = onOpenAudioStudio,
+                        onOpenAudioSearch = onOpenAudioSearch,
+                        onOpenAudioFullPlayer = onOpenAudioFullPlayer,
+                        onPlayQuickAudioTrack = onPlayQuickAudioTrack,
+                        onToggleAudioPauseResume = onToggleAudioPauseResume,
+                        onNextAudioTrack = onNextAudioTrack,
+                        modifier = Modifier.padding(horizontal = metrics.horizontalPadding)
+                    )
+                }
+                item(key = "home_daily_wird_routine") {
+                    DailyWirdRoutineCard(
+                        progress = dailyWirdProgress,
+                        onLogQuranPage = onLogWirdQuranPage,
+                        onSetQuranPageGoal = onSetWirdQuranGoal,
+                        onToggleMorningAdhkar = onToggleWirdMorningAdhkar,
+                        onToggleEveningAdhkar = onToggleWirdEveningAdhkar,
+                        onOpenMushaf = { onOpenMushafPage(lastSurahMeta.startPage) },
+                        onOpenFaraidi = onOpenFaraidi,
+                        onOpenAdhkar = onOpenAdhkar,
+                        onOpenTasbeeh = onOpenTasbeeh,
+                        modifier = Modifier.padding(horizontal = metrics.horizontalPadding)
+                    )
+                }
+            } else {
+                // Guided Daily Worship Routine (Wird & Streaks — collapsed by default for visual calm)
+                item(key = "home_daily_wird_routine") {
+                    DailyWirdRoutineCard(
+                        progress = dailyWirdProgress,
+                        onLogQuranPage = onLogWirdQuranPage,
+                        onSetQuranPageGoal = onSetWirdQuranGoal,
+                        onToggleMorningAdhkar = onToggleWirdMorningAdhkar,
+                        onToggleEveningAdhkar = onToggleWirdEveningAdhkar,
+                        onOpenMushaf = { onOpenMushafPage(lastSurahMeta.startPage) },
+                        onOpenFaraidi = onOpenFaraidi,
+                        onOpenAdhkar = onOpenAdhkar,
+                        onOpenTasbeeh = onOpenTasbeeh,
+                        modifier = Modifier.padding(horizontal = metrics.horizontalPadding)
+                    )
+                }
+
+                // Smart Interactive Audio Studio & Universal Search Showcase (organic flagship discovery!)
+                item(key = "home_audio_hub_showcase") {
+                    HomeAudioShowcaseCard(
+                        audioStateFlow = audioStateFlow,
+                        audioQueueFlow = audioQueueFlow,
+                        audioStudioPrefsFlow = audioStudioPrefsFlow,
+                        onOpenAudioStudio = onOpenAudioStudio,
+                        onOpenAudioSearch = onOpenAudioSearch,
+                        onOpenAudioFullPlayer = onOpenAudioFullPlayer,
+                        onPlayQuickAudioTrack = onPlayQuickAudioTrack,
+                        onToggleAudioPauseResume = onToggleAudioPauseResume,
+                        onNextAudioTrack = onNextAudioTrack,
+                        modifier = Modifier.padding(horizontal = metrics.horizontalPadding)
+                    )
+                }
             }
 
-            // Instant Edit Mode Studio Toolbar (when isEditMode is ON)
+            // Gentle 1-tap Smart Suggestion when user heavily uses a feature whose card is hidden
+            if (smartSuggestion != null && !isEditMode) {
+                item(key = "smart_suggestion_${smartSuggestion.blockId}") {
+                    SmartHomeSuggestionCard(
+                        suggestion = smartSuggestion,
+                        onAddBlock = {
+                            onToggleBlock(smartSuggestion.blockId, smartSuggestion.defaultSize)
+                        },
+                        onDismiss = { onDismissSmartSuggestion(smartSuggestion.blockId) },
+                        modifier = Modifier.padding(horizontal = metrics.horizontalPadding)
+                    )
+                }
+            }
+
+            // Reassuring Edit Mode Guide Strip (actual Done/Cancel controls stay pinned in FloatingHomeEditDock below!)
             item(key = "home_edit_toolbar") {
                 AnimatedVisibility(
                     visible = isEditMode,
@@ -446,13 +625,13 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "تخصيص الواجهة الرئيسية",
+                                    text = "أنت في وضع ترتيب الواجهة",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Surface(
-                                    onClick = { isEditMode = false },
+                                    onClick = exitEditModeSave,
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
@@ -460,7 +639,7 @@ fun HomeScreen(
                                         .testTag("home_edit_done_btn")
                                 ) {
                                     Text(
-                                        text = "تم الحفظ",
+                                        text = "إنهاء وحفظ",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onPrimary,
                                         fontWeight = FontWeight.Bold,
@@ -469,16 +648,25 @@ fun HomeScreen(
                                 }
                             }
                             Text(
-                                text = "استخدم الأسهم للترتيب الفوري، زر الحجم للتبديل بين مدمج وقياسي وموسّع، أو زر الألوان لتعديل الشفافية.",
+                                text = "رتّب البطاقات بالأسهم أو ثبّت المهمة بالدبوس. للخروج في أي لحظة اضغط «إنهاء وحفظ» بالأسفل أو زر الرجوع.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item {
                                     StudioToolChip(
-                                        label = "إضافة / إخفاء البلوكنات",
-                                        icon = Icons.Filled.Add,
+                                        label = "قالب مبسّط لكبار السن",
+                                        icon = Icons.Filled.AutoAwesome,
                                         highlighted = true,
+                                        tag = "studio_elderly_preset_btn",
+                                        onClick = { onApplyLayoutPreset(HomeLayoutPreset.ELDERLY_CALM) }
+                                    )
+                                }
+                                item {
+                                    StudioToolChip(
+                                        label = "إضافة / إخفاء البطاقات",
+                                        icon = Icons.Filled.Add,
+                                        highlighted = false,
                                         tag = "studio_add_block_btn",
                                         onClick = { showCustomizerSheet = true }
                                     )
@@ -507,7 +695,7 @@ fun HomeScreen(
                 }
             }
 
-            // Clean Section Header for Zone 3: My Daily Cards & Worship Blocks
+            // Clean Section Header for Zone 3: My Daily Cards & Smart Ordering Indicator
             if (bentoRows.isNotEmpty() && !isEditMode) {
                 item(key = "home_daily_cards_header") {
                     Row(
@@ -520,7 +708,8 @@ fun HomeScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -532,13 +721,45 @@ fun HomeScreen(
                                 text = "بطاقاتي ووردي اليومي",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f)
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            if (smartOrderingEnabled) {
+                                Surface(
+                                    onClick = { showCustomizerSheet = true },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("home_smart_order_badge")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AutoAwesome,
+                                            contentDescription = "الترتيب الذكي مفعّل",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                        Text(
+                                            text = "ذكي",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
                         }
                         Surface(
-                            onClick = { isEditMode = true },
+                            onClick = enterEditMode,
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface
+                            color = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
@@ -626,7 +847,11 @@ fun HomeScreen(
                                 onMoveDown = { onMoveBlock(row.block.id, +1) },
                                 onCycleSize = { onCycleBlockSize(row.block.id) },
                                 onOpenStyleEditor = { stylingBlockId = row.block.id },
-                                onRemove = { onRemoveBlock(row.block.id) },
+                                onRemove = { handleRemoveBlock(row.block.id) },
+                                positionIndex = row.index,
+                                blockTitle = resolveBlockTitle(row.block.id),
+                                onMoveToTop = { onMoveBlockToTop(row.block.id) },
+                                onTogglePin = { onToggleBlockPinned(row.block.id) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 RenderHomeBlock(
@@ -652,7 +877,11 @@ fun HomeScreen(
                                     onMoveDown = { onMoveBlock(row.first.id, +1) },
                                     onCycleSize = { onCycleBlockSize(row.first.id) },
                                     onOpenStyleEditor = { stylingBlockId = row.first.id },
-                                    onRemove = { onRemoveBlock(row.first.id) },
+                                    onRemove = { handleRemoveBlock(row.first.id) },
+                                    positionIndex = row.firstIndex,
+                                    blockTitle = resolveBlockTitle(row.first.id),
+                                    onMoveToTop = { onMoveBlockToTop(row.first.id) },
+                                    onTogglePin = { onToggleBlockPinned(row.first.id) },
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     RenderHomeBlock(
@@ -672,7 +901,11 @@ fun HomeScreen(
                                         onMoveDown = { onMoveBlock(row.second.id, +1) },
                                         onCycleSize = { onCycleBlockSize(row.second.id) },
                                         onOpenStyleEditor = { stylingBlockId = row.second.id },
-                                        onRemove = { onRemoveBlock(row.second.id) },
+                                        onRemove = { handleRemoveBlock(row.second.id) },
+                                        positionIndex = row.secondIndex,
+                                        blockTitle = resolveBlockTitle(row.second.id),
+                                        onMoveToTop = { onMoveBlockToTop(row.second.id) },
+                                        onTogglePin = { onToggleBlockPinned(row.second.id) },
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         RenderHomeBlock(
@@ -778,21 +1011,55 @@ fun HomeScreen(
                 }
             }
         }
+
+        // Always-reachable Floating Bottom Edit Dock: zero scrolling back up to tap "Done",
+        // 1-tap Cancel/Revert for accidental taps, and inline Undo for hidden cards!
+        FloatingHomeEditDock(
+            visible = isEditMode,
+            hasUnsavedChanges = editSnapshotBlocks != null && editSnapshotBlocks != homeBlocks,
+            smartOrderingEnabled = smartOrderingEnabled,
+            lastHiddenBlockTitle = lastHiddenBlock?.second,
+            useNavigationRail = metrics.useNavigationRail,
+            onDone = exitEditModeSave,
+            onCancelAndRevert = exitEditModeCancel,
+            onUndoLastHide = {
+                val hiddenId = lastHiddenBlock?.first
+                if (hiddenId != null) {
+                    val defaultSize = RaqeemBlockCatalog.findBuiltIn(hiddenId)?.defaultSize ?: BlockSize.STANDARD
+                    onToggleBlock(hiddenId, defaultSize)
+                    lastHiddenBlock = null
+                }
+            },
+            onOpenCustomizer = { showCustomizerSheet = true },
+            onToggleSmartOrdering = { onSetSmartOrderingEnabled(!smartOrderingEnabled) },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 
     // =========================================================================
-    // In-Home Quick Customizer Bottom Sheet (1-tap Switch ON/OFF + Reorder + Size)
+    // Upgraded Elderly-Friendly Customizer Bottom Sheet (Smart Ordering + Presets + Pin)
     // =========================================================================
     if (showCustomizerSheet) {
-        HomeCustomizerBottomSheet(
+        UpgradedHomeCustomizerSheet(
             homeBlocks = homeBlocks,
             customBlocks = prayerState.settings.customBlocks,
+            smartOrderingEnabled = smartOrderingEnabled,
+            topHabits = topHabits,
+            totalInteractions = usageProfile.totalInteractions,
             isEditMode = isEditMode,
+            onToggleSmartOrdering = onSetSmartOrderingEnabled,
+            onResetSmartLearning = onResetSmartLearning,
+            onApplyPreset = { preset ->
+                onApplyLayoutPreset(preset)
+                showCustomizerSheet = false
+            },
             onToggleEditMode = {
-                isEditMode = !isEditMode
+                if (isEditMode) exitEditModeSave() else enterEditMode()
                 showCustomizerSheet = false
             },
             onToggleBlock = onToggleBlock,
+            onTogglePinBlock = onToggleBlockPinned,
+            onMoveBlockToTop = onMoveBlockToTop,
             onMoveBlock = onMoveBlock,
             onCycleBlockSize = onCycleBlockSize,
             onResetLayout = onResetLayout,
@@ -820,7 +1087,7 @@ fun HomeScreen(
             onSelectBackdrop = onSelectBackdrop,
             onStartInlineEdit = {
                 showMoreOptionsSheet = false
-                isEditMode = true
+                enterEditMode()
             },
             onOpenCustomizer = {
                 showMoreOptionsSheet = false
@@ -860,6 +1127,47 @@ fun HomeScreen(
             }
         )
     }
+
+    // Unified Offline Search Sheet (Quran Surahs & 6,236 Ayahs, Duas, Ziyarat, Adhkar, Tools)
+    if (showUnifiedSearch) {
+        UnifiedSearchSheet(
+            onDismiss = { showUnifiedSearch = false },
+            onOpenTool = { target ->
+                showUnifiedSearch = false
+                when (target) {
+                    QuickToolTarget.MUSHAF -> onOpenMushafPage(lastSurahMeta.startPage)
+                    QuickToolTarget.QURAN -> onOpenQuran()
+                    QuickToolTarget.PRAYER_TIMES -> onOpenPrayerTimes()
+                    QuickToolTarget.QIBLA -> onOpenQibla()
+                    QuickToolTarget.TASBEEH -> onOpenTasbeeh()
+                    QuickToolTarget.RAKAAT -> onOpenRakaat()
+                    QuickToolTarget.FARAIDI -> onOpenFaraidi()
+                    QuickToolTarget.KHATMAH -> onOpenKhatmah()
+                    QuickToolTarget.ADHKAR -> onOpenAdhkar()
+                    QuickToolTarget.DUAS -> onOpenDuas("all")
+                    QuickToolTarget.AUDIO_STUDIO -> onOpenAudioStudio()
+                    QuickToolTarget.CALENDAR -> onOpenCalendar()
+                    QuickToolTarget.VISITOR_GUIDE -> onOpenVisitorGuide()
+                }
+            },
+            onOpenMushafPage = { page ->
+                showUnifiedSearch = false
+                onOpenMushafPage(page)
+            },
+            onOpenSurah = { surahNum ->
+                showUnifiedSearch = false
+                onOpenSurah(surahNum)
+            },
+            onOpenDua = { duaId ->
+                showUnifiedSearch = false
+                onOpenDua(duaId)
+            },
+            onOpenAdhkarTab = { tab ->
+                showUnifiedSearch = false
+                onOpenAdhkarTab(tab)
+            }
+        )
+    }
 }
 
 /**
@@ -876,6 +1184,9 @@ private fun EmeraldSanctuaryHeader(
     remainingSecondsFlow: StateFlow<Int>,
     showCountdownPrimary: Boolean,
     isEditMode: Boolean,
+    smartOrderingEnabled: Boolean,
+    usageProfile: HomeUsageProfile,
+    nowEpochDay: Long,
     todayDuaId: String,
     todayDuaTitle: String,
     onTogglePrimaryMetric: () -> Unit,
@@ -891,7 +1202,9 @@ private fun EmeraldSanctuaryHeader(
     onOpenDua: (String) -> Unit,
     onOpenTasbeeh: () -> Unit,
     onOpenAdhkar: () -> Unit,
-    onOpenAudioStudio: () -> Unit = {}
+    onOpenAudioStudio: () -> Unit = {},
+    onOpenUnifiedSearch: () -> Unit = {},
+    onResumeMushaf: () -> Unit = onOpenQuran
 ) {
     val nextPrayerMinutes = prayerState.todayTimings.minutesFor(prayerState.nextPrayer)
     val isNightPrayer = prayerState.nextPrayer == PrayerName.FAJR ||
@@ -937,16 +1250,27 @@ private fun EmeraldSanctuaryHeader(
         }
     }
 
-    val shortcuts = remember(onOpenQuran, onOpenAudioStudio, onOpenRakaat, onOpenDuas, onOpenTasbeeh, onOpenCalendar, onOpenPrayerTimes, onOpenCustomizer) {
+    val baseShortcuts = remember(onResumeMushaf, onOpenQuran, onOpenAudioStudio, onOpenRakaat, onOpenDuas, onOpenTasbeeh, onOpenCalendar, onOpenPrayerTimes, onOpenCustomizer) {
         listOf(
-            HeaderShortcutItem("القرآن الكريم", Icons.AutoMirrored.Filled.MenuBook, "shortcut_quran", onOpenQuran),
-            HeaderShortcutItem("استوديو الصوت", Icons.Filled.GraphicEq, "shortcut_audio_studio", onOpenAudioStudio),
-            HeaderShortcutItem("عداد الركع", Icons.Filled.Filter9Plus, "shortcut_rakaat", onOpenRakaat),
+            HeaderShortcutItem("المصحف الشريف", Icons.AutoMirrored.Filled.MenuBook, "shortcut_quran", onResumeMushaf),
+            HeaderShortcutItem("مواقيت الصلاة", Icons.Filled.Schedule, "shortcut_timings", onOpenPrayerTimes),
             HeaderShortcutItem("الأدعية", Icons.Filled.AutoStories, "shortcut_duas") { onOpenDuas("all") },
             HeaderShortcutItem("المسبحة", Icons.Filled.TouchApp, "shortcut_tasbeeh", onOpenTasbeeh),
+            HeaderShortcutItem("استوديو الصوت", Icons.Filled.GraphicEq, "shortcut_audio_studio", onOpenAudioStudio),
+            HeaderShortcutItem("عداد الركع", Icons.Filled.Filter9Plus, "shortcut_rakaat", onOpenRakaat),
             HeaderShortcutItem("التقويم الهجري", Icons.Filled.CalendarMonth, "shortcut_calendar", onOpenCalendar),
-            HeaderShortcutItem("مواقيت الصلاة", Icons.Filled.Schedule, "shortcut_timings", onOpenPrayerTimes),
             HeaderShortcutItem("تخصيص الواجهة", Icons.Filled.Edit, "shortcut_customize", onOpenCustomizer)
+        )
+    }
+    // Smart adaptive shortcut ordering: top-used daily tools rise naturally to the front!
+    val shortcuts = remember(baseShortcuts, usageProfile, smartOrderingEnabled, nowEpochDay, prayerState.currentHour24) {
+        SmartHomeRankingEngine.rankHeaderShortcuts(
+            items = baseShortcuts,
+            tagOf = { it.tag },
+            profile = usageProfile,
+            smartEnabled = smartOrderingEnabled,
+            nowEpochDay = nowEpochDay,
+            hourOfDay = prayerState.currentHour24
         )
     }
 
@@ -1013,13 +1337,13 @@ private fun EmeraldSanctuaryHeader(
                         Icon(
                             imageVector = if (isEditMode) Icons.Filled.Check else Icons.Filled.Tune,
                             contentDescription = if (isEditMode) "إنهاء التعديل" else "تخصيص الواجهة",
-                            tint = if (isEditMode) EmeraldDeep else Color.White,
+                            tint = if (isEditMode) activePalette.heroDeep else Color.White,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = if (isEditMode) "تم" else "تخصيص",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (isEditMode) EmeraldDeep else Color.White,
+                            color = if (isEditMode) activePalette.heroDeep else Color.White,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -1042,19 +1366,39 @@ private fun EmeraldSanctuaryHeader(
                     )
                 }
 
-                IconButton(
-                    onClick = onOpenMoreOptions,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .testTag("home_more_options_btn")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.MoreHoriz,
-                        contentDescription = "خيارات سريعة",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    IconButton(
+                        onClick = onOpenUnifiedSearch,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .testTag("home_unified_search_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = "البحث الشامل بدون إنترنت",
+                            tint = Color.White,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onOpenMoreOptions,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .testTag("home_more_options_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreHoriz,
+                            contentDescription = "خيارات سريعة",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
 
@@ -1532,276 +1876,6 @@ private fun CompactFivePrayersStrip(
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HomeCustomizerBottomSheet(
-    homeBlocks: List<HomeBlockConfig>,
-    customBlocks: List<CustomBlockPlugin>,
-    isEditMode: Boolean,
-    onToggleEditMode: () -> Unit,
-    onToggleBlock: (String, BlockSize) -> Unit,
-    onMoveBlock: (String, Int) -> Unit,
-    onCycleBlockSize: (String) -> Unit,
-    onResetLayout: () -> Unit,
-    onOpenBlockStore: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val sheetCatalog = remember {
-        RaqeemBlockCatalog.allBuiltIn.filter {
-            it.id != RaqeemBlockIds.PRAYER_HERO && it.id != RaqeemBlockIds.QUICK_ACTIONS
-        }
-    }
-    val activeSheetIds = remember(homeBlocks) {
-        homeBlocks
-            .filter { it.enabled && it.id != RaqeemBlockIds.PRAYER_HERO && it.id != RaqeemBlockIds.QUICK_ACTIONS }
-            .map { it.id }
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "تخصيص الواجهة الرئيسية",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "فعّل أو أخفِ أي بطاقة ورتّبها كما تفضل بضغطة واحدة",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Surface(
-                    onClick = onToggleEditMode,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Text(
-                        text = if (isEditMode) "إنهاء التعديل المباشر" else "تعديل مباشر على الشاشة",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
-                }
-            }
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(380.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Active blocks order section for quick ↑/↓ and resize
-                if (activeSheetIds.isNotEmpty()) {
-                    item(key = "active_header") {
-                        Text(
-                            text = "البطاقات الظاهرة الآن (${toArabicDigits(activeSheetIds.size)})",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    items(activeSheetIds, key = { "active_$it" }) { blockId ->
-                        val cfg = homeBlocks.firstOrNull { it.id == blockId } ?: return@items
-                        val idx = activeSheetIds.indexOf(blockId)
-                        val title = RaqeemBlockCatalog.findBuiltIn(blockId)?.titleAr
-                            ?: customBlocks.firstOrNull { it.id == blockId }?.titleAr
-                            ?: blockId
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(
-                                        onClick = { onCycleBlockSize(blockId) },
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surface,
-                                        modifier = Modifier.minimumInteractiveComponentSize()
-                                    ) {
-                                        Text(
-                                            text = cfg.size.labelAr,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { onMoveBlock(blockId, -1) },
-                                        enabled = idx > 0
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.ArrowUpward,
-                                            contentDescription = "لأعلى",
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { onMoveBlock(blockId, +1) },
-                                        enabled = idx < activeSheetIds.lastIndex
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.ArrowDownward,
-                                            contentDescription = "لأسفل",
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                item(key = "catalog_header") {
-                    Text(
-                        text = "جميع البطاقات والبلوكنات المتاحة",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
-                }
-
-                items(sheetCatalog, key = { "cat_${it.id}" }) { meta ->
-                    val enabled = homeBlocks.firstOrNull { it.id == meta.id }?.enabled == true
-                    Surface(
-                        onClick = { onToggleBlock(meta.id, meta.defaultSize) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("customizer_toggle_${meta.id}")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = meta.titleAr,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = meta.descriptionAr,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Switch(
-                                checked = enabled,
-                                onCheckedChange = { onToggleBlock(meta.id, meta.defaultSize) }
-                            )
-                        }
-                    }
-                }
-
-                if (customBlocks.isNotEmpty()) {
-                    item(key = "custom_header") {
-                        Text(
-                            text = "بلوكناتي المخصصة",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 6.dp)
-                        )
-                    }
-                    items(customBlocks, key = { "user_${it.id}" }) { plugin ->
-                        val enabled = homeBlocks.firstOrNull { it.id == plugin.id }?.enabled == true
-                        Surface(
-                            onClick = { onToggleBlock(plugin.id, BlockSize.STANDARD) },
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(plugin.titleAr, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text(plugin.bodyAr, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Switch(
-                                    checked = enabled,
-                                    onCheckedChange = { onToggleBlock(plugin.id, BlockSize.STANDARD) }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onResetLayout,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("الافتراضي")
-                }
-                Button(
-                    onClick = onOpenBlockStore,
-                    modifier = Modifier.weight(1.4f)
-                ) {
-                    Icon(Icons.Filled.Widgets, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("استوديو سطح المكتب")
                 }
             }
         }

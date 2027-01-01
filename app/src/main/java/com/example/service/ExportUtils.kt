@@ -154,6 +154,110 @@ object ExportUtils {
     }
 
     /**
+     * Renders an illuminated Islamic Dua/Ziyarat Card PNG on [Dispatchers.IO] and opens the share sheet.
+     */
+    fun shareDuaAsImageCard(
+        context: Context,
+        titleAr: String,
+        subtitleAr: String,
+        excerptAr: String
+    ) {
+        val appContext = context.applicationContext
+        val cleanBody = excerptAr.trim().let { raw ->
+            if (raw.length > 340) raw.take(336).substringBeforeLast(' ') + "..." else raw
+        }
+        ioExportScope.launch {
+            val uri = runCatching {
+                val width = 1080
+                val height = 1080
+                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                try {
+                    val canvas = Canvas(bitmap)
+                    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        shader = LinearGradient(
+                            0f, 0f, width.toFloat(), height.toFloat(),
+                            intArrayOf(Color.parseColor("#0A2E28"), Color.parseColor("#124A40"), Color.parseColor("#071D1A")),
+                            null,
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+
+                    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#E0B85A")
+                        style = Paint.Style.STROKE
+                        strokeWidth = 6f
+                    }
+                    canvas.drawRoundRect(RectF(44f, 44f, width - 44f, height - 44f), 36f, 36f, borderPaint)
+                    borderPaint.strokeWidth = 2f
+                    canvas.drawRoundRect(RectF(62f, 62f, width - 62f, height - 62f), 28f, 28f, borderPaint)
+
+                    val amiri = ResourcesCompat.getFont(appContext, R.font.amiri) ?: Typeface.SERIF
+                    val cairo = ResourcesCompat.getFont(appContext, R.font.cairo) ?: Typeface.SANS_SERIF
+
+                    val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#F0C869")
+                        textSize = 48f
+                        textAlign = Paint.Align.CENTER
+                        typeface = amiri
+                    }
+                    canvas.drawText("❖ $titleAr ❖", width / 2f, 152f, headerPaint)
+
+                    val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#C5DFD8")
+                        textSize = 28f
+                        textAlign = Paint.Align.CENTER
+                        typeface = cairo
+                    }
+                    canvas.drawText(subtitleAr.take(64), width / 2f, 206f, subPaint)
+
+                    val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#FFFDF7")
+                        textSize = if (cleanBody.length > 220) 40f else 48f
+                        typeface = amiri
+                    }
+                    val textWidth = width - 190
+                    val layout = StaticLayout.Builder.obtain(cleanBody, 0, cleanBody.length, bodyPaint, textWidth)
+                        .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                        .setLineSpacing(16f, 1.18f)
+                        .build()
+
+                    canvas.save()
+                    val startY = ((height - layout.height) / 2f + 24f).coerceAtLeast(245f)
+                    canvas.translate(95f, startY)
+                    layout.draw(canvas)
+                    canvas.restore()
+
+                    val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.parseColor("#B5DDD4")
+                        textSize = 30f
+                        textAlign = Paint.Align.CENTER
+                        typeface = cairo
+                    }
+                    canvas.drawText("تطبيق رقيم — مكتبة الأدعية والزيارات", width / 2f, height - 92f, footerPaint)
+
+                    val file = File(appContext.cacheDir, "raqeem_dua_card_${System.currentTimeMillis()}.png")
+                    FileOutputStream(file).use { out ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+                    }
+                    FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
+                } finally {
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                }
+            }.getOrNull() ?: return@launch
+
+            withContext(Dispatchers.Main) {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startChooserSafe(context, shareIntent, "مشاركة بطاقة الدعاء")
+            }
+        }
+    }
+
+    /**
      * Generates a Monthly Prayer Timetable PDF document on [Dispatchers.IO] and opens Share Sheet.
      */
     fun exportMonthlyPrayerPdf(

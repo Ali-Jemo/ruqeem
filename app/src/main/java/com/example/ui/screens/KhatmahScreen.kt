@@ -23,7 +23,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
@@ -31,6 +33,8 @@ import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.AlertDialog
 import com.example.ui.components.RaqeemGlassButton as Button
 import androidx.compose.material3.ButtonDefaults
+import com.example.ui.components.RaqeemGlassFilterChip as FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -43,6 +47,7 @@ import androidx.compose.material3.Text
 import com.example.ui.components.RaqeemGlassTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,8 +72,12 @@ import com.example.ui.components.RaqeemSubScreenTopBar
 import com.example.ui.components.SoftNeumorphCard
 import com.example.ui.components.SumerianSteppedDivider
 import com.example.ui.theme.AmiriFontFamily
-import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.GoldLight
+import com.example.ui.theme.LocalPaletteStyle
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import kotlin.math.ceil
 
 @Composable
 fun KhatmahScreen(
@@ -83,15 +92,31 @@ fun KhatmahScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
+    val palette = LocalPaletteStyle.current
     var showFatihaDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var showShareGroupDialog by remember { mutableStateOf(false) }
     var groupDedication by remember { mutableStateOf("ختمة قرآنية مباركة مهداة لموتى المؤمنين") }
+    var targetPlanDays by remember { mutableIntStateOf(30) }
 
     val progressFraction = (completedJuz.size / 30f).coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(targetValue = progressFraction, label = "khatmah_progress")
     val nextUnreadJuz = remember(completedJuz) {
         (1..30).firstOrNull { !completedJuz.contains(it) } ?: 1
+    }
+    val remainingJuzCount = (30 - completedJuz.size).coerceAtLeast(0)
+    val estimatedCompletionText = remember(targetPlanDays, remainingJuzCount) {
+        if (remainingJuzCount == 0) {
+            "اكتملت الختمة بحمد الله"
+        } else {
+            val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, targetPlanDays) }
+            val fmt = SimpleDateFormat("d MMMM yyyy", Locale("ar"))
+            toArabicDigits(fmt.format(cal.time))
+        }
+    }
+    val dailyPagesNeeded = remember(targetPlanDays, remainingJuzCount) {
+        if (remainingJuzCount == 0) 0
+        else ceil((remainingJuzCount * 20.0) / targetPlanDays.coerceAtLeast(1)).toInt().coerceAtLeast(1)
     }
 
     val khatmahMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
@@ -154,8 +179,8 @@ fun KhatmahScreen(
                                 .background(
                                     Brush.verticalGradient(
                                         listOf(
-                                            Color(0xB8042018),
-                                            Color(0xE8041A14)
+                                            palette.heroDeep.copy(alpha = 0.78f),
+                                            palette.heroDeep.copy(alpha = 0.94f)
                                         )
                                     )
                                 )
@@ -223,7 +248,7 @@ fun KhatmahScreen(
                                     shape = CircleShape,
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = GoldLight,
-                                        contentColor = EmeraldDeep
+                                        contentColor = palette.heroDeep
                                     ),
                                     modifier = Modifier.testTag("participate_fatiha_button")
                                 ) {
@@ -255,8 +280,8 @@ fun KhatmahScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -285,20 +310,162 @@ fun KhatmahScreen(
                                 trackColor = MaterialTheme.colorScheme.surfaceVariant
                             )
                             Text(
-                                text = "اضغط على أي جزء أدناه لتحديد إتمامه، أو شارك جدول الأجزاء المتبقية لختمة عائلية وجماعية.",
+                                text = "اضغط على أي جزء أدناه لتحديد إتمامه، أو أكمل الجزء التالي بلمسة واحدة.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            OutlinedButton(
-                                onClick = { showShareGroupDialog = true },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("share_khatmah_card_btn")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("مشاركة جدول الختمة الجماعية (واتساب / تيليجرام)")
+                                if (remainingJuzCount > 0) {
+                                    Button(
+                                        onClick = {
+                                            triggerHaptic(context, 24L)
+                                            onToggleJuz(nextUnreadJuz)
+                                            Toast.makeText(
+                                                context,
+                                                "تم تسجيل إتمام الجزء ${toArabicDigits(nextUnreadJuz)} بحمد الله",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("complete_next_juz_button")
+                                    ) {
+                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("إتمام الجزء ${toArabicDigits(nextUnreadJuz)}", maxLines = 1)
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = { showShareGroupDialog = true },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("share_khatmah_card_btn")
+                                ) {
+                                    Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("مشاركة جماعية", maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Smart Khatmah Daily Pace Planner Card
+                item {
+                    SoftNeumorphCard(
+                        cornerRadius = 22.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CalendarMonth,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = "مخطط الختمة الذكي",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "اختر مدة الختم لحساب وردك اليومي وتاريخ الإتمام المتوقع",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(10, 15, 30, 60).forEach { days ->
+                                    val selected = targetPlanDays == days
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { targetPlanDays = days },
+                                        shape = CircleShape,
+                                        label = {
+                                            Text(
+                                                text = "${toArabicDigits(days)} يوم",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("khatmah_plan_$days")
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "الورد اليومي المقترح",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = if (remainingJuzCount == 0) "مكتملة بحمد الله"
+                                            else "${toArabicDigits(dailyPagesNeeded)} صفحة يومياً (${toArabicDigits(remainingJuzCount)} جزء متبقٍ)",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "الإتمام المتوقع",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = estimatedCompletionText,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

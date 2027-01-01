@@ -41,6 +41,8 @@ import com.example.domain.HijriCalendarEngine
 import com.example.domain.HijriDate
 import com.example.domain.HomeBackdropStyle
 import com.example.domain.HomeBlockConfig
+import com.example.domain.HomeFeatureKey
+import com.example.domain.HomeLayoutPreset
 import com.example.domain.PrayerName
 import com.example.domain.PrayerTimeCalculator
 import com.example.domain.PrayerTimings
@@ -153,6 +155,21 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
 
+    private val yesterdayDateKey: String
+        get() {
+            val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+            return String.format(
+                Locale.US,
+                "%04d-%02d-%02d",
+                cal.get(Calendar.YEAR),
+                cal.get(Calendar.MONTH) + 1,
+                cal.get(Calendar.DAY_OF_MONTH)
+            )
+        }
+
+    private fun fardDoneCount(log: DailyFardLogEntity): Int =
+        listOf(log.fajrDone, log.dhuhrDone, log.asrDone, log.maghribDone, log.ishaDone).count { it }
+
     val settings: StateFlow<UserSettings> = repository.settingsFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -238,6 +255,13 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
             initialValue = DailyFardLogEntity(dateKey = todayDateKey)
         )
 
+    val recentDailyFardLogs: StateFlow<List<DailyFardLogEntity>> = repository.observeRecentDailyFard(14)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
     val qadaDebt: StateFlow<QadaDebtEntity> = repository.qadaDebtFlow
         .map { it ?: QadaDebtEntity() }
         .stateIn(
@@ -250,6 +274,39 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = 0
+    )
+
+    val dailyWirdProgress: StateFlow<com.example.domain.DailyWirdProgress> = combine(
+        settings,
+        todayFardLog
+    ) { s, fard ->
+        val today = todayDateKey
+        val activeStreak = if (s.lastWirdCompletedDateKey == today || s.lastWirdCompletedDateKey == yesterdayDateKey) {
+            s.dailyWirdStreakDays
+        } else {
+            0
+        }
+        com.example.domain.DailyWirdProgress(
+            fardDoneCount = fardDoneCount(fard),
+            quranPagesRead = s.effectiveQuranPagesRead(today),
+            quranPageGoal = s.dailyQuranPageGoal,
+            adhkarMorningDone = s.effectiveAdhkarMorningDone(today),
+            adhkarEveningDone = s.effectiveAdhkarEveningDone(today),
+            tasbeehCount = s.dailyTasbeehTotal,
+            streakDays = activeStreak,
+            bestStreakDays = s.bestWirdStreakDays
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = com.example.domain.DailyWirdProgress(
+            fardDoneCount = 0,
+            quranPagesRead = 0,
+            quranPageGoal = 4,
+            adhkarMorningDone = false,
+            adhkarEveningDone = false,
+            tasbeehCount = 0
+        )
     )
 
     val livePrayerState: StateFlow<LivePrayerUiState> = combine(settings, _minuteTick) { userSettings, _ ->
@@ -299,6 +356,9 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
     private val _aladhanCheckState = MutableStateFlow<AladhanCheckState>(AladhanCheckState.Idle)
     val aladhanCheckState: StateFlow<AladhanCheckState> = _aladhanCheckState.asStateFlow()
 
+    // Lightweight per-feature throttle (20s) so rapid counter taps count as one session, not 33 writes
+    private val lastUsageRecordAtMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     init {
         // Lifecycle-aware, wall-clock aligned 1Hz countdown ticker: runs ONLY while a countdown UI
         // is actively collecting, consuming 0% CPU and 0 wakeups while backgrounded.
@@ -322,7 +382,9 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
                 }
         }
         // Silently warm the user's last-read Surah from Room into RAM and cache selected Muezzin MP3 offline
+        // Deferred briefly after first frame so cold start devotes 100% of CPU & flash I/O to initial display.
         viewModelScope.launch(Dispatchers.IO) {
+            delay(450L)
             val initialSettings = runCatching { repository.settingsFlow.first() }.getOrNull() ?: return@launch
             repository.prewarmSurah(initialSettings.lastReadSurah)
             AdhanAudioCache.refreshCachedState(getApplication())
@@ -330,9 +392,10 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         }
         // Only reschedule Adhan alarms off the Main thread when prayer-timing or alarm settings actually change
         viewModelScope.launch(Dispatchers.IO) {
+            delay(350L)
             settings
                 .map { s ->
-                    val alarmKey = "${s.cityId}|${s.latitude}|${s.longitude}|${s.timeZoneOffsetHours}|${s.calculationMethod.id}|${s.adhanFajr}|${s.adhanDhuhr}|${s.adhanAsr}|${s.adhanMaghrib}|${s.adhanIsha}|${s.selectedMuezzinId}"
+                    val alarmKey = "${s.cityId}|${s.latitude}|${s.longitude}|${s.timeZoneOffsetHours}|${s.calculationMethod.id}|${s.adhanFajr}|${s.adhanDhuhr}|${s.adhanAsr}|${s.adhanMaghrib}|${s.adhanIsha}|${s.selectedMuezzinId}|${s.preAdhanMinutes}"
                     alarmKey to s
                 }
                 .distinctUntilChanged { old, new -> old.first == new.first }
@@ -349,9 +412,10 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         }
         // Only refresh Android home screen widgets off the Main thread when widget-visible data changes
         viewModelScope.launch(Dispatchers.IO) {
+            delay(400L)
             settings
                 .map { s ->
-                    "${s.cityId}|${s.calculationMethod.id}|${s.hijriOffsetDays}|${s.dailyTasbeehTotal}|${s.desktopWidgetTheme.id}|${s.desktopWidgetStyles}" to s
+                    "${s.cityId}|${s.calculationMethod.id}|${s.hijriOffsetDays}|${s.dailyTasbeehTotal}|${s.preAdhanMinutes}|${s.dailyWirdStreakDays}|${s.desktopWidgetTheme.id}|${s.desktopWidgetStyles}|${s.paletteStyle.name}|${s.themeMode.name}" to s
                 }
                 .distinctUntilChanged { old, new -> old.first == new.first }
                 .collect { (_, s) ->
@@ -360,12 +424,14 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         }
         // Restore persisted Audio Studio Mochy DSP / EQ / Reverb / Spatial / 8D / Pitch preferences
         viewModelScope.launch(Dispatchers.IO) {
+            delay(300L)
             runCatching {
                 val prefs = audioStudioStore.preferencesFlow.first()
                 audioController.fxEngine.restoreFullPreferences(prefs)
                 audioController.setSkipSilence(prefs.skipSilence)
                 audioController.setPreservePitch(prefs.preservePitch)
                 audioController.setPitchSemitones(prefs.pitchSemitones)
+                audioController.setCrossfadeSeconds(prefs.crossfadeSeconds)
             }
         }
     }
@@ -494,6 +560,7 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleTodayFard(prayer: PrayerName) {
+        recordFeatureUse(HomeFeatureKey.FARAIDI, throttleMs = 15_000L)
         val current = todayFardLog.value
         val updated = when (prayer) {
             PrayerName.FAJR -> current.copy(fajrDone = !current.fajrDone)
@@ -505,7 +572,49 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch {
             repository.saveDailyFard(updated)
+            repository.syncDailyWirdStreak(todayDateKey, yesterdayDateKey, fardDoneCount(updated))
             RaqeemWidgetUpdater.refreshAll(getApplication(), settings.value)
+        }
+    }
+
+    fun setPreAdhanMinutes(minutes: Int) {
+        viewModelScope.launch { repository.updatePreAdhanMinutes(minutes) }
+    }
+
+    fun setDailyQuranPageGoal(goalPages: Int) {
+        viewModelScope.launch { repository.updateDailyQuranPageGoal(goalPages) }
+    }
+
+    fun logDailyQuranPages(deltaPages: Int = 1) {
+        recordFeatureUse(HomeFeatureKey.QURAN, throttleMs = 15_000L)
+        viewModelScope.launch {
+            repository.logDailyQuranPages(
+                deltaPages = deltaPages,
+                todayKey = todayDateKey,
+                yesterdayKey = yesterdayDateKey,
+                fardDoneCount = fardDoneCount(todayFardLog.value)
+            )
+        }
+    }
+
+    fun toggleDailyAdhkarMorning() {
+        recordFeatureUse(HomeFeatureKey.ADHKAR, throttleMs = 15_000L)
+        viewModelScope.launch {
+            repository.toggleDailyAdhkarMorning(
+                todayKey = todayDateKey,
+                yesterdayKey = yesterdayDateKey,
+                fardDoneCount = fardDoneCount(todayFardLog.value)
+            )
+        }
+    }
+
+    fun toggleDailyAdhkarEvening() {
+        viewModelScope.launch {
+            repository.toggleDailyAdhkarEvening(
+                todayKey = todayDateKey,
+                yesterdayKey = yesterdayDateKey,
+                fardDoneCount = fardDoneCount(todayFardLog.value)
+            )
         }
     }
 
@@ -606,12 +715,59 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { repository.resetAppearanceDefaults() }
     }
 
+    fun setMushafPaperTheme(themeId: String) {
+        viewModelScope.launch { repository.updateMushafPaperTheme(themeId) }
+    }
+
+    fun setDuaPaperStyle(styleId: String) {
+        viewModelScope.launch { repository.updateDuaPaperStyle(styleId) }
+    }
+
+    fun saveActiveTasbeehState(presetId: String, count: Int, zahraStage: Int) {
+        viewModelScope.launch { repository.updateActiveTasbeehState(presetId, count, zahraStage) }
+    }
+
+    fun saveCustomRakaatPrayersJson(json: String) {
+        viewModelScope.launch { repository.updateCustomRakaatPrayersJson(json) }
+    }
+
+    fun editPersonalDhikr(entity: PersonalDhikrEntity, titleAr: String, textAr: String, targetCount: Int) {
+        viewModelScope.launch {
+            repository.savePersonalDhikr(
+                entity.copy(
+                    titleAr = titleAr.trim(),
+                    textAr = textAr.trim(),
+                    targetCount = targetCount.coerceIn(1, 10000)
+                )
+            )
+        }
+    }
+
+    suspend fun exportBackupJson(): String =
+        repository.exportLocalBackupJson(settings.value, audioStudioPrefs.value)
+
+    suspend fun inspectBackupJson(rawJson: String): Result<com.example.data.local.RaqeemBackupSummary> =
+        repository.inspectLocalBackupJson(rawJson)
+
+    suspend fun restoreBackupJson(rawJson: String): Result<com.example.data.local.RaqeemBackupSummary> {
+        val result = repository.restoreLocalBackupJson(rawJson, audioStudioStore)
+        if (result.isSuccess) {
+            _homeBlocksOverride.value = null
+            RaqeemWidgetUpdater.refreshAll(getApplication())
+        }
+        return result
+    }
+
     fun setAutoUpdateLocation(enabled: Boolean) {
         viewModelScope.launch { repository.updateAutoUpdateLocation(enabled) }
     }
 
     fun incrementDailyTasbeeh(delta: Int = 1) {
-        viewModelScope.launch { repository.incrementDailyTasbeeh(delta) }
+        recordFeatureUse(HomeFeatureKey.TASBEEH, throttleMs = 20_000L)
+        viewModelScope.launch {
+            repository.incrementDailyTasbeeh(delta)
+            repository.syncDailyWirdStreak(todayDateKey, yesterdayDateKey, fardDoneCount(todayFardLog.value))
+        }
     }
 
     fun resetDailyTasbeeh() {
@@ -709,6 +865,112 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         commitHomeBlocks(current)
     }
 
+    fun moveHomeBlockToTop(blockId: String) {
+        val current = currentBlocks().toMutableList()
+        val sheetIndices = current.mapIndexedNotNull { index, cfg ->
+            if (cfg.enabled && cfg.id != RaqeemBlockIds.PRAYER_HERO && cfg.id != RaqeemBlockIds.QUICK_ACTIONS) index else null
+        }
+        val posInSheet = sheetIndices.indexOfFirst { current[it].id == blockId }
+        if (posInSheet <= 0) return
+        val fromIdx = sheetIndices[posInSheet]
+        val toIdx = sheetIndices.first()
+        val item = current.removeAt(fromIdx)
+        current.add(toIdx, item)
+        commitHomeBlocks(current)
+    }
+
+    fun toggleHomeBlockPinned(blockId: String) {
+        val updated = currentBlocks().map { cfg ->
+            if (cfg.id == blockId) cfg.copy(pinned = !cfg.pinned) else cfg
+        }
+        commitHomeBlocks(updated)
+    }
+
+    fun restoreHomeBlocksSnapshot(snapshot: List<HomeBlockConfig>) {
+        commitHomeBlocks(snapshot)
+    }
+
+    fun applyHomeLayoutPreset(preset: HomeLayoutPreset) {
+        commitHomeBlocks(preset.buildLayout())
+        setSmartHomeOrderingEnabled(preset.enablesSmartOrdering)
+    }
+
+    fun setSmartHomeOrderingEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateSmartHomeOrderingEnabled(enabled)
+        }
+    }
+
+    fun dismissSmartHomeSuggestion(blockId: String) {
+        viewModelScope.launch {
+            repository.dismissSmartHomeSuggestion(blockId)
+        }
+    }
+
+    fun resetHomeUsageProfile() {
+        lastUsageRecordAtMs.clear()
+        viewModelScope.launch {
+            repository.resetHomeUsageProfile()
+        }
+    }
+
+    fun recordFeatureUse(
+        featureKey: HomeFeatureKey,
+        weight: Double = 1.0,
+        throttleMs: Long = 10_000L
+    ) {
+        recordRawFeatureUse(featureKey.id, weight, throttleMs)
+    }
+
+    fun recordBlockUse(
+        blockId: String,
+        weight: Double = 1.0,
+        throttleMs: Long = 15_000L
+    ) {
+        if (blockId.isBlank()) return
+        recordRawFeatureUse("block_$blockId", weight, throttleMs)
+    }
+
+    fun recordSubRouteVisit(route: SubRoute) {
+        val key = when (route) {
+            SubRoute.Quran, is SubRoute.SurahReader, is SubRoute.MushafReader -> HomeFeatureKey.QURAN
+            SubRoute.PrayerTimes -> HomeFeatureKey.PRAYER_TIMES
+            is SubRoute.Duas, is SubRoute.DuaReader -> HomeFeatureKey.DUAS
+            SubRoute.Tasbeeh -> HomeFeatureKey.TASBEEH
+            is SubRoute.AudioStudio -> HomeFeatureKey.AUDIO_STUDIO
+            SubRoute.RakaatCounter -> HomeFeatureKey.RAKAAT
+            SubRoute.Calendar -> HomeFeatureKey.CALENDAR
+            is SubRoute.Qibla -> HomeFeatureKey.QIBLA
+            SubRoute.Faraidi -> HomeFeatureKey.FARAIDI
+            SubRoute.Khatmah -> HomeFeatureKey.KHATMAH
+            is SubRoute.Adhkar -> HomeFeatureKey.ADHKAR
+            SubRoute.MediaGallery -> HomeFeatureKey.MEDIA
+            SubRoute.VisitorGuide, SubRoute.HajjPortal -> HomeFeatureKey.VISITOR_GUIDE
+            else -> null
+        }
+        if (key != null) {
+            recordFeatureUse(key, weight = 1.0, throttleMs = 8_000L)
+        }
+    }
+
+    private fun recordRawFeatureUse(featureId: String, weight: Double, throttleMs: Long) {
+        val nowMs = System.currentTimeMillis()
+        val prevMs = lastUsageRecordAtMs[featureId] ?: 0L
+        if (throttleMs > 0L && (nowMs - prevMs) < throttleMs) return
+        lastUsageRecordAtMs[featureId] = nowMs
+        val cal = Calendar.getInstance()
+        val epochDay = nowMs / 86_400_000L
+        val hour = cal.get(Calendar.HOUR_OF_DAY)
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.recordHomeFeatureUsage(
+                featureId = featureId,
+                nowEpochDay = epochDay,
+                hourOfDay = hour,
+                weight = weight
+            )
+        }
+    }
+
     fun resetHomeLayout() {
         commitHomeBlocks(RaqeemBlockCatalog.defaultHomeLayout())
     }
@@ -735,6 +997,7 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun incrementCustomBlockCounter(pluginId: String) {
+        recordBlockUse(pluginId, throttleMs = 20_000L)
         val updated = settings.value.customBlocks.map { p ->
             if (p.id == pluginId) p.copy(counterValue = p.counterValue + 1) else p
         }
@@ -749,6 +1012,7 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun incrementSalawat(delta: Int = 1) {
+        recordFeatureUse(HomeFeatureKey.SALAWAT, throttleMs = 20_000L)
         viewModelScope.launch { repository.incrementSalawat(delta) }
     }
 
@@ -998,6 +1262,48 @@ class RaqeemViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch(Dispatchers.IO) {
             audioStudioStore.removeTrackFromPlaylist(playlistId, trackId)
         }
+    }
+
+    fun updateAudioPlaylistDetails(playlistId: String, nameAr: String, descriptionAr: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            audioStudioStore.updatePlaylistDetails(playlistId, nameAr, descriptionAr)
+        }
+    }
+
+    fun duplicateAudioPlaylist(playlistId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            audioStudioStore.duplicatePlaylist(playlistId)
+        }
+    }
+
+    fun moveTrackInAudioPlaylist(playlistId: String, fromIndex: Int, toIndex: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            audioStudioStore.moveTrackInPlaylist(playlistId, fromIndex, toIndex)
+        }
+    }
+
+    fun addAudioBookmark(trackId: String, trackTitleAr: String, positionMs: Long, noteAr: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            audioStudioStore.addAudioBookmark(trackId, trackTitleAr, positionMs, noteAr)
+        }
+    }
+
+    fun deleteAudioBookmark(bookmarkId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            audioStudioStore.deleteAudioBookmark(bookmarkId)
+        }
+    }
+
+    fun setAudioCrossfadeSeconds(seconds: Int) {
+        audioController.setCrossfadeSeconds(seconds)
+        viewModelScope.launch(Dispatchers.IO) {
+            audioStudioStore.setCrossfadeSeconds(seconds)
+        }
+    }
+
+    fun playAudioTrackWithResume(track: AudioTrackItem, queue: List<AudioTrackItem> = listOf(track)) {
+        val savedPos = audioStudioPrefs.value.trackResumePositionsMs[track.id] ?: 0L
+        audioController.playTrack(track, queue, startPositionMs = savedPos)
     }
 
     override fun onCleared() {

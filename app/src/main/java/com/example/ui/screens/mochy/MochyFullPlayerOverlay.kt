@@ -58,6 +58,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -94,6 +95,10 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -218,7 +223,9 @@ private enum class PlayerUtilitySheet {
     STREAM_INFO,
     SLEEP_TIMER,
     SPEED_PITCH,
-    PLAYER_STUDIO
+    PLAYER_STUDIO,
+    AB_LOOP,
+    BOOKMARKS
 }
 
 @Immutable
@@ -292,6 +299,16 @@ fun MochyFullPlayerOverlay(
     onSelectTransportLayout: (MochyTransportLayout) -> Unit,
     onSelectBottomBarStyle: (MochyBottomBarStyle) -> Unit,
     onPlayHistoryTrack: (AudioTrackItem) -> Unit = {},
+    onSetAbPointA: (Long) -> Unit = {},
+    onSetAbPointB: (Long) -> Unit = {},
+    onNudgeAbPointA: (Long) -> Unit = {},
+    onNudgeAbPointB: (Long) -> Unit = {},
+    onSetAbTargetRepeats: (Int) -> Unit = {},
+    onClearAbLoop: () -> Unit = {},
+    onAddAudioBookmark: (String, String, Long, String) -> Unit = { _, _, _, _ -> },
+    onDeleteAudioBookmark: (String) -> Unit = {},
+    onOpenDuaReader: (String) -> Unit = {},
+    onOpenSurahReader: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -305,6 +322,7 @@ fun MochyFullPlayerOverlay(
     var activeSheet by remember { mutableStateOf(PlayerUtilitySheet.NONE) }
     var frontCard by remember { mutableStateOf(BottomStackCard.LYRICS) }
     var handleInteractionTick by remember { mutableIntStateOf(0) }
+    var isCarMode by remember { mutableStateOf(false) }
 
     // Anchor coordinates for the floating MochyExpandMenuOverlay rising from the rotating chevron
     var overlayOriginInRoot by remember { mutableStateOf(Offset.Zero) }
@@ -1114,6 +1132,155 @@ fun MochyFullPlayerOverlay(
                         }
                     }
 
+                    // Live Connection / Offline Badge + Active A-B Loop Banner + Compact Pro Tools Strip
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = if (metrics.isNarrowPhone) 18.dp else 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AudioConnectionStatusBanner(
+                            playbackState = audioState,
+                            onRetryNow = onTogglePauseResume
+                        )
+                        AbLoopActiveBanner(
+                            abLoop = audioState.abLoop,
+                            onOpenAbSheet = { activeSheet = PlayerUtilitySheet.AB_LOOP },
+                            onClearLoop = onClearAbLoop
+                        )
+                        // One-tap Pro Tools Row: Driving Mode, A-B Loop, Audio Bookmarks, and Open Reader
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                onClick = { isCarMode = true },
+                                shape = CircleShape,
+                                color = palette.pillFill,
+                                modifier = Modifier.testTag("player_quick_car_mode_btn")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DirectionsCar,
+                                        contentDescription = "وضع القيادة",
+                                        tint = palette.fgPrimary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "القيادة",
+                                        fontFamily = CairoFontFamily,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.fgPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            if (!currentTrack.isLiveStream) {
+                                Surface(
+                                    onClick = { activeSheet = PlayerUtilitySheet.AB_LOOP },
+                                    shape = CircleShape,
+                                    color = if (audioState.abLoop.isActive) palette.accent.copy(alpha = 0.28f) else palette.pillFill,
+                                    modifier = Modifier.testTag("player_quick_ab_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Repeat,
+                                            contentDescription = "تكرار مقطع A إلى B",
+                                            tint = if (audioState.abLoop.isActive) palette.accent else palette.fgPrimary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "A–B",
+                                            fontFamily = CairoFontFamily,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (audioState.abLoop.isActive) palette.accent else palette.fgPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                val trackBmCount = remember(studioPrefs.audioBookmarks, currentTrack.id) {
+                                    studioPrefs.audioBookmarks.count { it.trackId == currentTrack.id }
+                                }
+                                Surface(
+                                    onClick = { activeSheet = PlayerUtilitySheet.BOOKMARKS },
+                                    shape = CircleShape,
+                                    color = if (trackBmCount > 0) palette.accent.copy(alpha = 0.24f) else palette.pillFill,
+                                    modifier = Modifier.testTag("player_quick_bookmarks_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Bookmarks,
+                                            contentDescription = "العلامات الزمنية",
+                                            tint = if (trackBmCount > 0) palette.accent else palette.fgPrimary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = if (trackBmCount > 0) "علامة (${toArabicDigits(trackBmCount)})" else "علامة",
+                                            fontFamily = CairoFontFamily,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (trackBmCount > 0) palette.accent else palette.fgPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            if (currentTrack.duaId != null || currentTrack.surahNumber != null) {
+                                Surface(
+                                    onClick = {
+                                        val duaId = currentTrack.duaId
+                                        val surahNum = currentTrack.surahNumber
+                                        if (duaId != null) {
+                                            onOpenDuaReader(duaId)
+                                        } else if (surahNum != null) {
+                                            onOpenSurahReader(surahNum)
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                    color = palette.accent.copy(alpha = 0.24f),
+                                    modifier = Modifier.testTag("player_quick_open_reader_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MenuBook,
+                                            contentDescription = "فتح النص الكامل",
+                                            tint = palette.accent,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "النص",
+                                            fontFamily = CairoFontFamily,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.accent,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Shared Real Isolated SeekBar across PLAYER, LYRICS, and QUEUE
                     IsolatedMochySeekBar(
                         style = studioPrefs.seekBarStyle,
@@ -1307,7 +1474,20 @@ fun MochyFullPlayerOverlay(
                         activeSheet = PlayerUtilitySheet.NONE
                         onStartRadio(currentTrack)
                     },
-                    onOpenStreamInfo = { activeSheet = PlayerUtilitySheet.STREAM_INFO }
+                    onOpenStreamInfo = { activeSheet = PlayerUtilitySheet.STREAM_INFO },
+                    onOpenCarMode = {
+                        activeSheet = PlayerUtilitySheet.NONE
+                        isCarMode = true
+                    },
+                    onOpenAbLoop = { activeSheet = PlayerUtilitySheet.AB_LOOP },
+                    onOpenBookmarks = { activeSheet = PlayerUtilitySheet.BOOKMARKS },
+                    onOpenReader = if (currentTrack.duaId != null || currentTrack.surahNumber != null) {
+                        {
+                            activeSheet = PlayerUtilitySheet.NONE
+                            currentTrack.duaId?.let(onOpenDuaReader)
+                                ?: currentTrack.surahNumber?.let(onOpenSurahReader)
+                        }
+                    } else null
                 )
             }
 
@@ -1367,6 +1547,74 @@ fun MochyFullPlayerOverlay(
                         onSelectBottomBarStyle = onSelectBottomBarStyle
                     )
                 }
+
+                PlayerUtilitySheet.AB_LOOP -> {
+                    val liveTimeline by timelineFlow.collectAsStateWithLifecycle()
+                    MochyAbLoopSheet(
+                        abLoop = audioState.abLoop,
+                        timeline = liveTimeline,
+                        onSetPointA = onSetAbPointA,
+                        onSetPointB = onSetAbPointB,
+                        onNudgePointA = onNudgeAbPointA,
+                        onNudgePointB = onNudgeAbPointB,
+                        onSetTargetRepeats = onSetAbTargetRepeats,
+                        onClear = onClearAbLoop,
+                        onDismiss = { activeSheet = PlayerUtilitySheet.NONE }
+                    )
+                }
+
+                PlayerUtilitySheet.BOOKMARKS -> {
+                    val liveTimeline by timelineFlow.collectAsStateWithLifecycle()
+                    MochyAudioBookmarksSheet(
+                        currentTrack = currentTrack,
+                        currentPositionMs = liveTimeline.positionMs,
+                        bookmarks = studioPrefs.audioBookmarks,
+                        onAddBookmark = onAddAudioBookmark,
+                        onJumpToBookmark = { bm ->
+                            if (bm.trackId == currentTrack.id) {
+                                onSeekTo(bm.positionMs)
+                            } else {
+                                val existingIdx = queue.tracks.indexOfFirst { it.id == bm.trackId }
+                                if (existingIdx >= 0) {
+                                    onPlayQueueIndex(existingIdx)
+                                }
+                                onSeekTo(bm.positionMs)
+                            }
+                        },
+                        onDeleteBookmark = onDeleteAudioBookmark,
+                        onDismiss = { activeSheet = PlayerUtilitySheet.NONE }
+                    )
+                }
+            }
+
+            // LAYER 7: Full-Screen Distraction-Free Car / Driving Mode Overlay
+            AnimatedVisibility(
+                visible = isCarMode,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(150)),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                val liveTimeline by timelineFlow.collectAsStateWithLifecycle()
+                MochyCarDrivingModeOverlay(
+                    track = currentTrack,
+                    playbackState = audioState,
+                    timeline = liveTimeline,
+                    isFavorite = isFavorite,
+                    hasNext = queue.tracks.size > 1,
+                    hasPrevious = queue.tracks.size > 1 || liveTimeline.positionMs > 4_000L,
+                    onTogglePlayPause = onTogglePauseResume,
+                    onNext = onNextTrack,
+                    onPrevious = onPreviousTrack,
+                    onSeekRelativeMs = onSeekByDeltaMs,
+                    onToggleFavorite = { onToggleFavorite(currentTrack) },
+                    onOpenReader = if (currentTrack.duaId != null || currentTrack.surahNumber != null) {
+                        {
+                            currentTrack.duaId?.let(onOpenDuaReader)
+                                ?: currentTrack.surahNumber?.let(onOpenSurahReader)
+                        }
+                    } else null,
+                    onExit = { isCarMode = false }
+                )
             }
         }
     }
@@ -2185,7 +2433,11 @@ private fun MochyExpandMenuOverlay(
     onOpenPlayerStudio: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onStartRadio: () -> Unit,
-    onOpenStreamInfo: () -> Unit
+    onOpenStreamInfo: () -> Unit,
+    onOpenCarMode: () -> Unit = {},
+    onOpenAbLoop: () -> Unit = {},
+    onOpenBookmarks: () -> Unit = {},
+    onOpenReader: (() -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -2201,25 +2453,57 @@ private fun MochyExpandMenuOverlay(
         }
     }
 
-    val sheetActions = listOf(
-        ExpandBubbleAction("معلومات المقطع والصوت", Icons.Filled.Info, onClick = onOpenStreamInfo),
-        ExpandBubbleAction("بدء راديو مشابه", Icons.Filled.Radio, onClick = onStartRadio),
-        ExpandBubbleAction("إضافة لقائمة تشغيل", Icons.AutoMirrored.Filled.PlaylistAdd, onClick = onAddToPlaylist),
-        ExpandBubbleAction("مختبر الصوت والمعادل", Icons.Filled.GraphicEq, onClick = onOpenAudioLab),
-        ExpandBubbleAction(
-            label = "مؤقت النوم",
-            icon = Icons.Filled.Bedtime,
-            highlighted = audioState.sleepTimerMinutes > 0 || audioState.sleepAtEndOfTrack,
-            onClick = onOpenSleepTimer
-        ),
-        ExpandBubbleAction(
-            label = "السرعة وطبقة الصوت",
-            icon = Icons.Filled.Speed,
-            highlighted = abs(audioState.playbackSpeed - 1.0f) > 0.01f || abs(audioState.pitchSemitones) > 0.05f,
-            onClick = onOpenSpeedPitch
-        ),
-        ExpandBubbleAction("تخصيص المشغّل", Icons.Filled.Palette, onClick = onOpenPlayerStudio)
-    )
+    val sheetActions = buildList {
+        add(ExpandBubbleAction("وضع القيادة الآمن", Icons.Rounded.DirectionsCar, onClick = onOpenCarMode))
+        if (!track.isLiveStream) {
+            add(
+                ExpandBubbleAction(
+                    label = "تكرار مقطع محدد (A–B)",
+                    icon = Icons.Rounded.Repeat,
+                    highlighted = audioState.abLoop.isActive,
+                    onClick = onOpenAbLoop
+                )
+            )
+            add(
+                ExpandBubbleAction(
+                    label = "العلامات الزمنية والملاحظات",
+                    icon = Icons.Rounded.Bookmarks,
+                    onClick = onOpenBookmarks
+                )
+            )
+        }
+        if (onOpenReader != null) {
+            add(
+                ExpandBubbleAction(
+                    label = if (track.duaId != null) "فتح نص الدعاء الكامل" else "فتح نص السورة في المصحف",
+                    icon = Icons.Rounded.MenuBook,
+                    highlighted = true,
+                    onClick = onOpenReader
+                )
+            )
+        }
+        add(ExpandBubbleAction("معلومات المقطع والصوت", Icons.Filled.Info, onClick = onOpenStreamInfo))
+        add(ExpandBubbleAction("بدء راديو مشابه", Icons.Filled.Radio, onClick = onStartRadio))
+        add(ExpandBubbleAction("إضافة لقائمة تشغيل", Icons.AutoMirrored.Filled.PlaylistAdd, onClick = onAddToPlaylist))
+        add(ExpandBubbleAction("مختبر الصوت والمعادل", Icons.Filled.GraphicEq, onClick = onOpenAudioLab))
+        add(
+            ExpandBubbleAction(
+                label = "مؤقت النوم",
+                icon = Icons.Filled.Bedtime,
+                highlighted = audioState.sleepTimerMinutes > 0 || audioState.sleepAtEndOfTrack,
+                onClick = onOpenSleepTimer
+            )
+        )
+        add(
+            ExpandBubbleAction(
+                label = "السرعة وطبقة الصوت",
+                icon = Icons.Filled.Speed,
+                highlighted = abs(audioState.playbackSpeed - 1.0f) > 0.01f || abs(audioState.pitchSemitones) > 0.05f,
+                onClick = onOpenSpeedPitch
+            )
+        )
+        add(ExpandBubbleAction("تخصيص المشغّل", Icons.Filled.Palette, onClick = onOpenPlayerStudio))
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Soft backdrop dim scrim (tap anywhere outside to dismiss)

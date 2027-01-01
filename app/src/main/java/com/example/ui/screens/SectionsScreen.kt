@@ -807,13 +807,14 @@ private fun MushafBentoBanner(
     onOpenMushaf: () -> Unit,
     onOpenQuranIndex: () -> Unit
 ) {
+    val activePalette = com.example.ui.theme.LocalPaletteStyle.current
     val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(24.dp)
     Surface(
         onClick = onOpenMushaf,
         interactionSource = interactionSource,
         shape = shape,
-        color = EmeraldDeep,
+        color = activePalette.heroDeep,
         shadowElevation = 4.dp,
         modifier = Modifier
             .fillMaxWidth()
@@ -834,9 +835,9 @@ private fun MushafBentoBanner(
                     .background(
                         Brush.horizontalGradient(
                             colorStops = arrayOf(
-                                0.0f to Color(0xF0031B15),
-                                0.58f to Color(0xD204251D),
-                                1.0f to Color(0x8804251D)
+                                0.0f to activePalette.heroDeep.copy(alpha = 0.94f),
+                                0.58f to activePalette.heroDeep.copy(alpha = 0.82f),
+                                1.0f to activePalette.heroMid.copy(alpha = 0.56f)
                             )
                         )
                     )
@@ -856,7 +857,7 @@ private fun MushafBentoBanner(
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(Color(0xB805241C))
+                            .background(activePalette.heroDeep.copy(alpha = 0.76f))
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(

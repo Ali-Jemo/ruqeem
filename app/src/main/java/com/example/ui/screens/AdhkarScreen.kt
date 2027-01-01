@@ -23,9 +23,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Refresh
@@ -39,7 +41,6 @@ import androidx.compose.material3.Icon
 import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
 import com.example.ui.components.RaqeemGlassTextField as OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
@@ -62,11 +63,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.local.OfflineQuranStore
 import com.example.data.local.PersonalDhikrEntity
 import com.example.data.seed.AdhkarAndSeasonsCatalog
 import com.example.domain.DhikrCategory
-import com.example.domain.UiSurfaceStyle
 import com.example.domain.toArabicDigits
 import com.example.ui.components.RaqeemSubScreenTopBar
 import com.example.ui.components.SoftNeumorphCard
@@ -75,6 +74,7 @@ import com.example.ui.components.softNeumorphCircle
 import com.example.ui.components.softNeumorphInset
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalUiSurfaceStyle
+import java.util.Calendar
 
 @Composable
 fun AdhkarScreen(
@@ -85,7 +85,8 @@ fun AdhkarScreen(
     onToggleFavoriteDhikr: (String) -> Unit,
     onAddPersonalDhikr: (String, String, Int) -> Unit,
     onUpdatePersonalDhikrCount: (PersonalDhikrEntity, Int) -> Unit,
-    onDeletePersonalDhikr: (Int) -> Unit
+    onDeletePersonalDhikr: (Int) -> Unit,
+    onEditPersonalDhikr: ((PersonalDhikrEntity, String, String, Int) -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
 
@@ -98,23 +99,31 @@ fun AdhkarScreen(
     var searchQuery by remember { mutableStateOf("") }
     val sessionCounts = remember { mutableStateMapOf<String, Int>() }
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingPersonalDhikr by remember { mutableStateOf<PersonalDhikrEntity?>(null) }
 
-    val normalizedDhikrIndex = remember {
-        AdhkarAndSeasonsCatalog.allAdhkar.associate { d ->
-            d.id to OfflineQuranStore.normalizeArabicForSearch("${d.titleAr} ${d.textAr} ${d.virtueAr} ${d.category.titleAr}")
+    val recommendedCategoryInfo = remember {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        when (hour) {
+            in 4..11 -> Triple(DhikrCategory.MORNING, "وقت أذكار الصباح الآن", "ابدأ يومك بحصن الأذكار المباركة")
+            in 15..20 -> Triple(DhikrCategory.EVENING, "وقت أذكار المساء الآن", "سكنٌ وطمأنينة مع دخول المساء")
+            in 21..23, in 0..3 -> Triple(DhikrCategory.SLEEP, "أذكار النوم والسكينة", "اختم يومك بذكر الله والاطمئنان")
+            else -> Triple(DhikrCategory.RELIEF, "أذكار الفرج والرزق", "أوراد لطمأنينة القلب وتيسير الأمور")
         }
     }
 
     val filteredAdhkar = remember(selectedCategory, searchQuery) {
-        val normQuery = OfflineQuranStore.normalizeArabicForSearch(searchQuery)
-        val tokens = if (normQuery.isEmpty()) emptyList() else normQuery.split(' ').filter { it.isNotEmpty() }
+        val q = searchQuery.trim()
         AdhkarAndSeasonsCatalog.allAdhkar.filter { dhikr ->
-            val matchCat = selectedCategory == null || dhikr.category == selectedCategory
-            val matchQuery = tokens.isEmpty() ||
-                (normalizedDhikrIndex[dhikr.id]?.let { hay -> tokens.all { hay.contains(it) } } == true)
-            matchCat && matchQuery
+            val matchesCat = selectedCategory == null || dhikr.category == selectedCategory
+            val matchesQuery = q.isEmpty() ||
+                dhikr.titleAr.contains(q, ignoreCase = true) ||
+                dhikr.textAr.contains(q, ignoreCase = true) ||
+                dhikr.virtueAr.contains(q, ignoreCase = true)
+            matchesCat && matchesQuery
         }
     }
+    val completedInView = filteredAdhkar.count { (sessionCounts[it.id] ?: 0) >= it.targetCount }
+    val hasAnyCountInView = filteredAdhkar.any { (sessionCounts[it.id] ?: 0) > 0 }
 
     val adhkarMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
     Scaffold(
@@ -122,7 +131,7 @@ fun AdhkarScreen(
         topBar = {
             RaqeemSubScreenTopBar(
                 title = if (selectedTab == 0) "الأذكار اليومية" else "أذكاري الخاصة",
-                subtitle = "حصن المؤمن • ${toArabicDigits(AdhkarAndSeasonsCatalog.allAdhkar.size)} ذكراً مأثوراً",
+                subtitle = "حصن المؤمن بالذكر والتسبيح (${toArabicDigits(AdhkarAndSeasonsCatalog.allAdhkar.size)} ذكراً)",
                 onBack = onBack
             )
         },
@@ -157,14 +166,14 @@ fun AdhkarScreen(
                         wellColor = wellColor,
                         isDark = isDark,
                         style = LocalUiSurfaceStyle.current,
-                                primaryAccent = MaterialTheme.colorScheme.primary,
-                                secondaryAccent = MaterialTheme.colorScheme.secondary
+                        primaryAccent = MaterialTheme.colorScheme.primary,
+                        secondaryAccent = MaterialTheme.colorScheme.secondary
                     )
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 listOf(
-                    Triple(0, "الأذكار المأثورة (${toArabicDigits(filteredAdhkar.size)})", "adhkar_tab_catalog"),
+                    Triple(0, "الأذكار المأثورة", "adhkar_tab_catalog"),
                     Triple(1, "أذكاري (${toArabicDigits(personalAdhkar.size)})", "adhkar_tab_personal")
                 ).forEach { (idx, label, tag) ->
                     val selected = selectedTab == idx
@@ -182,8 +191,8 @@ fun AdhkarScreen(
                                         isDark = isDark,
                                         accentRim = MaterialTheme.colorScheme.primary,
                                         style = LocalUiSurfaceStyle.current,
-                                primaryAccent = MaterialTheme.colorScheme.primary,
-                                secondaryAccent = MaterialTheme.colorScheme.secondary
+                                        primaryAccent = MaterialTheme.colorScheme.primary,
+                                        secondaryAccent = MaterialTheme.colorScheme.secondary
                                     )
                                 } else {
                                     Modifier
@@ -204,40 +213,25 @@ fun AdhkarScreen(
             }
 
             if (selectedTab == 0) {
+                // Live Search Bar
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("ابحث في الأذكار (الصباح، السفر، الرزق، الشفاء...)") },
-                    leadingIcon = {
-                        Icon(Icons.Filled.Search, contentDescription = "بحث", tint = MaterialTheme.colorScheme.primary)
-                    },
+                    placeholder = { Text("ابحث في الأذكار والفضائل...") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = "مسح")
+                                Icon(Icons.Filled.Close, contentDescription = "مسح البحث")
                             }
                         }
                     },
                     singleLine = true,
-                    shape = CircleShape,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                        unfocusedBorderColor = Color.Transparent
-                    ),
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 700.dp)
-                        .padding(horizontal = 16.dp, vertical = 2.dp)
-                        .softNeumorphInset(
-                            cornerRadius = 28.dp,
-                            wellColor = wellColor,
-                            isDark = isDark,
-                            style = LocalUiSurfaceStyle.current,
-                            primaryAccent = MaterialTheme.colorScheme.primary,
-                            secondaryAccent = MaterialTheme.colorScheme.secondary
-                        )
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
                         .testTag("adhkar_search_input")
                 )
 
@@ -250,14 +244,15 @@ fun AdhkarScreen(
                 ) {
                     item {
                         AdhkarCategoryChip(
-                            label = "الكل",
+                            label = "الكل (${toArabicDigits(AdhkarAndSeasonsCatalog.allAdhkar.size)})",
                             selected = selectedCategory == null,
                             onClick = { selectedCategory = null }
                         )
                     }
                     items(DhikrCategory.entries) { cat ->
+                        val catCount = AdhkarAndSeasonsCatalog.allAdhkar.count { it.category == cat }
                         AdhkarCategoryChip(
-                            label = cat.titleAr,
+                            label = "${cat.titleAr} (${toArabicDigits(catCount)})",
                             selected = selectedCategory == cat,
                             onClick = { selectedCategory = cat }
                         )
@@ -268,9 +263,111 @@ fun AdhkarScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .widthIn(max = 700.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // Smart Time-of-Day Recommendation Banner
+                    val (recCat, recTitle, recSubtitle) = recommendedCategoryInfo
+                    if (selectedCategory != recCat && searchQuery.isBlank()) {
+                        item(key = "time_recommendation_banner") {
+                            SoftNeumorphCard(
+                                onClick = { selectedCategory = recCat },
+                                cornerRadius = 20.dp,
+                                surfaceColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                accentRim = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("adhkar_time_recommendation")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.AutoAwesome,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(19.dp)
+                                            )
+                                        }
+                                        Column {
+                                            Text(
+                                                text = recTitle,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                text = recSubtitle,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primary
+                                    ) {
+                                        Text(
+                                            text = "افتح",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Category Progress & Quick Reset Strip
+                    if (filteredAdhkar.isNotEmpty()) {
+                        item(key = "category_progress_strip") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "المنجز في هذا القسم: ${toArabicDigits(completedInView)} من ${toArabicDigits(filteredAdhkar.size)}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (hasAnyCountInView) {
+                                    TextButton(
+                                        onClick = {
+                                            filteredAdhkar.forEach { sessionCounts.remove(it.id) }
+                                        },
+                                        modifier = Modifier.testTag("adhkar_reset_section_btn")
+                                    ) {
+                                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("تصفير القسم")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     items(filteredAdhkar, key = { it.id }) { dhikr ->
                         val count = sessionCounts[dhikr.id] ?: 0
                         val completed = count >= dhikr.targetCount
@@ -426,8 +523,8 @@ fun AdhkarScreen(
                                         isDark = isDark,
                                         accentRim = MaterialTheme.colorScheme.primary,
                                         style = LocalUiSurfaceStyle.current,
-                                primaryAccent = MaterialTheme.colorScheme.primary,
-                                secondaryAccent = MaterialTheme.colorScheme.secondary
+                                        primaryAccent = MaterialTheme.colorScheme.primary,
+                                        secondaryAccent = MaterialTheme.colorScheme.secondary
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -488,9 +585,22 @@ fun AdhkarScreen(
                                             text = item.titleAr,
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.weight(1f)
                                         )
                                         Row {
+                                            if (onEditPersonalDhikr != null) {
+                                                IconButton(
+                                                    onClick = { editingPersonalDhikr = item },
+                                                    modifier = Modifier.testTag("edit_personal_dhikr_${item.id}")
+                                                ) {
+                                                    Icon(
+                                                        Icons.Filled.Edit,
+                                                        contentDescription = "تعديل الذكر",
+                                                        tint = MaterialTheme.colorScheme.primary
+                                                    )
+                                                }
+                                            }
                                             IconButton(onClick = { onUpdatePersonalDhikrCount(item, 0) }) {
                                                 Icon(Icons.Filled.Refresh, contentDescription = "تصفير")
                                             }
@@ -582,6 +692,60 @@ fun AdhkarScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showAddDialog = false }) { Text("إلغاء") }
+            }
+        )
+    }
+
+    editingPersonalDhikr?.let { targetItem ->
+        var title by remember(targetItem.id) { mutableStateOf(targetItem.titleAr) }
+        var text by remember(targetItem.id) { mutableStateOf(targetItem.textAr) }
+        var target by remember(targetItem.id) { mutableStateOf(targetItem.targetCount.toString()) }
+
+        AlertDialog(
+            onDismissRequest = { editingPersonalDhikr = null },
+            title = { Text("تعديل الذكر الخاص") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("عنوان الذكر") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        label = { Text("نص الذكر أو الورد") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = target,
+                        onValueChange = { target = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("عدد التكرار المطلوب") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (title.isNotBlank() && text.isNotBlank()) {
+                            onEditPersonalDhikr?.invoke(
+                                targetItem,
+                                title.trim(),
+                                text.trim(),
+                                (target.toIntOrNull() ?: targetItem.targetCount).coerceAtLeast(1)
+                            )
+                            editingPersonalDhikr = null
+                        }
+                    }
+                ) { Text("حفظ التعديل") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingPersonalDhikr = null }) { Text("إلغاء") }
             }
         )
     }

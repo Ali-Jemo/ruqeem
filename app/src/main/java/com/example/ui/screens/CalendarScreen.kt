@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -83,10 +85,9 @@ import com.example.ui.components.islamicLatticeBackground
 import com.example.ui.components.softNeumorphBevel
 import com.example.ui.components.softNeumorphInset
 import com.example.ui.theme.AmiriFontFamily
-import com.example.ui.theme.EmeraldDeep
-import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.GoldAntique
 import com.example.ui.theme.GoldLight
+import com.example.ui.theme.LocalPaletteStyle
 import com.example.ui.theme.LocalUiSurfaceStyle
 import java.util.Calendar
 import kotlin.math.abs
@@ -126,7 +127,8 @@ private data class DualCalendarCell(
 fun CalendarScreen(
     prayerState: LivePrayerUiState,
     onBack: () -> Unit,
-    onHijriOffsetChange: (Int) -> Unit
+    onHijriOffsetChange: (Int) -> Unit,
+    onOpenPrayerTimes: () -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
@@ -145,6 +147,9 @@ fun CalendarScreen(
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var primaryMode by remember { mutableStateOf(AlmanacPrimaryCalendar.HIJRI) }
+    var monthNavDirection by remember { mutableIntStateOf(1) }
+    var showMonthJumpDialog by remember { mutableStateOf(false) }
+    var occasionFilter by remember { mutableStateOf("all") } // all | joyous | solemn | white
 
     // Browsed month state for Hijri-primary and Gregorian-primary modes
     var displayHYear by remember(prayerState.hijriDate.year) { mutableIntStateOf(prayerState.hijriDate.year) }
@@ -232,11 +237,25 @@ fun CalendarScreen(
     }
 
     // Gather all occasions visible inside the currently displayed month (works in both Hijri & Gregorian mode!)
-    val displayedOccasions = remember(gridData) {
-        gridData.cells.mapNotNull { cell ->
+    val displayedOccasions = remember(gridData, occasionFilter) {
+        val raw = gridData.cells.mapNotNull { cell ->
             val occs = HijriCalendarEngine.occasionsForDay(cell.hijriMonth, cell.hijriDay)
             occs.map { occ -> cell to occ }
         }.flatten()
+        when (occasionFilter) {
+            "joyous" -> raw.filter { it.second.isJoyous }
+            "solemn" -> raw.filter { !it.second.isJoyous }
+            "white" -> gridData.cells.filter { it.isWhiteDay }.map { cell ->
+                cell to IslamicOccasion(
+                    hijriMonth = cell.hijriMonth,
+                    hijriDay = cell.hijriDay,
+                    titleAr = "الأيام البيض (${toArabicDigits(cell.hijriDay)})",
+                    descriptionAr = "يُستحب صيام الأيام البيض ١٣ و١٤ و١٥ من كل شهر هجري.",
+                    isJoyous = true
+                )
+            }
+            else -> raw
+        }
     }
 
     Scaffold(
@@ -440,7 +459,7 @@ fun CalendarScreen(
                                     }
                                 }
 
-                                // Month Navigation Row with Dual Primary + Counterpart Month Span
+                                // Month Navigation Row with Dual Primary + Counterpart Month Span (48dp touch targets + quick jump)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -448,6 +467,7 @@ fun CalendarScreen(
                                 ) {
                                     IconButton(
                                         onClick = {
+                                            monthNavDirection = -1
                                             if (primaryMode == AlmanacPrimaryCalendar.HIJRI) {
                                                 if (displayHMonth == 1) {
                                                     displayHMonth = 12
@@ -464,31 +484,44 @@ fun CalendarScreen(
                                                 }
                                             }
                                         },
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(wellColor)
-                                            .testTag("prev_hijri_month")
+                                        modifier = Modifier.testTag("prev_hijri_month")
                                     ) {
-                                        Icon(
-                                            Icons.Filled.ChevronRight,
-                                            contentDescription = "الشهر السابق",
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(CircleShape)
+                                                .background(wellColor),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.ChevronRight,
+                                                contentDescription = "الشهر السابق",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                     }
 
                                     AnimatedContent(
                                         targetState = gridData.primaryTitleAr to gridData.secondarySpanAr,
-                                        transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+                                        transitionSpec = {
+                                            val dir = monthNavDirection
+                                            (fadeIn(tween(180)) + slideInHorizontally(tween(180)) { w -> if (dir > 0) -w / 5 else w / 5 }) togetherWith
+                                                (fadeOut(tween(130)) + slideOutHorizontally(tween(130)) { w -> if (dir > 0) w / 5 else -w / 5 })
+                                        },
                                         label = "month_header_anim",
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { showMonthJumpDialog = true }
+                                            .padding(vertical = 4.dp)
+                                            .testTag("calendar_month_jump_trigger")
                                     ) { (primaryTitle, secondarySpan) ->
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
                                             Text(
-                                                text = primaryTitle,
+                                                text = "$primaryTitle ▾",
                                                 style = MaterialTheme.typography.headlineSmall.copy(
                                                     fontFamily = AmiriFontFamily,
                                                     fontSize = 24.sp
@@ -512,6 +545,7 @@ fun CalendarScreen(
 
                                     IconButton(
                                         onClick = {
+                                            monthNavDirection = 1
                                             if (primaryMode == AlmanacPrimaryCalendar.HIJRI) {
                                                 if (displayHMonth == 12) {
                                                     displayHMonth = 1
@@ -528,17 +562,21 @@ fun CalendarScreen(
                                                 }
                                             }
                                         },
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(wellColor)
-                                            .testTag("next_hijri_month")
+                                        modifier = Modifier.testTag("next_hijri_month")
                                     ) {
-                                        Icon(
-                                            Icons.Filled.ChevronLeft,
-                                            contentDescription = "الشهر التالي",
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(CircleShape)
+                                                .background(wellColor),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.ChevronLeft,
+                                                contentDescription = "الشهر التالي",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                     }
                                 }
 
@@ -547,7 +585,7 @@ fun CalendarScreen(
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                                 )
 
-                                // Weekday Headers (Sat -> Fri, Friday emphasized in Emerald)
+                                // Weekday Headers (Sat -> Fri, Friday emphasized in Primary)
                                 val headers = listOf("سبت", "أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة")
                                 Row(modifier = Modifier.fillMaxWidth()) {
                                     headers.forEachIndexed { i, day ->
@@ -562,30 +600,40 @@ fun CalendarScreen(
                                     }
                                 }
 
-                                // Dual-Date Calendar Grid Cells (tappable, rich micro-indicators)
-                                val totalCells = gridData.startCol + gridData.cells.size
-                                val numRows = (totalCells + 6) / 7
-                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    for (row in 0 until numRows) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            for (col in 0 until 7) {
-                                                val idx = row * 7 + col - gridData.startCol
-                                                val cell = gridData.cells.getOrNull(idx)
-                                                if (cell != null) {
-                                                    DualDateCellView(
-                                                        cell = cell,
-                                                        primaryMode = primaryMode,
-                                                        isSelected = cell.julianDay == selectedJd,
-                                                        wellColor = wellColor,
-                                                        isDark = isDark,
-                                                        onClick = { selectedJd = cell.julianDay },
-                                                        modifier = Modifier.weight(1f)
-                                                    )
-                                                } else {
-                                                    Spacer(modifier = Modifier.weight(1f))
+                                // Dual-Date Calendar Grid Cells with Directional Slide Transition
+                                AnimatedContent(
+                                    targetState = gridData,
+                                    transitionSpec = {
+                                        val dir = monthNavDirection
+                                        (fadeIn(tween(180)) + slideInHorizontally(tween(180)) { w -> if (dir > 0) -w / 6 else w / 6 }) togetherWith
+                                            (fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { w -> if (dir > 0) w / 6 else -w / 6 })
+                                    },
+                                    label = "calendar_grid_slide"
+                                ) { currentGrid ->
+                                    val totalCells = currentGrid.startCol + currentGrid.cells.size
+                                    val numRows = (totalCells + 6) / 7
+                                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        for (row in 0 until numRows) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                for (col in 0 until 7) {
+                                                    val idx = row * 7 + col - currentGrid.startCol
+                                                    val cell = currentGrid.cells.getOrNull(idx)
+                                                    if (cell != null) {
+                                                        DualDateCellView(
+                                                            cell = cell,
+                                                            primaryMode = primaryMode,
+                                                            isSelected = cell.julianDay == selectedJd,
+                                                            wellColor = wellColor,
+                                                            isDark = isDark,
+                                                            onClick = { selectedJd = cell.julianDay },
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                    } else {
+                                                        Spacer(modifier = Modifier.weight(1f))
+                                                    }
                                                 }
                                             }
                                         }
@@ -600,7 +648,7 @@ fun CalendarScreen(
                                     horizontalArrangement = Arrangement.SpaceEvenly,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    CalendarLegendDot(color = EmeraldPrimary, label = "اليوم / ولادة")
+                                    CalendarLegendDot(color = MaterialTheme.colorScheme.primary, label = "اليوم / ولادة")
                                     CalendarLegendDot(color = GoldAntique, label = "الأيام البيض")
                                     CalendarLegendDot(color = Color(0xFFD97706), label = "مناسبة")
                                 }
@@ -678,13 +726,44 @@ fun CalendarScreen(
                             asrMin = selectedDayTimings.asrMinutes,
                             maghribMin = selectedDayTimings.maghribMinutes,
                             ishaMin = selectedDayTimings.ishaMinutes,
-                            isDark = isDark
+                            isDark = isDark,
+                            onOpenPrayerTimes = onOpenPrayerTimes
                         )
                     }
 
-                    // 4. MONTHLY ISLAMIC OCCASIONS WITH PAIRED GREGORIAN DATES
+                    // 4. MONTHLY ISLAMIC OCCASIONS WITH FILTER CHIPS
                     item(key = "occasions_header", contentType = "section_header") {
-                        IslamicSectionHeader(title = "مناسبات ${gridData.primaryTitleAr}")
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            IslamicSectionHeader(title = "مناسبات ${gridData.primaryTitleAr}")
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                val filters = listOf(
+                                    "all" to "الكل",
+                                    "joyous" to "أفراح ومواليد",
+                                    "solemn" to "أحزان وشهادات",
+                                    "white" to "الأيام البيض"
+                                )
+                                items(filters, key = { it.first }) { (key, label) ->
+                                    val selected = occasionFilter == key
+                                    Surface(
+                                        onClick = { occasionFilter = key },
+                                        shape = CircleShape,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                        modifier = Modifier.testTag("calendar_occ_filter_$key")
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     if (displayedOccasions.isEmpty()) {
@@ -694,7 +773,7 @@ fun CalendarScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "لا توجد مناسبات دينية مسجّلة خلال هذا الشهر — يمكنك تصفّح الأشهر الأخرى أو الضغط على أي يوم لعرض مواقيته.",
+                                    text = "لا توجد مناسبات مطابقة للتصفية الحالية خلال هذا الشهر — يمكنك تغيير الفلتر أو تصفّح الأشهر الأخرى.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(16.dp)
@@ -710,7 +789,7 @@ fun CalendarScreen(
                             val isSelectedOcc = cell.julianDay == selectedJd
                             val gMonthName = HijriCalendarEngine.gregorianMonthsAr.getOrElse(cell.gregMonth - 1) { "" }
                             val hMonthName = HijriCalendarEngine.hijriMonthsAr.getOrElse(cell.hijriMonth - 1) { "" }
-                            val accent = if (occ.isJoyous) EmeraldPrimary else Color(0xFFD97706)
+                            val accent = if (occ.isJoyous) MaterialTheme.colorScheme.primary else Color(0xFFD97706)
 
                             SoftNeumorphCard(
                                 onClick = { selectedJd = cell.julianDay },
@@ -807,6 +886,92 @@ fun CalendarScreen(
                 )
             }
         }
+    }
+
+    if (showMonthJumpDialog) {
+        val isHijriMode = primaryMode == AlmanacPrimaryCalendar.HIJRI
+        var pickerYear by remember(showMonthJumpDialog, primaryMode) {
+            mutableIntStateOf(if (isHijriMode) displayHYear else displayGYear)
+        }
+        val monthNames = if (isHijriMode) HijriCalendarEngine.hijriMonthsAr else HijriCalendarEngine.gregorianMonthsAr
+        val currentMonth = if (isHijriMode) displayHMonth else displayGMonth
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showMonthJumpDialog = false },
+            title = {
+                Text(
+                    text = if (isHijriMode) "الانتقال السريع (هجري)" else "الانتقال السريع (ميلادي)",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { pickerYear -= 1 }) {
+                            Icon(Icons.Filled.Remove, contentDescription = "السنة السابقة")
+                        }
+                        Text(
+                            text = "${toArabicDigits(pickerYear)} ${if (isHijriMode) "هـ" else "م"}",
+                            style = MaterialTheme.typography.titleLarge.copy(fontFamily = AmiriFontFamily),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        IconButton(onClick = { pickerYear += 1 }) {
+                            Icon(Icons.Filled.Add, contentDescription = "السنة التالية")
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (row in 0 until 4) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                for (col in 0 until 3) {
+                                    val mIdx = row * 3 + col + 1
+                                    val isChosen = mIdx == currentMonth &&
+                                        pickerYear == (if (isHijriMode) displayHYear else displayGYear)
+                                    Surface(
+                                        onClick = {
+                                            if (isHijriMode) {
+                                                displayHYear = pickerYear
+                                                displayHMonth = mIdx
+                                            } else {
+                                                displayGYear = pickerYear
+                                                displayGMonth = mIdx
+                                            }
+                                            showMonthJumpDialog = false
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isChosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            text = monthNames.getOrElse(mIdx - 1) { "" },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isChosen) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isChosen) Color.White else MaterialTheme.colorScheme.onSurface,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                com.example.ui.components.RaqeemGlassTextButton(onClick = { showMonthJumpDialog = false }) {
+                    Text("إغلاق")
+                }
+            }
+        )
     }
 }
 
@@ -927,6 +1092,7 @@ private fun LunarAlmanacHeroCard(
     daysUntilNextOccasion: Int
 ) {
     val lunarPhaseLabel = remember(hijriDate.day) { HijriCalendarEngine.lunarPhaseNameAr(hijriDate.day) }
+    val activePalette = LocalPaletteStyle.current
 
     Box(
         modifier = Modifier
@@ -934,7 +1100,7 @@ private fun LunarAlmanacHeroCard(
             .clip(RoundedCornerShape(26.dp))
             .background(
                 Brush.linearGradient(
-                    colors = listOf(EmeraldDeep, EmeraldPrimary, Color(0xFF0C7B5F))
+                    colors = listOf(activePalette.heroDeep, activePalette.heroMid, activePalette.heroBright)
                 )
             )
             .islamicLatticeBackground(
@@ -1137,20 +1303,12 @@ private fun DualDateCellView(
         cell.isToday -> MaterialTheme.colorScheme.primary
         isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
         cell.occasion != null -> {
-            if (cell.occasion.isJoyous) EmeraldPrimary.copy(alpha = 0.12f)
+            if (cell.occasion.isJoyous) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
             else Color(0xFFD97706).copy(alpha = 0.14f)
         }
         cell.isFriday -> MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.12f else 0.07f)
         else -> wellColor.copy(alpha = 0.52f)
     }
-
-    val borderColor = when {
-        isSelected && !cell.isToday -> GoldAntique
-        cell.isToday -> GoldLight.copy(alpha = 0.85f)
-        cell.occasion != null -> if (cell.occasion.isJoyous) EmeraldPrimary.copy(alpha = 0.45f) else Color(0xFFD97706).copy(alpha = 0.45f)
-        else -> Color.Transparent
-    }
-    val borderWidth = if (isSelected || cell.isToday) 1.5.dp else if (cell.occasion != null) 0.8.dp else 0.dp
 
     val primaryColor = when {
         cell.isToday -> MaterialTheme.colorScheme.onPrimary
@@ -1192,7 +1350,7 @@ private fun DualDateCellView(
                             .background(
                                 when {
                                     cell.isToday -> GoldLight
-                                    cell.occasion.isJoyous -> EmeraldPrimary
+                                    cell.occasion.isJoyous -> MaterialTheme.colorScheme.primary
                                     else -> Color(0xFFD97706)
                                 }
                             )
@@ -1275,7 +1433,8 @@ private fun SelectedDayAlmanacCard(
     asrMin: Int,
     maghribMin: Int,
     ishaMin: Int,
-    isDark: Boolean
+    isDark: Boolean,
+    onOpenPrayerTimes: () -> Unit = {}
 ) {
     val cal = remember(cell.gregYear, cell.gregMonth, cell.gregDay) {
         Calendar.getInstance().apply {
@@ -1340,7 +1499,7 @@ private fun SelectedDayAlmanacCard(
             }
 
             if (cell.occasion != null) {
-                val accent = if (cell.occasion.isJoyous) EmeraldPrimary else Color(0xFFD97706)
+                val accent = if (cell.occasion.isJoyous) MaterialTheme.colorScheme.primary else Color(0xFFD97706)
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = accent.copy(alpha = 0.12f),
@@ -1370,14 +1529,35 @@ private fun SelectedDayAlmanacCard(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             )
 
-            // Exact Prayer Times strip for this tapped day
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "مواقيت الصلاة لهذا اليوم في $cityNameAr",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold
-                )
+            // Exact Prayer Times strip for this tapped day + direct jump to Prayer Times screen
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "مواقيت الصلاة لهذا اليوم في $cityNameAr",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        onClick = onOpenPrayerTimes,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                        modifier = Modifier.testTag("calendar_open_prayer_times_btn")
+                    ) {
+                        Text(
+                            text = "المواقيت الكاملة",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -1395,7 +1575,7 @@ private fun SelectedDayAlmanacCard(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                    if (isDark) Color(0xFF102520) else Color(0xFFF1F6F3)
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.72f)
                                 )
                                 .padding(vertical = 8.dp, horizontal = 3.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1644,12 +1824,13 @@ private fun DateConverterContent(
                     }
 
                     // Rich Result Card
+                    val converterPalette = LocalPaletteStyle.current
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(20.dp))
                             .background(
-                                Brush.linearGradient(listOf(EmeraldDeep, EmeraldPrimary))
+                                Brush.linearGradient(listOf(converterPalette.heroDeep, converterPalette.heroMid))
                             )
                             .padding(18.dp)
                     ) {

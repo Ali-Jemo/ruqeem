@@ -326,7 +326,9 @@ data class AudioTrackItem(
     val codecBadge: String? = null,
     val bitrateKbps: Int? = null,
     val sourceTag: String = "raqeem",
-    val surahNumber: Int? = null
+    val surahNumber: Int? = null,
+    val duaId: String? = null,
+    val fallbackStreamUrl: String? = null
 ) {
     val isOnlineYouTube: Boolean
         get() = !videoId.isNullOrBlank() || sourceTag == "youtube"
@@ -355,6 +357,39 @@ data class TrackPlaybackTuning(
     val pitchSemitones: Float = 0.0f,
     val preservePitch: Boolean = true
 )
+
+@Immutable
+data class AudioBookmark(
+    val id: String,
+    val trackId: String,
+    val trackTitleAr: String,
+    val positionMs: Long,
+    val noteAr: String = "",
+    val createdAtMs: Long = 0L
+)
+
+@Immutable
+data class AbLoopState(
+    val pointAMs: Long? = null,
+    val pointBMs: Long? = null,
+    val targetRepeats: Int = 0, // 0 = infinite
+    val completedRepeats: Int = 0
+) {
+    val isActive: Boolean
+        get() = pointAMs != null && pointBMs != null && pointBMs > pointAMs + 500L
+}
+
+enum class CrossfadeOption(val seconds: Int, val labelAr: String) {
+    OFF(0, "إيقاف"),
+    SHORT(2, "٢ ثانية"),
+    MEDIUM(4, "٤ ثوانٍ"),
+    LONG(6, "٦ ثوانٍ");
+
+    companion object {
+        fun fromSeconds(sec: Int): CrossfadeOption =
+            entries.minByOrNull { kotlin.math.abs(it.seconds - sec) } ?: OFF
+    }
+}
 
 @Immutable
 data class AudioStudioPreferences(
@@ -391,5 +426,8 @@ data class AudioStudioPreferences(
     val savedOnlineTracks: List<AudioTrackItem> = emptyList(),
     val totalPlayCount: Int = 0,
     val dailyListenMinutes: Map<String, Int> = emptyMap(),
-    val trackTunings: Map<String, TrackPlaybackTuning> = emptyMap()
+    val trackTunings: Map<String, TrackPlaybackTuning> = emptyMap(),
+    val audioBookmarks: List<AudioBookmark> = emptyList(),
+    val crossfadeSeconds: Int = 0,
+    val trackResumePositionsMs: Map<String, Long> = emptyMap()
 )

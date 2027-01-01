@@ -5,10 +5,13 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AudioStudioStore
 import com.example.data.remote.MochyLyricsEngine
 import com.example.data.remote.MochyOnlineSearchEngine
+import com.example.data.seed.DuasCatalog
 import com.example.data.seed.RaqeemAudioCatalog
 import com.example.domain.AudioEqPreset
+import com.example.domain.AudioStudioPreferences
 import com.example.domain.AudioTrackCategory
 import com.example.domain.AudioTrackItem
+import com.example.ui.screens.mochy.buildSmartPlaylists
 import com.example.domain.MochyBackgroundStyle
 import com.example.domain.MochyBottomBarStyle
 import com.example.domain.MochyCoverStyle
@@ -267,6 +270,124 @@ class MochyAudioStudioTest {
             val weirdId = "yt:abc/123?x=1"
             val canonical = OfflineAudioDownloadManager.canonicalKey(weirdId)
             assertTrue(OfflineAudioDownloadManager.isTrackDownloaded(weirdId, setOf(canonical)))
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun `dua and ziyarat audio catalog links cleanly to DuasCatalog with synced lines and fallback streams`() {
+        val duaTracks = RaqeemAudioCatalog.duaZiyaratTracks
+        assertTrue("Expected at least 12 curated Dua & Ziyarat audio tracks", duaTracks.size >= 12)
+
+        for (track in duaTracks) {
+            assertEquals(AudioTrackCategory.DUA_ZIYARAT, track.category)
+            assertNotNull("Expected duaId linkage on ${track.id}", track.duaId)
+            assertNotNull("Expected matching DuasCatalog entry for ${track.duaId}", DuasCatalog.duaById(track.duaId!!))
+            assertTrue("Expected synced lines for ${track.id}", track.syncedLines.isNotEmpty())
+            assertFalse("Expected fallbackStreamUrl for ${track.id}", track.fallbackStreamUrl.isNullOrBlank())
+        }
+
+        val kumayl = RaqeemAudioCatalog.duaTrackForDuaId("dua_kumayl")
+        assertNotNull(kumayl)
+        assertTrue(kumayl!!.titleAr.contains("كميل"))
+        assertTrue(RaqeemAudioCatalog.allBuiltInTracks.any { it.id == kumayl.id })
+    }
+
+    @Test
+    fun `AudioStudioStore persists bookmarks, crossfade, resume checkpoints, and playlist reorder and duplicate`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = AudioStudioStore(context)
+
+        val tracks = RaqeemAudioCatalog.quranSurahTracks.take(3)
+        val pl = store.createPlaylist("قائمة التدبر", "وصف أولي")
+        tracks.forEach { store.addTrackToPlaylist(pl.id, it) }
+
+        store.updatePlaylistDetails(pl.id, "قائمة التلاوة المختارة", "تلاوات هادئة قبل الفجر")
+        store.moveTrackInPlaylist(pl.id, fromIndex = 0, toIndex = 2)
+        val duplicated = store.duplicatePlaylist(pl.id)
+        assertNotNull(duplicated)
+
+        store.addAudioBookmark(
+            trackId = tracks[0].id,
+            trackTitleAr = tracks[0].titleAr,
+            positionMs = 45_000L,
+            noteAr = "مقطع خاشع للتدبر"
+        )
+        store.setCrossfadeSeconds(4)
+        store.saveTrackResumePosition(tracks[0].id, positionMs = 32_000L, durationMs = 180_000L)
+
+        val prefs = store.preferencesFlow.first()
+        val updatedPl = prefs.customPlaylists.firstOrNull { it.id == pl.id }
+        assertNotNull(updatedPl)
+        assertEquals("قائمة التلاوة المختارة", updatedPl!!.nameAr)
+        assertEquals("تلاوات هادئة قبل الفجر", updatedPl.descriptionAr)
+        assertEquals(tracks[0].id, updatedPl.tracks.last().id)
+        assertTrue(prefs.customPlaylists.any { it.id == duplicated!!.id && it.nameAr.contains("نسخة") })
+
+        val bm = prefs.audioBookmarks.firstOrNull { it.trackId == tracks[0].id }
+        assertNotNull(bm)
+        assertEquals(45_000L, bm!!.positionMs)
+        assertEquals("مقطع خاشع للتدبر", bm.noteAr)
+
+        assertEquals(4, prefs.crossfadeSeconds)
+        assertEquals(32_000L, prefs.trackResumePositionsMs[tracks[0].id])
+
+        // Saving near the end clears the resume checkpoint cleanly
+        store.saveTrackResumePosition(tracks[0].id, positionMs = 175_000L, durationMs = 180_000L)
+        store.deleteAudioBookmark(bm.id)
+        store.deletePlaylist(pl.id)
+        store.deletePlaylist(duplicated!!.id)
+
+        val afterCleanup = store.preferencesFlow.first()
+        assertNull(afterCleanup.trackResumePositionsMs[tracks[0].id])
+        assertFalse(afterCleanup.audioBookmarks.any { it.id == bm.id })
+    }
+
+    @Test
+    fun `AudioPlayerController handles A-B loop, crossfade clamping, and smart playlists builder`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val controller = AudioPlayerController(context = context, enableBackgroundService = false)
+        try {
+            controller.setAbPointA(10_000L)
+            assertEquals(10_000L, controller.state.value.abLoop.pointAMs)
+            assertFalse(controller.state.value.abLoop.isActive)
+
+            controller.setAbPointB(25_000L)
+            assertTrue(controller.state.value.abLoop.isActive)
+            assertEquals(25_000L, controller.state.value.abLoop.pointBMs)
+
+            controller.nudgeAbPointA(2_000L)
+            assertEquals(12_000L, controller.state.value.abLoop.pointAMs)
+            controller.nudgeAbPointB(-1_000L)
+            assertEquals(24_000L, controller.state.value.abLoop.pointBMs)
+
+            controller.setAbTargetRepeats(5)
+            assertEquals(5, controller.state.value.abLoop.targetRepeats)
+
+            controller.clearAbLoop()
+            assertFalse(controller.state.value.abLoop.isActive)
+
+            controller.setCrossfadeSeconds(99)
+            assertEquals(8, controller.state.value.crossfadeSeconds)
+            controller.setCrossfadeSeconds(-3)
+            assertEquals(0, controller.state.value.crossfadeSeconds)
+
+            val sampleTrack = RaqeemAudioCatalog.quranSurahTracks.first()
+            val downloadedKey = OfflineAudioDownloadManager.canonicalKey(sampleTrack.id)
+            val smart = buildSmartPlaylists(
+                studioPrefs = AudioStudioPreferences(
+                    favoriteTrackIds = setOf(sampleTrack.id),
+                    trackResumePositionsMs = mapOf(sampleTrack.id to 42_000L)
+                ),
+                downloadedIds = setOf(downloadedKey),
+                hourOfDay = 6
+            )
+            assertTrue("Expected time-of-day, resume, offline, and favorites smart playlists", smart.size >= 4)
+            assertTrue(smart.any { it.id == "smart_time_of_day" && it.tracks.isNotEmpty() })
+            assertTrue(smart.any { it.id == "smart_continue_listening" && it.tracks.any { t -> t.id == sampleTrack.id } })
+            assertTrue(smart.any { it.id == "smart_offline_ready" && it.tracks.any { t -> t.id == sampleTrack.id } })
+            assertTrue(smart.any { it.id == "smart_favorites" && it.tracks.any { t -> t.id == sampleTrack.id } })
         } finally {
             controller.destroy()
         }

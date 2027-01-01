@@ -130,7 +130,7 @@ sealed interface SubRoute {
     data class Duas(val initialFilter: String = "all") : SubRoute
     data class DuaReader(val duaId: String) : SubRoute
     data class Adhkar(val initialTab: Int = 0) : SubRoute
-    data object Qibla : SubRoute
+    data class Qibla(val destinationId: String? = null) : SubRoute
     data object PrayerTimes : SubRoute
     data object RakaatCounter : SubRoute
     data object Tasbeeh : SubRoute
@@ -159,17 +159,19 @@ sealed interface SubRoute {
 @Composable
 fun RaqeemApp(
     viewModel: RaqeemViewModel,
-    openAudioStudioSignal: Int = 0
+    openAudioStudioSignal: Int = 0,
+    launchDestinationRequest: Pair<String, Int>? = null
 ) {
     val themeConfig by viewModel.themeConfig.collectAsStateWithLifecycle()
 
     var currentTab by remember { mutableStateOf(RaqeemTab.HOME) }
     val subStack = remember { mutableStateListOf<SubRoute>() }
 
-    val pushSub: (SubRoute) -> Unit = remember(subStack) {
+    val pushSub: (SubRoute) -> Unit = remember(subStack, viewModel) {
         { route: SubRoute ->
             if (subStack.lastOrNull() != route) {
                 subStack.add(route)
+                viewModel.recordSubRouteVisit(route)
             }
         }
     }
@@ -193,6 +195,26 @@ fun RaqeemApp(
     LaunchedEffect(openAudioStudioSignal) {
         if (openAudioStudioSignal > 0 && subStack.lastOrNull() !is SubRoute.AudioStudio) {
             subStack.add(SubRoute.AudioStudio(startExpanded = true))
+        }
+    }
+
+    LaunchedEffect(launchDestinationRequest) {
+        val dest = launchDestinationRequest?.first ?: return@LaunchedEffect
+        val targetRoute: SubRoute? = when (dest) {
+            com.example.MainActivity.DEST_PRAYER_TIMES -> SubRoute.PrayerTimes
+            com.example.MainActivity.DEST_MUSHAF -> {
+                val lastSurah = viewModel.settings.value.lastReadSurah
+                val startPage = com.example.data.seed.QuranCatalog.surahByNumber(lastSurah).startPage
+                SubRoute.MushafReader(startPage)
+            }
+            com.example.MainActivity.DEST_FARAIDI -> SubRoute.Faraidi
+            com.example.MainActivity.DEST_TASBEEH -> SubRoute.Tasbeeh
+            com.example.MainActivity.DEST_CALENDAR -> SubRoute.Calendar
+            else -> null
+        }
+        if (targetRoute != null) {
+            currentTab = RaqeemTab.HOME
+            pushSub(targetRoute)
         }
     }
 
@@ -387,6 +409,8 @@ private fun SubRouteHost(
                 fontSizeSp = settings.quranFontSizeSp,
                 selectedReciter = settings.selectedReciter,
                 audioState = audioState,
+                initialPaperThemeId = settings.mushafPaperThemeId,
+                onPaperThemeChange = viewModel::setMushafPaperTheme,
                 onBack = popSub,
                 onOpenSurahListMode = { surahNum ->
                     replaceTopSub(SubRoute.SurahReader(surahNum))
@@ -397,7 +421,8 @@ private fun SubRouteHost(
                 onPlayAudio = { key, url, title, onDone ->
                     viewModel.audioController.playUrl(key, url, title, onDone)
                 },
-                onTogglePauseResume = { viewModel.audioController.togglePauseResume() }
+                onTogglePauseResume = { viewModel.audioController.togglePauseResume() },
+                onLogWirdPage = { viewModel.logDailyQuranPages(1) }
             )
         }
 
@@ -421,13 +446,22 @@ private fun SubRouteHost(
         is SubRoute.DuaReader -> {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val favoriteDuaIds by viewModel.favoriteDuaIds.collectAsStateWithLifecycle()
+            val audioState by viewModel.audioState.collectAsStateWithLifecycle()
             DuaReaderScreen(
                 duaId = sub.duaId,
                 fontSizeSp = settings.duaFontSizeSp,
                 isFavorite = favoriteDuaIds.contains(sub.duaId),
                 onBack = popSub,
                 onToggleFavorite = { viewModel.toggleFavoriteDua(sub.duaId) },
-                onFontSizeChange = viewModel::setDuaFontSize
+                onFontSizeChange = viewModel::setDuaFontSize,
+                initialPaperStyleId = settings.duaPaperStyleId,
+                onPaperStyleChange = viewModel::setDuaPaperStyle,
+                audioState = audioState,
+                onPlayDuaAudio = { track ->
+                    viewModel.audioController.playTrack(track, com.example.data.seed.RaqeemAudioCatalog.duaZiyaratTracks)
+                },
+                onTogglePauseDuaAudio = { viewModel.audioController.togglePauseResume() },
+                onOpenAudioStudio = { pushSub(SubRoute.AudioStudio(startExpanded = true)) }
             )
         }
 
@@ -442,15 +476,17 @@ private fun SubRouteHost(
                 onToggleFavoriteDhikr = viewModel::toggleFavoriteDhikr,
                 onAddPersonalDhikr = viewModel::addPersonalDhikr,
                 onUpdatePersonalDhikrCount = viewModel::updatePersonalDhikrCount,
-                onDeletePersonalDhikr = viewModel::deletePersonalDhikr
+                onDeletePersonalDhikr = viewModel::deletePersonalDhikr,
+                onEditPersonalDhikr = viewModel::editPersonalDhikr
             )
         }
 
-        SubRoute.Qibla -> {
+        is SubRoute.Qibla -> {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             QiblaScreen(
                 settings = settings,
                 metrics = metrics,
+                initialDestinationId = sub.destinationId,
                 onBack = popSub
             )
         }
@@ -459,6 +495,8 @@ private fun SubRouteHost(
             val prayerState by viewModel.livePrayerState.collectAsStateWithLifecycle()
             val audioState by viewModel.audioState.collectAsStateWithLifecycle()
             val aladhanCheckState by viewModel.aladhanCheckState.collectAsStateWithLifecycle()
+            val todayFardLog by viewModel.todayFardLog.collectAsStateWithLifecycle()
+            val qadaDebt by viewModel.qadaDebt.collectAsStateWithLifecycle()
             PrayerTimesScreen(
                 prayerState = prayerState,
                 remainingSecondsFlow = viewModel.remainingSeconds,
@@ -474,11 +512,26 @@ private fun SubRouteHost(
                     viewModel.audioController.playUrl(key, url, title)
                 },
                 onVerifyAladhan = viewModel::verifyTodayTimingsOnline,
-                onClearAladhanCheck = viewModel::clearAladhanCheck
+                onClearAladhanCheck = viewModel::clearAladhanCheck,
+                todayFardLog = todayFardLog,
+                qadaDebt = qadaDebt,
+                onToggleFard = viewModel::toggleTodayFard,
+                onSetPreAdhanMinutes = viewModel::setPreAdhanMinutes,
+                onAdjustQada = viewModel::adjustQadaDebt,
+                onOpenFaraidi = { pushSub(SubRoute.Faraidi) }
             )
         }
 
-        SubRoute.RakaatCounter -> RakaatCounterScreen(onBack = popSub)
+        SubRoute.RakaatCounter -> {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            RakaatCounterScreen(
+                onBack = popSub,
+                savedCustomPrayersJson = settings.customRakaatPrayersJson,
+                onSaveCustomPrayersJson = viewModel::saveCustomRakaatPrayersJson,
+                onOpenTasbeeh = { pushSub(SubRoute.Tasbeeh) },
+                onOpenTaqibat = { pushSub(SubRoute.Duas("taqibat")) }
+            )
+        }
 
         SubRoute.Tasbeeh -> {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -491,7 +544,11 @@ private fun SubRouteHost(
                 onResetDaily = viewModel::resetDailyTasbeeh,
                 onAddCustomTasbeeh = viewModel::addCustomTasbeeh,
                 onUpdateCustomCount = viewModel::updateCustomTasbeehCount,
-                onDeleteCustomTasbeeh = viewModel::deleteCustomTasbeeh
+                onDeleteCustomTasbeeh = viewModel::deleteCustomTasbeeh,
+                initialPresetId = settings.activeTasbeehPresetId,
+                initialCount = settings.activeTasbeehCount,
+                initialZahraStage = settings.activeZahraStage,
+                onSaveTasbeehState = viewModel::saveActiveTasbeehState
             )
         }
 
@@ -500,7 +557,8 @@ private fun SubRouteHost(
             CalendarScreen(
                 prayerState = prayerState,
                 onBack = popSub,
-                onHijriOffsetChange = viewModel::setHijriOffset
+                onHijriOffsetChange = viewModel::setHijriOffset,
+                onOpenPrayerTimes = { pushSub(SubRoute.PrayerTimes) }
             )
         }
 
@@ -509,7 +567,9 @@ private fun SubRouteHost(
             VisitorGuideScreen(
                 settings = settings,
                 onBack = popSub,
-                onSaveWalkSteps = viewModel::updateWalkSteps
+                onSaveWalkSteps = viewModel::updateWalkSteps,
+                onOpenDua = { duaId -> pushSub(SubRoute.DuaReader(duaId)) },
+                onOpenQiblaDestination = { destId -> pushSub(SubRoute.Qibla(destId)) }
             )
         }
 
@@ -542,6 +602,7 @@ private fun SubRouteHost(
         SubRoute.Faraidi -> {
             val prayerState by viewModel.livePrayerState.collectAsStateWithLifecycle()
             val todayFardLog by viewModel.todayFardLog.collectAsStateWithLifecycle()
+            val recentFardLogs by viewModel.recentDailyFardLogs.collectAsStateWithLifecycle()
             val qadaDebt by viewModel.qadaDebt.collectAsStateWithLifecycle()
             FaraidiScreen(
                 todayFardLog = todayFardLog,
@@ -551,7 +612,8 @@ private fun SubRouteHost(
                 onToggleFard = viewModel::toggleTodayFard,
                 onAdjustQada = { f, d, a, m, i, fast ->
                     viewModel.adjustQadaDebt(f, d, a, m, i, fast)
-                }
+                },
+                recentFardLogs = recentFardLogs
             )
         }
 
@@ -658,6 +720,20 @@ private fun SubRouteHost(
                 onDeletePlaylist = viewModel::deleteAudioPlaylist,
                 onAddTrackToPlaylist = viewModel::addTrackToAudioPlaylist,
                 onRemoveTrackFromPlaylist = viewModel::removeTrackFromAudioPlaylist,
+                onUpdatePlaylistDetails = viewModel::updateAudioPlaylistDetails,
+                onDuplicatePlaylist = viewModel::duplicateAudioPlaylist,
+                onMoveTrackInPlaylist = viewModel::moveTrackInAudioPlaylist,
+                onSetAbPointA = { ms -> viewModel.audioController.setAbPointA(ms) },
+                onSetAbPointB = { ms -> viewModel.audioController.setAbPointB(ms) },
+                onNudgeAbPointA = { delta -> viewModel.audioController.nudgeAbPointA(delta) },
+                onNudgeAbPointB = { delta -> viewModel.audioController.nudgeAbPointB(delta) },
+                onSetAbTargetRepeats = { count -> viewModel.audioController.setAbTargetRepeats(count) },
+                onClearAbLoop = { viewModel.audioController.clearAbLoop() },
+                onAddAudioBookmark = viewModel::addAudioBookmark,
+                onDeleteAudioBookmark = viewModel::deleteAudioBookmark,
+                onSetCrossfadeSeconds = viewModel::setAudioCrossfadeSeconds,
+                onOpenDuaReader = { duaId -> pushSub(SubRoute.DuaReader(duaId)) },
+                onOpenSurahReader = { surahNum -> pushSub(SubRoute.SurahReader(surahNum)) },
                 initialTabIndex = sub.initialTab,
                 initialSearchQuery = sub.initialQuery,
                 autoFocusSearch = sub.autoFocusSearch,
@@ -911,6 +987,7 @@ private fun TabContentHost(
                     val homeBlocks by viewModel.homeBlocks.collectAsStateWithLifecycle()
                     val todayFardLog by viewModel.todayFardLog.collectAsStateWithLifecycle()
                     val completedKhatmahJuz by viewModel.completedKhatmahJuz.collectAsStateWithLifecycle()
+                    val dailyWirdProgress by viewModel.dailyWirdProgress.collectAsStateWithLifecycle()
                     HomeScreen(
                         prayerState = prayerState,
                         remainingSecondsFlow = viewModel.remainingSeconds,
@@ -941,7 +1018,7 @@ private fun TabContentHost(
                         onOpenDuas = { filter -> pushSub(SubRoute.Duas(filter)) },
                         onOpenDua = { pushSub(SubRoute.DuaReader(it)) },
                         onOpenAdhkar = { pushSub(SubRoute.Adhkar(0)) },
-                        onOpenQibla = { pushSub(SubRoute.Qibla) },
+                        onOpenQibla = { pushSub(SubRoute.Qibla()) },
                         onOpenRakaat = { pushSub(SubRoute.RakaatCounter) },
                         onOpenTasbeeh = { pushSub(SubRoute.Tasbeeh) },
                         onOpenCalendar = { pushSub(SubRoute.Calendar) },
@@ -973,7 +1050,21 @@ private fun TabContentHost(
                         },
                         onNextAudioTrack = {
                             viewModel.audioController.nextTrack()
-                        }
+                        },
+                        dailyWirdProgress = dailyWirdProgress,
+                        onOpenMushafPage = { page -> pushSub(SubRoute.MushafReader(page)) },
+                        onLogWirdQuranPage = viewModel::logDailyQuranPages,
+                        onSetWirdQuranGoal = viewModel::setDailyQuranPageGoal,
+                        onToggleWirdMorningAdhkar = viewModel::toggleDailyAdhkarMorning,
+                        onToggleWirdEveningAdhkar = viewModel::toggleDailyAdhkarEvening,
+                        onOpenAdhkarTab = { tab -> pushSub(SubRoute.Adhkar(tab)) },
+                        onMoveBlockToTop = viewModel::moveHomeBlockToTop,
+                        onToggleBlockPinned = viewModel::toggleHomeBlockPinned,
+                        onRestoreBlocksSnapshot = viewModel::restoreHomeBlocksSnapshot,
+                        onSetSmartOrderingEnabled = viewModel::setSmartHomeOrderingEnabled,
+                        onApplyLayoutPreset = viewModel::applyHomeLayoutPreset,
+                        onDismissSmartSuggestion = viewModel::dismissSmartHomeSuggestion,
+                        onResetSmartLearning = viewModel::resetHomeUsageProfile
                     )
                 }
 
@@ -992,7 +1083,7 @@ private fun TabContentHost(
                     onOpenRakaat = { pushSub(SubRoute.RakaatCounter) },
                     onOpenCalendar = { pushSub(SubRoute.Calendar) },
                     onOpenPrayerTimes = { pushSub(SubRoute.PrayerTimes) },
-                    onOpenQibla = { pushSub(SubRoute.Qibla) },
+                    onOpenQibla = { pushSub(SubRoute.Qibla()) },
                     onOpenKhatmah = { pushSub(SubRoute.Khatmah) },
                     onOpenMedia = { pushSub(SubRoute.MediaGallery) },
                     onOpenFaraidi = { pushSub(SubRoute.Faraidi) },
@@ -1063,7 +1154,10 @@ private fun TabContentHost(
                         onResetAppearance = viewModel::resetAppearanceDefaults,
                         onOpenAudioLab = { pushSub(SubRoute.AudioStudio(initialTab = 3)) },
                         onOpenBlockStore = { pushSub(SubRoute.BlockStore) },
-                        onOpenMediaGallery = { pushSub(SubRoute.MediaGallery) }
+                        onOpenMediaGallery = { pushSub(SubRoute.MediaGallery) },
+                        onExportBackupJson = viewModel::exportBackupJson,
+                        onInspectBackupJson = viewModel::inspectBackupJson,
+                        onRestoreBackupJson = viewModel::restoreBackupJson
                     )
                 }
             }

@@ -217,6 +217,20 @@ fun RaqeemAudioStudioScreen(
     onDeletePlaylist: (String) -> Unit = {},
     onAddTrackToPlaylist: (String, AudioTrackItem) -> Unit = { _, _ -> },
     onRemoveTrackFromPlaylist: (String, String) -> Unit = { _, _ -> },
+    onUpdatePlaylistDetails: (String, String, String) -> Unit = { id, name, _ -> onRenamePlaylist(id, name) },
+    onDuplicatePlaylist: (String) -> Unit = {},
+    onMoveTrackInPlaylist: (String, Int, Int) -> Unit = { _, _, _ -> },
+    onSetAbPointA: (Long) -> Unit = {},
+    onSetAbPointB: (Long) -> Unit = {},
+    onNudgeAbPointA: (Long) -> Unit = {},
+    onNudgeAbPointB: (Long) -> Unit = {},
+    onSetAbTargetRepeats: (Int) -> Unit = {},
+    onClearAbLoop: () -> Unit = {},
+    onAddAudioBookmark: (String, String, Long, String) -> Unit = { _, _, _, _ -> },
+    onDeleteAudioBookmark: (String) -> Unit = {},
+    onSetCrossfadeSeconds: (Int) -> Unit = {},
+    onOpenDuaReader: (String) -> Unit = {},
+    onOpenSurahReader: (Int) -> Unit = {},
     initialTabIndex: Int = 0,
     initialSearchQuery: String = "",
     autoFocusSearch: Boolean = false,
@@ -497,6 +511,9 @@ fun RaqeemAudioStudioScreen(
                         onRenamePlaylist = onRenamePlaylist,
                         onDeletePlaylist = onDeletePlaylist,
                         onRemoveTrackFromPlaylist = onRemoveTrackFromPlaylist,
+                        onUpdatePlaylistDetails = onUpdatePlaylistDetails,
+                        onDuplicatePlaylist = onDuplicatePlaylist,
+                        onMoveTrackInPlaylist = onMoveTrackInPlaylist,
                         onClearHistory = onClearListeningHistory,
                         onBack = onBack,
                         librarySubTabNonce = librarySubTabNonce
@@ -526,6 +543,7 @@ fun RaqeemAudioStudioScreen(
                         onSelectSeekBarStyle = onSelectSeekBarStyle,
                         onSelectTransportLayout = onSelectTransportLayout,
                         onSelectBottomBarStyle = onSelectBottomBarStyle,
+                        onSetCrossfadeSeconds = onSetCrossfadeSeconds,
                         onBack = onBack
                     )
                 }
@@ -635,7 +653,23 @@ fun RaqeemAudioStudioScreen(
                 onSelectBackgroundStyle = onSelectBackgroundStyle,
                 onSelectSeekBarStyle = onSelectSeekBarStyle,
                 onSelectTransportLayout = onSelectTransportLayout,
-                onSelectBottomBarStyle = onSelectBottomBarStyle
+                onSelectBottomBarStyle = onSelectBottomBarStyle,
+                onSetAbPointA = onSetAbPointA,
+                onSetAbPointB = onSetAbPointB,
+                onNudgeAbPointA = onNudgeAbPointA,
+                onNudgeAbPointB = onNudgeAbPointB,
+                onSetAbTargetRepeats = onSetAbTargetRepeats,
+                onClearAbLoop = onClearAbLoop,
+                onAddAudioBookmark = onAddAudioBookmark,
+                onDeleteAudioBookmark = onDeleteAudioBookmark,
+                onOpenDuaReader = { id ->
+                    isPlayerExpanded = false
+                    onOpenDuaReader(id)
+                },
+                onOpenSurahReader = { num ->
+                    isPlayerExpanded = false
+                    onOpenSurahReader(num)
+                }
             )
         }
 

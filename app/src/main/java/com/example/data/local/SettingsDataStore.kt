@@ -21,6 +21,7 @@ import com.example.domain.DesktopWidgetTheme
 import com.example.domain.FontSizePreset
 import com.example.domain.HomeBackdropStyle
 import com.example.domain.HomeBlockConfig
+import com.example.domain.HomeUsageProfile
 import com.example.domain.PrayerName
 import com.example.domain.QuranReciter
 import com.example.domain.RaqeemBlockCatalog
@@ -45,6 +46,7 @@ class SettingsDataStore(context: Context) {
     @Volatile private var cachedBlocksPair: Pair<String?, List<HomeBlockConfig>>? = null
     @Volatile private var cachedCustomPair: Pair<String?, List<CustomBlockPlugin>>? = null
     @Volatile private var cachedWidgetStylesPair: Pair<String?, Map<String, DesktopWidgetStyleConfig>>? = null
+    @Volatile private var cachedUsageProfilePair: Pair<String?, HomeUsageProfile>? = null
 
     private fun decodeBlocksCached(raw: String?): List<HomeBlockConfig> {
         val prev = cachedBlocksPair
@@ -67,6 +69,14 @@ class SettingsDataStore(context: Context) {
         if (prev != null && prev.first == raw) return prev.second
         val parsed = RaqeemBlockCatalog.decodeDesktopStyles(raw)
         cachedWidgetStylesPair = raw to parsed
+        return parsed
+    }
+
+    private fun decodeUsageProfileCached(raw: String?): HomeUsageProfile {
+        val prev = cachedUsageProfilePair
+        if (prev != null && prev.first == raw) return prev.second
+        val parsed = HomeUsageProfile.decodeJson(raw)
+        cachedUsageProfilePair = raw to parsed
         return parsed
     }
 
@@ -106,6 +116,23 @@ class SettingsDataStore(context: Context) {
         val KEEP_SCREEN_ON_READING = booleanPreferencesKey("keep_screen_on_reading")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val SHOW_PRAYER_SECONDS = booleanPreferencesKey("show_prayer_seconds")
+        val MUSHAF_PAPER_THEME = stringPreferencesKey("mushaf_paper_theme")
+        val DUA_PAPER_STYLE = stringPreferencesKey("dua_paper_style")
+        val ACTIVE_TASBEEH_PRESET = stringPreferencesKey("active_tasbeeh_preset")
+        val ACTIVE_TASBEEH_COUNT = intPreferencesKey("active_tasbeeh_count")
+        val ACTIVE_ZAHRA_STAGE = intPreferencesKey("active_zahra_stage")
+        val CUSTOM_RAKAAT_PRAYERS_JSON = stringPreferencesKey("custom_rakaat_prayers_json")
+        val PRE_ADHAN_MINUTES = intPreferencesKey("pre_adhan_minutes")
+        val DAILY_QURAN_PAGE_GOAL = intPreferencesKey("daily_quran_page_goal")
+        val DAILY_WIRD_DATE_KEY = stringPreferencesKey("daily_wird_date_key")
+        val DAILY_QURAN_PAGES_READ = intPreferencesKey("daily_quran_pages_read")
+        val DAILY_ADHKAR_MORNING_DONE = booleanPreferencesKey("daily_adhkar_morning_done")
+        val DAILY_ADHKAR_EVENING_DONE = booleanPreferencesKey("daily_adhkar_evening_done")
+        val DAILY_WIRD_STREAK_DAYS = intPreferencesKey("daily_wird_streak_days")
+        val BEST_WIRD_STREAK_DAYS = intPreferencesKey("best_wird_streak_days")
+        val LAST_WIRD_COMPLETED_DATE_KEY = stringPreferencesKey("last_wird_completed_date_key")
+        val SMART_HOME_ORDERING_ENABLED = booleanPreferencesKey("smart_home_ordering_enabled")
+        val HOME_USAGE_PROFILE_JSON = stringPreferencesKey("home_usage_profile_json")
     }
 
     val settingsFlow: Flow<UserSettings> = appContext.dataStore.data.map { prefs ->
@@ -147,7 +174,24 @@ class SettingsDataStore(context: Context) {
             desktopWidgetStyles = decodeDesktopStylesCached(prefs[Keys.DESKTOP_WIDGET_STYLES_JSON]),
             keepScreenOnWhileReading = prefs[Keys.KEEP_SCREEN_ON_READING] ?: true,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
-            showPrayerSeconds = prefs[Keys.SHOW_PRAYER_SECONDS] ?: true
+            showPrayerSeconds = prefs[Keys.SHOW_PRAYER_SECONDS] ?: true,
+            mushafPaperThemeId = prefs[Keys.MUSHAF_PAPER_THEME] ?: "MADINAH_PARCHMENT",
+            duaPaperStyleId = prefs[Keys.DUA_PAPER_STYLE] ?: "WARM_CREAM",
+            activeTasbeehPresetId = prefs[Keys.ACTIVE_TASBEEH_PRESET] ?: "zahra",
+            activeTasbeehCount = prefs[Keys.ACTIVE_TASBEEH_COUNT] ?: 0,
+            activeZahraStage = (prefs[Keys.ACTIVE_ZAHRA_STAGE] ?: 0).coerceIn(0, 2),
+            customRakaatPrayersJson = prefs[Keys.CUSTOM_RAKAAT_PRAYERS_JSON] ?: "",
+            preAdhanMinutes = (prefs[Keys.PRE_ADHAN_MINUTES] ?: 0).coerceIn(0, 30),
+            dailyQuranPageGoal = (prefs[Keys.DAILY_QURAN_PAGE_GOAL] ?: 4).coerceIn(1, 30),
+            dailyWirdDateKey = prefs[Keys.DAILY_WIRD_DATE_KEY] ?: "",
+            dailyQuranPagesRead = (prefs[Keys.DAILY_QURAN_PAGES_READ] ?: 0).coerceAtLeast(0),
+            dailyAdhkarMorningDone = prefs[Keys.DAILY_ADHKAR_MORNING_DONE] ?: false,
+            dailyAdhkarEveningDone = prefs[Keys.DAILY_ADHKAR_EVENING_DONE] ?: false,
+            dailyWirdStreakDays = (prefs[Keys.DAILY_WIRD_STREAK_DAYS] ?: 0).coerceAtLeast(0),
+            bestWirdStreakDays = (prefs[Keys.BEST_WIRD_STREAK_DAYS] ?: 0).coerceAtLeast(0),
+            lastWirdCompletedDateKey = prefs[Keys.LAST_WIRD_COMPLETED_DATE_KEY] ?: "",
+            smartHomeOrderingEnabled = prefs[Keys.SMART_HOME_ORDERING_ENABLED] ?: true,
+            homeUsageProfile = decodeUsageProfileCached(prefs[Keys.HOME_USAGE_PROFILE_JSON])
         )
     }.distinctUntilChanged()
 
@@ -296,6 +340,48 @@ class SettingsDataStore(context: Context) {
         appContext.dataStore.edit { it[Keys.HOME_BLOCKS_JSON] = RaqeemBlockCatalog.encodeLayout(blocks) }
     }
 
+    suspend fun updateSmartHomeOrderingEnabled(enabled: Boolean) {
+        appContext.dataStore.edit { it[Keys.SMART_HOME_ORDERING_ENABLED] = enabled }
+    }
+
+    suspend fun recordHomeFeatureUsage(
+        featureId: String,
+        nowEpochDay: Long,
+        hourOfDay: Int,
+        weight: Double = 1.0
+    ) {
+        appContext.dataStore.edit { prefs ->
+            val current = decodeUsageProfileCached(prefs[Keys.HOME_USAGE_PROFILE_JSON])
+            val next = current.recordUse(
+                featureId = featureId,
+                nowEpochDay = nowEpochDay,
+                hourOfDay = hourOfDay,
+                weight = weight
+            )
+            val encoded = next.encodeJson()
+            cachedUsageProfilePair = encoded to next
+            prefs[Keys.HOME_USAGE_PROFILE_JSON] = encoded
+        }
+    }
+
+    suspend fun dismissSmartHomeSuggestion(blockId: String) {
+        appContext.dataStore.edit { prefs ->
+            val current = decodeUsageProfileCached(prefs[Keys.HOME_USAGE_PROFILE_JSON])
+            val next = current.dismissSuggestion(blockId)
+            val encoded = next.encodeJson()
+            cachedUsageProfilePair = encoded to next
+            prefs[Keys.HOME_USAGE_PROFILE_JSON] = encoded
+        }
+    }
+
+    suspend fun resetHomeUsageProfile() {
+        appContext.dataStore.edit { prefs ->
+            val encoded = HomeUsageProfile.EMPTY.encodeJson()
+            cachedUsageProfilePair = encoded to HomeUsageProfile.EMPTY
+            prefs[Keys.HOME_USAGE_PROFILE_JSON] = encoded
+        }
+    }
+
     suspend fun updateCustomBlocks(plugins: List<CustomBlockPlugin>) {
         appContext.dataStore.edit { it[Keys.CUSTOM_BLOCKS_JSON] = RaqeemBlockCatalog.encodeCustomPlugins(plugins) }
     }
@@ -317,5 +403,189 @@ class SettingsDataStore(context: Context) {
 
     suspend fun updateDesktopWidgetStyles(styles: Map<String, DesktopWidgetStyleConfig>) {
         appContext.dataStore.edit { it[Keys.DESKTOP_WIDGET_STYLES_JSON] = RaqeemBlockCatalog.encodeDesktopStyles(styles) }
+    }
+
+    suspend fun updateMushafPaperTheme(themeId: String) {
+        appContext.dataStore.edit { it[Keys.MUSHAF_PAPER_THEME] = themeId }
+    }
+
+    suspend fun updateDuaPaperStyle(styleId: String) {
+        appContext.dataStore.edit { it[Keys.DUA_PAPER_STYLE] = styleId }
+    }
+
+    suspend fun updateActiveTasbeehState(presetId: String, count: Int, zahraStage: Int) {
+        appContext.dataStore.edit {
+            it[Keys.ACTIVE_TASBEEH_PRESET] = presetId
+            it[Keys.ACTIVE_TASBEEH_COUNT] = count.coerceAtLeast(0)
+            it[Keys.ACTIVE_ZAHRA_STAGE] = zahraStage.coerceIn(0, 2)
+        }
+    }
+
+    suspend fun updateCustomRakaatPrayersJson(json: String) {
+        appContext.dataStore.edit { it[Keys.CUSTOM_RAKAAT_PRAYERS_JSON] = json }
+    }
+
+    suspend fun updatePreAdhanMinutes(minutes: Int) {
+        appContext.dataStore.edit { it[Keys.PRE_ADHAN_MINUTES] = minutes.coerceIn(0, 30) }
+    }
+
+    suspend fun updateDailyQuranPageGoal(goalPages: Int) {
+        appContext.dataStore.edit { it[Keys.DAILY_QURAN_PAGE_GOAL] = goalPages.coerceIn(1, 30) }
+    }
+
+    private fun evaluateAndUpdateStreakLocked(
+        prefs: androidx.datastore.preferences.core.MutablePreferences,
+        todayKey: String,
+        yesterdayKey: String,
+        fardDoneCount: Int
+    ) {
+        val goal = (prefs[Keys.DAILY_QURAN_PAGE_GOAL] ?: 4).coerceIn(1, 30)
+        val sameDay = prefs[Keys.DAILY_WIRD_DATE_KEY] == todayKey
+        val pages = if (sameDay) (prefs[Keys.DAILY_QURAN_PAGES_READ] ?: 0) else 0
+        val morning = sameDay && (prefs[Keys.DAILY_ADHKAR_MORNING_DONE] ?: false)
+        val evening = sameDay && (prefs[Keys.DAILY_ADHKAR_EVENING_DONE] ?: false)
+        val tasbeeh = (prefs[Keys.DAILY_TASBEEH] ?: 0).coerceAtLeast(0)
+
+        val progress = com.example.domain.DailyWirdProgress(
+            fardDoneCount = fardDoneCount,
+            quranPagesRead = pages,
+            quranPageGoal = goal,
+            adhkarMorningDone = morning,
+            adhkarEveningDone = evening,
+            tasbeehCount = tasbeeh
+        )
+        if (!progress.isRoutineQualifiedForStreak) return
+
+        val lastCompleted = prefs[Keys.LAST_WIRD_COMPLETED_DATE_KEY] ?: ""
+        if (lastCompleted == todayKey) return
+
+        val currentStreak = (prefs[Keys.DAILY_WIRD_STREAK_DAYS] ?: 0).coerceAtLeast(0)
+        val nextStreak = if (lastCompleted == yesterdayKey) currentStreak + 1 else 1
+        val best = maxOf((prefs[Keys.BEST_WIRD_STREAK_DAYS] ?: 0).coerceAtLeast(0), nextStreak)
+        prefs[Keys.DAILY_WIRD_STREAK_DAYS] = nextStreak
+        prefs[Keys.BEST_WIRD_STREAK_DAYS] = best
+        prefs[Keys.LAST_WIRD_COMPLETED_DATE_KEY] = todayKey
+    }
+
+    suspend fun logDailyQuranPages(
+        deltaPages: Int,
+        todayKey: String,
+        yesterdayKey: String,
+        fardDoneCount: Int
+    ) {
+        appContext.dataStore.edit { prefs ->
+            val sameDay = prefs[Keys.DAILY_WIRD_DATE_KEY] == todayKey
+            if (!sameDay) {
+                prefs[Keys.DAILY_WIRD_DATE_KEY] = todayKey
+                prefs[Keys.DAILY_QURAN_PAGES_READ] = 0
+                prefs[Keys.DAILY_ADHKAR_MORNING_DONE] = false
+                prefs[Keys.DAILY_ADHKAR_EVENING_DONE] = false
+            }
+            val current = prefs[Keys.DAILY_QURAN_PAGES_READ] ?: 0
+            prefs[Keys.DAILY_QURAN_PAGES_READ] = (current + deltaPages).coerceIn(0, 604)
+            evaluateAndUpdateStreakLocked(prefs, todayKey, yesterdayKey, fardDoneCount)
+        }
+    }
+
+    suspend fun toggleDailyAdhkarMorning(
+        todayKey: String,
+        yesterdayKey: String,
+        fardDoneCount: Int
+    ) {
+        appContext.dataStore.edit { prefs ->
+            val sameDay = prefs[Keys.DAILY_WIRD_DATE_KEY] == todayKey
+            if (!sameDay) {
+                prefs[Keys.DAILY_WIRD_DATE_KEY] = todayKey
+                prefs[Keys.DAILY_QURAN_PAGES_READ] = 0
+                prefs[Keys.DAILY_ADHKAR_MORNING_DONE] = false
+                prefs[Keys.DAILY_ADHKAR_EVENING_DONE] = false
+            }
+            prefs[Keys.DAILY_ADHKAR_MORNING_DONE] = !(prefs[Keys.DAILY_ADHKAR_MORNING_DONE] ?: false)
+            evaluateAndUpdateStreakLocked(prefs, todayKey, yesterdayKey, fardDoneCount)
+        }
+    }
+
+    suspend fun toggleDailyAdhkarEvening(
+        todayKey: String,
+        yesterdayKey: String,
+        fardDoneCount: Int
+    ) {
+        appContext.dataStore.edit { prefs ->
+            val sameDay = prefs[Keys.DAILY_WIRD_DATE_KEY] == todayKey
+            if (!sameDay) {
+                prefs[Keys.DAILY_WIRD_DATE_KEY] = todayKey
+                prefs[Keys.DAILY_QURAN_PAGES_READ] = 0
+                prefs[Keys.DAILY_ADHKAR_MORNING_DONE] = false
+                prefs[Keys.DAILY_ADHKAR_EVENING_DONE] = false
+            }
+            prefs[Keys.DAILY_ADHKAR_EVENING_DONE] = !(prefs[Keys.DAILY_ADHKAR_EVENING_DONE] ?: false)
+            evaluateAndUpdateStreakLocked(prefs, todayKey, yesterdayKey, fardDoneCount)
+        }
+    }
+
+    suspend fun syncDailyWirdStreak(
+        todayKey: String,
+        yesterdayKey: String,
+        fardDoneCount: Int
+    ) {
+        appContext.dataStore.edit { prefs ->
+            evaluateAndUpdateStreakLocked(prefs, todayKey, yesterdayKey, fardDoneCount)
+        }
+    }
+
+    suspend fun restoreFromSettings(s: UserSettings) {
+        appContext.dataStore.edit {
+            it[Keys.CITY_ID] = s.cityId
+            it[Keys.CITY_NAME] = s.cityNameAr
+            it[Keys.LATITUDE] = s.latitude
+            it[Keys.LONGITUDE] = s.longitude
+            it[Keys.TZ_OFFSET] = s.timeZoneOffsetHours
+            it[Keys.CALC_METHOD] = s.calculationMethod.id
+            it[Keys.HIJRI_OFFSET] = s.hijriOffsetDays.coerceIn(-2, 2)
+            it[Keys.ADHAN_FAJR] = s.adhanFajr
+            it[Keys.ADHAN_DHUHR] = s.adhanDhuhr
+            it[Keys.ADHAN_ASR] = s.adhanAsr
+            it[Keys.ADHAN_MAGHRIB] = s.adhanMaghrib
+            it[Keys.ADHAN_ISHA] = s.adhanIsha
+            it[Keys.MUEZZIN_ID] = s.selectedMuezzinId
+            it[Keys.RECITER_ID] = s.selectedReciter.id
+            it[Keys.LAST_SURAH] = s.lastReadSurah.coerceIn(1, 114)
+            it[Keys.LAST_AYAH] = s.lastReadAyah.coerceAtLeast(1)
+            it[Keys.QURAN_FONT_SP] = s.quranFontSizeSp.coerceIn(18f, 38f)
+            it[Keys.DUA_FONT_SP] = s.duaFontSizeSp.coerceIn(17f, 34f)
+            it[Keys.THEME_MODE] = s.themeMode.name
+            it[Keys.PALETTE_STYLE] = s.paletteStyle.name
+            it[Keys.UI_SURFACE_STYLE] = s.uiSurfaceStyle.id
+            it[Keys.AUTO_UPDATE_LOC] = s.autoUpdateLocation
+            it[Keys.FATIHA_COUNT] = s.fatihaParticipations.coerceAtLeast(0)
+            it[Keys.DAILY_TASBEEH] = s.dailyTasbeehTotal.coerceAtLeast(0)
+            it[Keys.WALK_STEPS] = s.savedWalkSteps.coerceAtLeast(0)
+            it[Keys.BACKDROP_STYLE] = s.backdropStyle.id
+            it[Keys.HOME_BLOCKS_JSON] = RaqeemBlockCatalog.encodeLayout(s.homeBlocks)
+            it[Keys.CUSTOM_BLOCKS_JSON] = RaqeemBlockCatalog.encodeCustomPlugins(s.customBlocks)
+            it[Keys.SALAWAT_TOTAL] = s.salawatTotal.coerceAtLeast(0)
+            it[Keys.DESKTOP_WIDGET_THEME] = s.desktopWidgetTheme.id
+            it[Keys.DESKTOP_WIDGET_STYLES_JSON] = RaqeemBlockCatalog.encodeDesktopStyles(s.desktopWidgetStyles)
+            it[Keys.KEEP_SCREEN_ON_READING] = s.keepScreenOnWhileReading
+            it[Keys.HAPTICS_ENABLED] = s.hapticsEnabled
+            it[Keys.SHOW_PRAYER_SECONDS] = s.showPrayerSeconds
+            it[Keys.MUSHAF_PAPER_THEME] = s.mushafPaperThemeId
+            it[Keys.DUA_PAPER_STYLE] = s.duaPaperStyleId
+            it[Keys.ACTIVE_TASBEEH_PRESET] = s.activeTasbeehPresetId
+            it[Keys.ACTIVE_TASBEEH_COUNT] = s.activeTasbeehCount.coerceAtLeast(0)
+            it[Keys.ACTIVE_ZAHRA_STAGE] = s.activeZahraStage.coerceIn(0, 2)
+            it[Keys.CUSTOM_RAKAAT_PRAYERS_JSON] = s.customRakaatPrayersJson
+            it[Keys.PRE_ADHAN_MINUTES] = s.preAdhanMinutes.coerceIn(0, 30)
+            it[Keys.DAILY_QURAN_PAGE_GOAL] = s.dailyQuranPageGoal.coerceIn(1, 30)
+            it[Keys.DAILY_WIRD_DATE_KEY] = s.dailyWirdDateKey
+            it[Keys.DAILY_QURAN_PAGES_READ] = s.dailyQuranPagesRead.coerceAtLeast(0)
+            it[Keys.DAILY_ADHKAR_MORNING_DONE] = s.dailyAdhkarMorningDone
+            it[Keys.DAILY_ADHKAR_EVENING_DONE] = s.dailyAdhkarEveningDone
+            it[Keys.DAILY_WIRD_STREAK_DAYS] = s.dailyWirdStreakDays.coerceAtLeast(0)
+            it[Keys.BEST_WIRD_STREAK_DAYS] = s.bestWirdStreakDays.coerceAtLeast(0)
+            it[Keys.LAST_WIRD_COMPLETED_DATE_KEY] = s.lastWirdCompletedDateKey
+            it[Keys.SMART_HOME_ORDERING_ENABLED] = s.smartHomeOrderingEnabled
+            it[Keys.HOME_USAGE_PROFILE_JSON] = s.homeUsageProfile.encodeJson()
+        }
     }
 }

@@ -50,7 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -81,7 +81,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -477,7 +476,7 @@ fun SoftNeumorphCard(
             tintColor = surfaceColor,
             tintAlpha = if (isDark) 0.74f else 0.78f,
             preferOverlaySource = false,
-            specularHighlight = surfaceStyle != UiSurfaceStyle.FROSTED_GLASS
+            specularHighlight = surfaceStyle != UiSurfaceStyle.CRISP_FLAT
         )
         .softNeumorphBevel(
             cornerRadius = cornerRadius,
@@ -492,22 +491,30 @@ fun SoftNeumorphCard(
 
     if (onClick != null) {
         val interactionSource = remember { MutableInteractionSource() }
-        Box(
-            modifier = modifier
-                .pressBounce(interactionSource, pressedScale = 0.982f)
-                .then(blurAndStyleMod)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = ripple(bounded = true),
-                    role = Role.Button,
-                    onClick = onClick
-                )
+        Surface(
+            onClick = onClick,
+            interactionSource = interactionSource,
+            shape = shape,
+            color = Color.Transparent,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            modifier = modifier.pressBounce(interactionSource, pressedScale = 0.982f)
         ) {
-            content()
+            Box(modifier = blurAndStyleMod) {
+                content()
+            }
         }
     } else {
-        Box(modifier = modifier.then(blurAndStyleMod)) {
-            content()
+        Surface(
+            shape = shape,
+            color = Color.Transparent,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            modifier = modifier
+        ) {
+            Box(modifier = blurAndStyleMod) {
+                content()
+            }
         }
     }
 }
@@ -974,7 +981,8 @@ fun FloatingSanctuaryAudioPill(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .size(38.dp)
                                     .clip(CircleShape)
                                     .background(Color.White.copy(alpha = 0.16f))
                                     .clickable(
@@ -1020,7 +1028,8 @@ fun FloatingSanctuaryAudioPill(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(32.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .size(34.dp)
                                         .clip(CircleShape)
                                         .clickable(
                                             interactionSource = nextInteraction,
@@ -1056,7 +1065,8 @@ fun FloatingSanctuaryAudioPill(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(28.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .size(30.dp)
                                     .clip(CircleShape)
                                     .clickable(
                                         interactionSource = closeInteraction,

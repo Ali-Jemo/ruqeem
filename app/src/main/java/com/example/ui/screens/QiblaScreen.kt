@@ -25,6 +25,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -125,14 +126,22 @@ import kotlin.math.sqrt
 fun QiblaScreen(
     settings: UserSettings,
     metrics: AdaptiveMetrics,
+    initialDestinationId: String? = null,
     onBack: (() -> Unit)? = null
 ) {
     if (onBack != null) {
         BackHandler(onBack = onBack)
     }
     val context = LocalContext.current
-    var selectedDest by remember { mutableStateOf(RaqeemStaticData.holyDestinations.first()) }
+    val activePalette = com.example.ui.theme.LocalPaletteStyle.current
+    var selectedDest by remember(initialDestinationId) {
+        mutableStateOf(
+            RaqeemStaticData.holyDestinations.firstOrNull { it.id == initialDestinationId }
+                ?: RaqeemStaticData.holyDestinations.first()
+        )
+    }
     var arModeEnabled by remember { mutableStateOf(false) }
+    var showCalibrationDialog by remember { mutableStateOf(false) }
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -166,7 +175,7 @@ fun QiblaScreen(
     val latestArMode by rememberUpdatedState(arModeEnabled)
     val latestDeclination by rememberUpdatedState(declinationDeg)
 
-    // Continuous unwrapped True-North azimuth, live µT field telemetry, tilt & accuracy tracking
+    // Continuous unwrapped True-North azimuth, live µT field telemetry, spirit-level pitch/roll & accuracy tracking
     var azimuthDeg by remember { mutableFloatStateOf(0f) }
     var unwrappedAzimuth by remember { mutableFloatStateOf(0f) }
     var sensorAccuracy by remember { mutableIntStateOf(SensorManager.SENSOR_STATUS_ACCURACY_HIGH) }
@@ -174,6 +183,8 @@ fun QiblaScreen(
     var magneticFieldUt by remember { mutableFloatStateOf(expectedFieldUt) }
     var hasMagTelemetry by remember { mutableStateOf(false) }
     var isTiltWarning by remember { mutableStateOf(false) }
+    var signedPitchDeg by remember { mutableFloatStateOf(0f) }
+    var signedRollDeg by remember { mutableFloatStateOf(0f) }
 
     DisposableEffect(context) {
         val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -239,8 +250,12 @@ fun QiblaScreen(
                 val nowMs = System.currentTimeMillis()
                 if (nowMs - lastUiEmitMs >= 33L) {
                     lastUiEmitMs = nowMs
-                    val pitchDeg = abs(Math.toDegrees(orientationAngles[1].toDouble()).toFloat())
-                    val rollDeg = abs(Math.toDegrees(orientationAngles[2].toDouble()).toFloat())
+                    val rawPitch = Math.toDegrees(orientationAngles[1].toDouble()).toFloat()
+                    val rawRoll = Math.toDegrees(orientationAngles[2].toDouble()).toFloat()
+                    val pitchDeg = abs(rawPitch)
+                    val rollDeg = abs(rawRoll)
+                    signedPitchDeg = rawPitch.coerceIn(-45f, 45f)
+                    signedRollDeg = rawRoll.coerceIn(-45f, 45f)
                     isTiltWarning = if (latestArMode) {
                         rollDeg > 25f
                     } else {
@@ -549,7 +564,9 @@ fun QiblaScreen(
                     targetAzimuth = unwrappedAzimuth,
                     targetBearing = targetBearing,
                     isAligned = isAligned,
-                    destinationLabel = selectedDest.nameAr
+                    destinationLabel = selectedDest.nameAr,
+                    pitchDeg = signedPitchDeg,
+                    rollDeg = signedRollDeg
                 )
             }
         }
@@ -558,7 +575,7 @@ fun QiblaScreen(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SoftNeumorphCard(
                     cornerRadius = 22.dp,
-                    surfaceColor = if (isAligned) EmeraldPrimary else MaterialTheme.colorScheme.surface,
+                    surfaceColor = if (isAligned) activePalette.heroMid else MaterialTheme.colorScheme.surface,
                     accentRim = if (isAligned) GoldLight else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -624,10 +641,12 @@ fun QiblaScreen(
                 if (isMagneticInterference || isTiltWarning) {
                     val alertColor = if (isMagneticInterference) Color(0xFFD97706) else MaterialTheme.colorScheme.primary
                     Surface(
+                        onClick = { showCalibrationDialog = true },
                         shape = RoundedCornerShape(18.dp),
                         color = alertColor.copy(alpha = 0.13f),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .testTag("qibla_calibration_banner")
                     ) {
                         Row(
                             modifier = Modifier.padding(12.dp),
@@ -642,23 +661,27 @@ fun QiblaScreen(
                             )
                             Text(
                                 text = if (isMagneticInterference) {
-                                    "تنبيه تشويش مغناطيسي (${toArabicDigits(magneticFieldUt.roundToInt())} µT مقابل الطبيعي ${toArabicDigits(expectedFieldUt.roundToInt())} µT). أبعد الهاتف عن المعادن وحرّكه بشكل رقم ٨."
+                                    "تنبيه تشويش مغناطيسي (${toArabicDigits(magneticFieldUt.roundToInt())} µT). اضغط هنا لدليل معايرة رقم ٨."
                                 } else if (arModeEnabled) {
                                     "أمسك الهاتف بشكل عمودي مستقيم نحو الأفق لدقة أعلى في وضع الواقع المعزز."
                                 } else {
-                                    "ضع الهاتف بشكل أفقي مستوٍ قدر الإمكان للحصول على أدق قراءة للقبلة."
+                                    "ضع الهاتف بشكل أفقي حتى تستقر فقاعة الاستواء في مركز البوصلة."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 } else {
                     SoftNeumorphCard(
+                        onClick = { showCalibrationDialog = true },
                         cornerRadius = 18.dp,
                         surfaceColor = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("qibla_calibration_info_card")
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),
@@ -680,9 +703,10 @@ fun QiblaScreen(
                             }
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                text = "مُعاير على الشمال الحقيقي بتصحيح الانحراف المغناطيسي (${toArabicDigits(declinationDeg.roundToInt())}°). أبعد الهاتف عن المعادن لأعلى دقة.",
+                                text = "مُعاير على الشمال الحقيقي (${toArabicDigits(declinationDeg.roundToInt())}°). اضغط لمعايرة البوصلة بحركة رقم ٨.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -725,6 +749,14 @@ fun QiblaScreen(
             }
         }
     }
+
+    if (showCalibrationDialog) {
+        FigureEightCalibrationDialog(
+            magneticFieldUt = magneticFieldUt.roundToInt(),
+            expectedFieldUt = expectedFieldUt.roundToInt(),
+            onDismiss = { showCalibrationDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -732,7 +764,9 @@ private fun AstrolabeQiblaDial(
     targetAzimuth: Float,
     targetBearing: Float,
     isAligned: Boolean,
-    destinationLabel: String
+    destinationLabel: String,
+    pitchDeg: Float = 0f,
+    rollDeg: Float = 0f
 ) {
     // Keep animation State inside the dial and read strictly inside draw phase — zero parent recompositions!
     val animatedAzimuthState = animateFloatAsState(
@@ -740,8 +774,20 @@ private fun AstrolabeQiblaDial(
         animationSpec = spring(dampingRatio = 0.85f, stiffness = 240f),
         label = "smooth_compass"
     )
+    val animatedRollState = animateFloatAsState(
+        targetValue = (rollDeg / 28f).coerceIn(-1f, 1f),
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 220f),
+        label = "level_roll"
+    )
+    val animatedPitchState = animateFloatAsState(
+        targetValue = (pitchDeg / 28f).coerceIn(-1f, 1f),
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 220f),
+        label = "level_pitch"
+    )
+    val isLevel = abs(pitchDeg) <= 4.5f && abs(rollDeg) <= 4.5f
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
     val surfaceStyle = LocalUiSurfaceStyle.current
+    val activePalette = com.example.ui.theme.LocalPaletteStyle.current
     val ringColor = if (isAligned) GoldLight else MaterialTheme.colorScheme.outline
     val needleColor = if (isAligned) GoldAntique else MaterialTheme.colorScheme.primary
     val labelTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
@@ -779,12 +825,12 @@ private fun AstrolabeQiblaDial(
                     val radius = size.minDimension * 0.45f
 
                     val auraBrush = Brush.radialGradient(
-                        colors = listOf(GoldLight.copy(alpha = 0.28f), EmeraldPrimary.copy(alpha = 0.08f), Color.Transparent),
+                        colors = listOf(GoldLight.copy(alpha = 0.28f), activePalette.heroBright.copy(alpha = 0.12f), Color.Transparent),
                         center = center,
                         radius = radius * 1.15f
                     )
                     val discBrush = Brush.radialGradient(
-                        colors = listOf(EmeraldDeep.copy(alpha = 0.14f), EmeraldDeep.copy(alpha = 0.03f)),
+                        colors = listOf(activePalette.heroDeep.copy(alpha = 0.16f), activePalette.heroDeep.copy(alpha = 0.03f)),
                         center = center,
                         radius = radius
                     )
@@ -901,8 +947,24 @@ private fun AstrolabeQiblaDial(
                             }
                         }
 
-                        drawCircle(color = GoldAntique, radius = jewelOuter, center = center)
-                        drawCircle(color = Color.White, radius = jewelInner, center = center)
+                        // Live Spirit-Level Bubble Ring in Center
+                        val levelRingR = 20.dp.toPx()
+                        val bubbleMaxOffset = levelRingR * 0.62f
+                        val bx = cx + animatedRollState.value * bubbleMaxOffset
+                        val by = cy - animatedPitchState.value * bubbleMaxOffset
+                        drawCircle(
+                            color = if (isLevel) GoldLight.copy(alpha = 0.55f) else ringColor.copy(alpha = 0.35f),
+                            radius = levelRingR,
+                            center = center,
+                            style = innerRingStroke
+                        )
+                        drawCircle(
+                            color = if (isLevel) GoldLight else activePalette.heroBright.copy(alpha = 0.85f),
+                            radius = 6.dp.toPx(),
+                            center = Offset(bx, by)
+                        )
+                        drawCircle(color = GoldAntique, radius = jewelOuter * 0.62f, center = center, style = midRingStroke)
+                        drawCircle(color = Color.White.copy(alpha = 0.85f), radius = jewelInner * 0.7f, center = center)
                     }
                 }
         )
@@ -979,6 +1041,7 @@ private fun ArQiblaCameraViewport(
             modifier = Modifier.fillMaxSize()
         )
 
+        val activePalette = com.example.ui.theme.LocalPaletteStyle.current
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -987,7 +1050,7 @@ private fun ArQiblaCameraViewport(
         ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = Color(0xCC09594C),
+                color = activePalette.heroDeep.copy(alpha = 0.84f),
                 modifier = Modifier.align(Alignment.TopCenter)
             ) {
                 Text(
@@ -1001,7 +1064,7 @@ private fun ArQiblaCameraViewport(
             // GPU-only horizontal translation — eliminates layout passes on every 30Hz sensor tick!
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = if (isAligned) Color(0xDD0E6B5B) else Color(0xCC172421),
+                color = if (isAligned) activePalette.heroMid.copy(alpha = 0.90f) else Color(0xCC172421),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .graphicsLayer {
@@ -1023,7 +1086,7 @@ private fun ArQiblaCameraViewport(
                         Icon(
                             imageVector = if (isAligned) Icons.Filled.CheckCircle else Icons.Filled.Explore,
                             contentDescription = null,
-                            tint = EmeraldDeep,
+                            tint = activePalette.heroDeep,
                             modifier = Modifier.size(26.dp)
                         )
                     }
@@ -1043,6 +1106,101 @@ private fun ArQiblaCameraViewport(
             }
         }
     }
+}
+
+@Composable
+private fun FigureEightCalibrationDialog(
+    magneticFieldUt: Int,
+    expectedFieldUt: Int,
+    onDismiss: () -> Unit
+) {
+    val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "fig8_calib")
+    val phase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(2600, easing = androidx.compose.animation.core.LinearEasing)
+        ),
+        label = "fig8_phase"
+    )
+    val primary = MaterialTheme.colorScheme.primary
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "معايرة البوصلة المغناطيسية",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(110.dp)
+                ) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val a = size.width * 0.34f
+                    val b = size.height * 0.34f
+                    val path = Path()
+                    val steps = 80
+                    for (i in 0..steps) {
+                        val t = (i.toFloat() / steps) * (2f * PI.toFloat())
+                        val x = cx + a * sin(t)
+                        val y = cy + b * sin(t) * cos(t) * 2f
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    path.close()
+                    drawPath(
+                        path = path,
+                        color = primary.copy(alpha = 0.28f),
+                        style = Stroke(width = 4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    )
+                    val px = cx + a * sin(phase)
+                    val py = cy + b * sin(phase) * cos(phase) * 2f
+                    drawCircle(
+                        color = GoldLight.copy(alpha = 0.45f),
+                        radius = 14.dp.toPx(),
+                        center = Offset(px, py)
+                    )
+                    drawCircle(
+                        color = primary,
+                        radius = 7.dp.toPx(),
+                        center = Offset(px, py)
+                    )
+                }
+                Text(
+                    text = "حرّك هاتفك في الهواء على شكل رقم (∞) ببطء ٣ مرات بعيداً عن الأغطية المغناطيسية والمعادن.",
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                ) {
+                    Text(
+                        text = "المجال الحالي: ${toArabicDigits(magneticFieldUt)} µT • الطبيعي: ${toArabicDigits(expectedFieldUt)} µT",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            com.example.ui.components.RaqeemGlassTextButton(onClick = onDismiss) {
+                Text("تم")
+            }
+        }
+    )
 }
 
 @Composable

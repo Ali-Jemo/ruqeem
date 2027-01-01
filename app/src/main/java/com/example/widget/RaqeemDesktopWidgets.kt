@@ -27,15 +27,17 @@ import com.example.domain.HijriCalendarEngine
 import com.example.domain.PrayerName
 import com.example.domain.PrayerTimeCalculator
 import com.example.domain.RaqeemBlockCatalog
+import androidx.compose.ui.graphics.toArgb
 import com.example.domain.UserSettings
 import com.example.domain.formatMinutes12hAr
 import com.example.domain.toArabicDigits
+import com.example.ui.theme.PaletteStyle
+import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import com.example.data.seed.RaqeemStaticData
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -43,7 +45,7 @@ import kotlin.math.roundToInt
 private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 private val widgetVerses: List<Pair<String, String>>
-    get() = RaqeemStaticData.dailyVerses
+    get() = RaqeemBlockCatalog.dailyVerses
 
 private data class WidgetColorSpec(
     val bgStart: Int,
@@ -65,9 +67,41 @@ private fun blendRgb(base: Int, target: Int, fraction: Float): Int {
 
 private fun colorSpecFor(
     theme: DesktopWidgetTheme,
-    style: DesktopWidgetStyleConfig?
+    style: DesktopWidgetStyleConfig?,
+    settings: UserSettings? = null
 ): WidgetColorSpec {
     val base = when (theme) {
+        DesktopWidgetTheme.APP_THEME_SYNC -> {
+            val palette = settings?.paletteStyle ?: PaletteStyle.EMERALD_ISLAMIC
+            val mode = settings?.themeMode ?: ThemeMode.LIGHT
+            val isDark = mode == ThemeMode.DARK || mode == ThemeMode.AMOLED
+            val isAmoled = mode == ThemeMode.AMOLED
+            val deepInt = palette.heroDeep.toArgb()
+            val midInt = palette.heroMid.toArgb()
+            val primaryInt = palette.swatchPrimary.toArgb()
+            val secondaryInt = palette.swatchSecondary.toArgb()
+            if (isDark) {
+                WidgetColorSpec(
+                    bgStart = if (isAmoled) Color.parseColor("#07090B") else blendRgb(Color.parseColor("#0D1116"), deepInt, 0.55f),
+                    bgEnd = blendRgb(Color.parseColor("#131A20"), midInt, 0.45f),
+                    borderColor = Color.argb(95, Color.red(secondaryInt), Color.green(secondaryInt), Color.blue(secondaryInt)),
+                    primaryText = Color.parseColor("#F5F7F8"),
+                    secondaryText = Color.parseColor("#AEB8C2"),
+                    accentText = blendRgb(secondaryInt, Color.WHITE, 0.25f),
+                    opacity = 0.94f
+                )
+            } else {
+                WidgetColorSpec(
+                    bgStart = Color.parseColor("#FFFFFF"),
+                    bgEnd = blendRgb(Color.WHITE, primaryInt, 0.08f),
+                    borderColor = Color.argb(72, Color.red(primaryInt), Color.green(primaryInt), Color.blue(primaryInt)),
+                    primaryText = Color.parseColor("#101916"),
+                    secondaryText = Color.parseColor("#586A64"),
+                    accentText = primaryInt,
+                    opacity = 0.96f
+                )
+            }
+        }
         DesktopWidgetTheme.OBSIDIAN_GLASS -> WidgetColorSpec(
             bgStart = Color.parseColor("#0D1115"),
             bgEnd = Color.parseColor("#171D22"),
@@ -143,9 +177,20 @@ private fun buildWidgetBgBitmap(spec: WidgetColorSpec): Bitmap {
     }
     canvas.drawRoundRect(rect, radius, radius, fillPaint)
 
+    // Subtle calm glass top catch-light sheen
+    val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(
+            0f, 0f, 0f, h * 0.42f,
+            Color.argb(34, 255, 255, 255),
+            Color.TRANSPARENT,
+            Shader.TileMode.CLAMP
+        )
+    }
+    canvas.drawRoundRect(rect, radius, radius, sheenPaint)
+
     val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.2f
+        strokeWidth = 2.0f
         color = spec.borderColor
     }
     canvas.drawRoundRect(rect, radius, radius, borderPaint)
@@ -163,9 +208,16 @@ private fun todayDateKey(): String {
     )
 }
 
-private fun openAppPendingIntent(context: Context, requestCode: Int): PendingIntent {
+private fun openAppPendingIntent(
+    context: Context,
+    requestCode: Int,
+    destination: String? = null
+): PendingIntent {
     val intent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        if (!destination.isNullOrBlank()) {
+            putExtra(MainActivity.EXTRA_LAUNCH_DESTINATION, destination)
+        }
     }
     return PendingIntent.getActivity(
         context,
@@ -173,6 +225,17 @@ private fun openAppPendingIntent(context: Context, requestCode: Int): PendingInt
         intent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
+}
+
+private fun formatShortRemainingAr(remainingSeconds: Int): String {
+    val totalMin = (remainingSeconds.coerceAtLeast(0) / 60).coerceAtLeast(1)
+    val hours = totalMin / 60
+    val mins = totalMin % 60
+    return when {
+        hours > 0 && mins > 0 -> "بعد ${toArabicDigits(hours)} س ${toArabicDigits(mins)} د"
+        hours > 0 -> "بعد ${toArabicDigits(hours)} س"
+        else -> "بعد ${toArabicDigits(mins)} د"
+    }
 }
 
 // 1. PRAYER TIMES & 5-PRAYER STRIP WIDGET
@@ -201,7 +264,7 @@ class RaqeemPrayerWidgetProvider : AppWidgetProvider() {
                 ?: runCatching { SettingsDataStore(context).settingsFlow.first() }.getOrNull()
             val theme = settings?.desktopWidgetTheme ?: DesktopWidgetTheme.LIGHT_MARBLE
             val style = settings?.desktopWidgetStyles?.get(DesktopWidgetType.PRAYER.id)
-            val spec = colorSpecFor(theme, style)
+            val spec = colorSpecFor(theme, style, settings)
             val bgBitmap = buildWidgetBgBitmap(spec)
             val now = Calendar.getInstance()
             val lat = settings?.latitude ?: 32.6160
@@ -212,10 +275,22 @@ class RaqeemPrayerWidgetProvider : AppWidgetProvider() {
             val cityName = settings?.cityNameAr ?: "كربلاء المقدسة"
 
             val timings = PrayerTimeCalculator.calculateForDate(now, lat, lon, tz, method)
-            val (nextPrayer, _, _) = PrayerTimeCalculator.nextPrayerInfo(now, timings)
+            val (nextPrayer, remainingSec, _) = PrayerTimeCalculator.nextPrayerInfo(now, timings)
             val nextTimeText = formatMinutes12hAr(timings.minutesFor(nextPrayer))
+            val remainingShortAr = formatShortRemainingAr(remainingSec)
             val hijri = HijriCalendarEngine.fromGregorian(now, hijriOffset)
-            val openPi = openAppPendingIntent(context, 401)
+            val todayFard = runCatching {
+                RaqeemDatabase.getInstance(context).raqeemDao().observeDailyFard(todayDateKey()).first()
+            }.getOrNull()
+            val fardDone = listOf(
+                todayFard?.fajrDone == true,
+                todayFard?.dhuhrDone == true,
+                todayFard?.asrDone == true,
+                todayFard?.maghribDone == true,
+                todayFard?.ishaDone == true
+            ).count { it }
+            val hijriGlance = "${hijri.shortAr()} • فرائض ${toArabicDigits(fardDone)}/٥"
+            val openPi = openAppPendingIntent(context, 401, MainActivity.DEST_PRAYER_TIMES)
 
             val cols = listOf(
                 Triple(PrayerName.FAJR, R.id.widget_p_fajr_lbl, R.id.widget_p_fajr_val),
@@ -230,9 +305,9 @@ class RaqeemPrayerWidgetProvider : AppWidgetProvider() {
                     setImageViewBitmap(R.id.widget_bg_image, bgBitmap)
                     setTextViewText(R.id.widget_prayer_city, cityName)
                     setTextColor(R.id.widget_prayer_city, spec.accentText)
-                    setTextViewText(R.id.widget_prayer_hijri, hijri.shortAr())
+                    setTextViewText(R.id.widget_prayer_hijri, hijriGlance)
                     setTextColor(R.id.widget_prayer_hijri, spec.secondaryText)
-                    setTextViewText(R.id.widget_prayer_next_label, "صلاة ${nextPrayer.titleAr} القادمة")
+                    setTextViewText(R.id.widget_prayer_next_label, "صلاة ${nextPrayer.titleAr} • $remainingShortAr")
                     setTextColor(R.id.widget_prayer_next_label, spec.primaryText)
                     setTextViewText(R.id.widget_prayer_next_time, nextTimeText)
                     setTextColor(R.id.widget_prayer_next_time, spec.accentText)
@@ -301,7 +376,7 @@ class RaqeemAyahWidgetProvider : AppWidgetProvider() {
                 ?: runCatching { SettingsDataStore(context).settingsFlow.first() }.getOrNull()
             val theme = settings?.desktopWidgetTheme ?: DesktopWidgetTheme.LIGHT_MARBLE
             val style = settings?.desktopWidgetStyles?.get(DesktopWidgetType.AYAH.id)
-            val spec = colorSpecFor(theme, style)
+            val spec = colorSpecFor(theme, style, settings)
             val bgBitmap = buildWidgetBgBitmap(spec)
 
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -311,7 +386,7 @@ class RaqeemAyahWidgetProvider : AppWidgetProvider() {
 
             val nextIntent = Intent(context, RaqeemAyahWidgetProvider::class.java).apply { action = ACTION_NEXT_AYAH }
             val nextPi = PendingIntent.getBroadcast(context, 402, nextIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val openPi = openAppPendingIntent(context, 403)
+            val openPi = openAppPendingIntent(context, 403, MainActivity.DEST_MUSHAF)
 
             ids.forEach { widgetId ->
                 val views = RemoteViews(context.packageName, R.layout.widget_raqeem_ayah).apply {
@@ -379,7 +454,7 @@ class RaqeemTasbeehWidgetProvider : AppWidgetProvider() {
                 ?: runCatching { SettingsDataStore(context).settingsFlow.first() }.getOrNull()
             val count = settings?.dailyTasbeehTotal ?: 0
             val style = settings?.desktopWidgetStyles?.get(DesktopWidgetType.TASBEEH.id)
-            val spec = colorSpecFor(settings?.desktopWidgetTheme ?: DesktopWidgetTheme.LIGHT_MARBLE, style)
+            val spec = colorSpecFor(settings?.desktopWidgetTheme ?: DesktopWidgetTheme.LIGHT_MARBLE, style, settings)
             val bgBitmap = buildWidgetBgBitmap(spec)
             val cyclePos = count % 33
             val phrase = when ((count / 33) % 3) {
@@ -398,7 +473,7 @@ class RaqeemTasbeehWidgetProvider : AppWidgetProvider() {
                 Intent(context, RaqeemTasbeehWidgetProvider::class.java).apply { action = ACTION_RESET_TASBEEH },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val openPi = openAppPendingIntent(context, 406)
+            val openPi = openAppPendingIntent(context, 406, MainActivity.DEST_TASBEEH)
 
             ids.forEach { widgetId ->
                 val views = RemoteViews(context.packageName, R.layout.widget_raqeem_tasbeeh).apply {
@@ -479,7 +554,7 @@ class RaqeemFaraidiWidgetProvider : AppWidgetProvider() {
                 ?: runCatching { SettingsDataStore(context).settingsFlow.first() }.getOrNull()
             val theme = settings?.desktopWidgetTheme ?: DesktopWidgetTheme.LIGHT_MARBLE
             val style = settings?.desktopWidgetStyles?.get(DesktopWidgetType.FARAIDI.id)
-            val spec = colorSpecFor(theme, style)
+            val spec = colorSpecFor(theme, style, settings)
             val bgBitmap = buildWidgetBgBitmap(spec)
             val dao = RaqeemDatabase.getInstance(context).raqeemDao()
             val key = todayDateKey()
@@ -493,7 +568,7 @@ class RaqeemFaraidiWidgetProvider : AppWidgetProvider() {
                 Triple(PrayerName.ISHA, log.ishaDone, Triple(R.id.widget_fard_isha_box, R.id.widget_fard_isha_circle, R.id.widget_fard_isha_lbl))
             )
             val doneCount = entries.count { it.second }
-            val openPi = openAppPendingIntent(context, 410)
+            val openPi = openAppPendingIntent(context, 410, MainActivity.DEST_FARAIDI)
 
             ids.forEach { widgetId ->
                 val views = RemoteViews(context.packageName, R.layout.widget_raqeem_faraidi).apply {
@@ -582,7 +657,7 @@ class RaqeemHijriWisdomWidgetProvider : AppWidgetProvider() {
             val settings = preloadedSettings
                 ?: runCatching { SettingsDataStore(context).settingsFlow.first() }.getOrNull()
             val style = settings?.desktopWidgetStyles?.get(DesktopWidgetType.HIJRI_WISDOM.id)
-            val spec = colorSpecFor(settings?.desktopWidgetTheme ?: DesktopWidgetTheme.LIGHT_MARBLE, style)
+            val spec = colorSpecFor(settings?.desktopWidgetTheme ?: DesktopWidgetTheme.LIGHT_MARBLE, style, settings)
             val bgBitmap = buildWidgetBgBitmap(spec)
             val hijri = HijriCalendarEngine.fromGregorian(Calendar.getInstance(), settings?.hijriOffsetDays ?: 0)
             val wisdoms = RaqeemBlockCatalog.imamAliWisdoms
@@ -596,7 +671,7 @@ class RaqeemHijriWisdomWidgetProvider : AppWidgetProvider() {
                 Intent(context, RaqeemHijriWisdomWidgetProvider::class.java).apply { action = ACTION_NEXT_WISDOM },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val openPi = openAppPendingIntent(context, 431)
+            val openPi = openAppPendingIntent(context, 431, MainActivity.DEST_CALENDAR)
 
             ids.forEach { widgetId ->
                 val views = RemoteViews(context.packageName, R.layout.widget_raqeem_hijri_wisdom).apply {

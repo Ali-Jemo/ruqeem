@@ -1,0 +1,32 @@
+# Raqeem (رقيم) Startup Profile for R8 DEX Layout Optimization
+# Packs cold-start classes tightly into primary classes.dex to minimize page faults at launch.
+HSPLcom/example/RaqeemApplication;->**(**)**
+Lcom/example/RaqeemApplication;
+HSPLcom/example/MainActivity;->**(**)**
+Lcom/example/MainActivity;
+HSPLcom/example/ui/RaqeemAppKt;->**(**)**
+Lcom/example/ui/RaqeemAppKt;
+HSPLcom/example/ui/RaqeemViewModel;->**(**)**
+Lcom/example/ui/RaqeemViewModel;
+HSPLcom/example/ui/RaqeemThemeConfig;->**(**)**
+Lcom/example/ui/RaqeemThemeConfig;
+HSPLcom/example/ui/LivePrayerUiState;->**(**)**
+Lcom/example/ui/LivePrayerUiState;
+HSPLcom/example/ui/theme/ThemeKt;->**(**)**
+Lcom/example/ui/theme/ThemeKt;
+HSPLcom/example/ui/theme/PaletteStyle;->**(**)**
+Lcom/example/ui/theme/PaletteStyle;
+HSPLcom/example/ui/screens/HomeScreenKt;->**(**)**
+Lcom/example/ui/screens/HomeScreenKt;
+HSPLcom/example/ui/components/RaqeemBackdropBlurKt;->**(**)**
+Lcom/example/ui/components/RaqeemBackdropBlurKt;
+HSPLcom/example/domain/PrayerTimeCalculator;->**(**)**
+Lcom/example/domain/PrayerTimeCalculator;
+HSPLcom/example/domain/HijriCalendarEngine;->**(**)**
+Lcom/example/domain/HijriCalendarEngine;
+HSPLcom/example/domain/UserSettings;->**(**)**
+Lcom/example/domain/UserSettings;
+HSPLcom/example/data/local/SettingsDataStore;->**(**)**
+Lcom/example/data/local/SettingsDataStore;
+HSPLcom/example/data/remote/NetworkClients;->**(**)**
+Lcom/example/data/remote/NetworkClients;

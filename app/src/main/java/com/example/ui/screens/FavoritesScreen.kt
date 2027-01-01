@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,16 +23,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mosque
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sort
 import com.example.ui.components.RaqeemGlassFilterChip as FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import com.example.ui.components.RaqeemGlassIconButton as IconButton
 import androidx.compose.material3.MaterialTheme
+import com.example.ui.components.RaqeemGlassTextField as OutlinedTextField
 import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -51,8 +59,6 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.QuranBookmarkEntity
 import com.example.data.seed.AdhkarAndSeasonsCatalog
 import com.example.data.seed.DuasCatalog
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import com.example.domain.AudioTrackItem
 import com.example.domain.DuaCategory
 import com.example.domain.toArabicDigits
@@ -73,25 +79,30 @@ private enum class FavoriteFilter(val labelAr: String) {
 private sealed interface UnifiedFavoriteRow {
     val key: String
     val sortTitle: String
+    val searchableText: String
 
     data class AudioRow(val track: AudioTrackItem) : UnifiedFavoriteRow {
         override val key = "a_${track.id}"
         override val sortTitle = track.titleAr
+        override val searchableText = "${track.titleAr} ${track.artistAr} ${track.subtitleAr}"
     }
 
     data class QuranRow(val bookmark: QuranBookmarkEntity) : UnifiedFavoriteRow {
         override val key = "q_${bookmark.id}"
         override val sortTitle = bookmark.surahNameAr
+        override val searchableText = "${bookmark.surahNameAr} ${bookmark.ayahPreview}"
     }
 
     data class DuaRow(val duaId: String, val titleAr: String, val subtitleAr: String, val isZiyarah: Boolean) : UnifiedFavoriteRow {
         override val key = "d_$duaId"
         override val sortTitle = titleAr
+        override val searchableText = "$titleAr $subtitleAr"
     }
 
     data class DhikrRow(val dhikrId: String, val titleAr: String, val textPreview: String) : UnifiedFavoriteRow {
         override val key = "z_$dhikrId"
         override val sortTitle = titleAr
+        override val searchableText = "$titleAr $textPreview"
     }
 }
 
@@ -110,9 +121,19 @@ fun FavoritesScreen(
     onPlayFavoriteAudio: (AudioTrackItem) -> Unit = {},
     onRemoveFavoriteAudio: (String) -> Unit = {}
 ) {
+    val context = LocalContext.current
     var selectedFilter by remember { mutableStateOf(FavoriteFilter.ALL) }
     var sortAlphabetical by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     val favMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
+
+    fun shareText(title: String, body: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "$title\n\n$body\n\n— تطبيق رقيم")
+        }
+        context.startActivity(Intent.createChooser(intent, "مشاركة من المفضلة"))
+    }
 
     val filterCounts = remember(bookmarks, favoriteDuaIds, favoriteDhikrIds, favoriteAudioTracks) {
         val matchedDuas = DuasCatalog.allDuas.filter { favoriteDuaIds.contains(it.id) }
@@ -133,7 +154,7 @@ fun FavoritesScreen(
     }
     val totalSaved = filterCounts[FavoriteFilter.ALL] ?: 0
 
-    val itemsList = remember(bookmarks, favoriteDuaIds, favoriteDhikrIds, favoriteAudioTracks, selectedFilter, sortAlphabetical) {
+    val itemsList = remember(bookmarks, favoriteDuaIds, favoriteDhikrIds, favoriteAudioTracks, selectedFilter, sortAlphabetical, searchQuery) {
         val raw = mutableListOf<UnifiedFavoriteRow>()
 
         if (selectedFilter == FavoriteFilter.ALL || selectedFilter == FavoriteFilter.AUDIO) {
@@ -177,7 +198,9 @@ fun FavoritesScreen(
                 }
         }
 
-        if (sortAlphabetical) raw.sortedBy { it.sortTitle } else raw
+        val q = searchQuery.trim()
+        val queried = if (q.isEmpty()) raw else raw.filter { it.searchableText.contains(q, ignoreCase = true) }
+        if (sortAlphabetical) queried.sortedBy { it.sortTitle } else queried
     }
 
     Column(
@@ -237,6 +260,27 @@ fun FavoritesScreen(
                         )
                     }
                 }
+            }
+
+            if (totalSaved > 0) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("ابحث في محفوظاتك...") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "مسح البحث")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("fav_search_input")
+                )
             }
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -310,6 +354,7 @@ fun FavoritesScreen(
         if (itemsList.isEmpty()) {
             val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
             val surfaceStyle = LocalUiSurfaceStyle.current
+            val isSearchEmpty = searchQuery.isNotBlank()
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -335,20 +380,24 @@ fun FavoritesScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Bookmark,
+                            imageVector = if (isSearchEmpty) Icons.Filled.Search else Icons.Filled.Bookmark,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(36.dp)
                         )
                     }
                     Text(
-                        text = "ليس لديك عناصر مفضلة",
+                        text = if (isSearchEmpty) "لا توجد نتائج مطابقة" else "ليس لديك عناصر مفضلة",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "يمكنك إضافة الأدعية والزيارات والأذكار والآيات القرآنية إلى المفضلة لاستعراضها بسهولة في أي وقت.",
+                        text = if (isSearchEmpty) {
+                            "جرّب كلمة بحث أخرى أو امسح البحث لعرض جميع العناصر المحفوظة."
+                        } else {
+                            "يمكنك إضافة الأدعية والزيارات والأذكار والآيات القرآنية إلى المفضلة لاستعراضها بسهولة في أي وقت."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -377,6 +426,7 @@ fun FavoritesScreen(
                             title = row.track.titleAr,
                             subtitle = "${row.track.artistAr} • ${row.track.subtitleAr}",
                             onClick = { onPlayFavoriteAudio(row.track) },
+                            onShare = null,
                             onRemove = { onRemoveFavoriteAudio(row.track.id) }
                         )
 
@@ -386,6 +436,12 @@ fun FavoritesScreen(
                             title = "سورة ${row.bookmark.surahNameAr} • الآية ${toArabicDigits(row.bookmark.ayahNumber)}",
                             subtitle = row.bookmark.ayahPreview,
                             onClick = { onOpenSurah(row.bookmark.surahNumber) },
+                            onShare = {
+                                shareText(
+                                    "سورة ${row.bookmark.surahNameAr} — الآية ${toArabicDigits(row.bookmark.ayahNumber)}",
+                                    row.bookmark.ayahPreview
+                                )
+                            },
                             onRemove = { onDeleteBookmark(row.bookmark.id) }
                         )
 
@@ -395,6 +451,11 @@ fun FavoritesScreen(
                             title = row.titleAr,
                             subtitle = row.subtitleAr,
                             onClick = { onOpenDua(row.duaId) },
+                            onShare = {
+                                val fullDua = DuasCatalog.allDuas.firstOrNull { it.id == row.duaId }
+                                val preview = fullDua?.contentAr?.take(420) ?: row.subtitleAr
+                                shareText(row.titleAr, preview)
+                            },
                             onRemove = { onRemoveFavoriteDua(row.duaId) }
                         )
 
@@ -404,6 +465,7 @@ fun FavoritesScreen(
                             title = row.titleAr,
                             subtitle = row.textPreview,
                             onClick = onOpenAdhkar,
+                            onShare = { shareText(row.titleAr, row.textPreview) },
                             onRemove = { onRemoveFavoriteDhikr(row.dhikrId) }
                         )
                     }
@@ -420,6 +482,7 @@ private fun FavoriteItemCard(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
+    onShare: (() -> Unit)?,
     onRemove: () -> Unit
 ) {
     SoftNeumorphCard(
@@ -476,12 +539,23 @@ private fun FavoriteItemCard(
                     )
                 }
             }
-            IconButton(onClick = onRemove) {
-                Icon(
-                    imageVector = Icons.Filled.DeleteOutline,
-                    contentDescription = "إزالة من المفضلة",
-                    tint = MaterialTheme.colorScheme.error
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onShare != null) {
+                    IconButton(onClick = onShare) {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = "مشاركة",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                IconButton(onClick = onRemove) {
+                    Icon(
+                        imageVector = Icons.Filled.DeleteOutline,
+                        contentDescription = "إزالة من المفضلة",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }

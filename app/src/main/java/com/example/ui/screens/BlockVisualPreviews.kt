@@ -86,9 +86,12 @@ import com.example.domain.PrayerName
 import com.example.domain.RaqeemBlockIds
 import com.example.domain.formatMinutes12hAr
 import com.example.domain.toArabicDigits
+import androidx.compose.ui.graphics.luminance
 import com.example.ui.LivePrayerUiState
 import com.example.ui.components.RaqeemAsyncImage
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.LocalPaletteStyle
+import com.example.ui.theme.PaletteStyle
 import com.example.widget.DesktopWidgetType
 import kotlin.math.roundToInt
 
@@ -106,7 +109,36 @@ data class DesktopPreviewPalette(
     val bgBrush: Brush get() = Brush.linearGradient(listOf(bgStart, bgEnd))
 }
 
-fun previewPaletteFor(theme: DesktopWidgetTheme): DesktopPreviewPalette = when (theme) {
+fun previewPaletteFor(
+    theme: DesktopWidgetTheme,
+    activePalette: PaletteStyle = PaletteStyle.EMERALD_ISLAMIC,
+    isDark: Boolean = false
+): DesktopPreviewPalette = when (theme) {
+    DesktopWidgetTheme.APP_THEME_SYNC -> if (isDark) {
+        DesktopPreviewPalette(
+            bgStart = lerp(Color(0xFF0D1116), activePalette.heroDeep, 0.55f),
+            bgEnd = lerp(Color(0xFF131A20), activePalette.heroMid, 0.45f),
+            borderColor = activePalette.swatchSecondary.copy(alpha = 0.42f),
+            cellColor = Color(0x1AFFFFFF),
+            pillBg = activePalette.swatchPrimary.copy(alpha = 0.28f),
+            primaryText = Color(0xFFF5F7F8),
+            secondaryText = Color(0xFFAEB8C2),
+            accentText = lerp(activePalette.swatchSecondary, Color.White, 0.24f),
+            swatchColor = activePalette.heroMid
+        )
+    } else {
+        DesktopPreviewPalette(
+            bgStart = Color(0xFFFFFFFF),
+            bgEnd = lerp(Color.White, activePalette.swatchPrimary, 0.08f),
+            borderColor = activePalette.swatchPrimary.copy(alpha = 0.32f),
+            cellColor = activePalette.swatchPrimary.copy(alpha = 0.09f),
+            pillBg = activePalette.swatchPrimary.copy(alpha = 0.16f),
+            primaryText = Color(0xFF101916),
+            secondaryText = Color(0xFF586A64),
+            accentText = activePalette.swatchPrimary,
+            swatchColor = activePalette.swatchPrimary
+        )
+    }
     DesktopWidgetTheme.OBSIDIAN_GLASS -> DesktopPreviewPalette(
         bgStart = Color(0xFF0D1115),
         bgEnd = Color(0xFF171D22),
@@ -155,9 +187,11 @@ fun previewPaletteFor(theme: DesktopWidgetTheme): DesktopPreviewPalette = when (
 
 fun resolvedPreviewPalette(
     theme: DesktopWidgetTheme,
-    style: DesktopWidgetStyleConfig
+    style: DesktopWidgetStyleConfig,
+    activePalette: PaletteStyle = PaletteStyle.EMERALD_ISLAMIC,
+    isDark: Boolean = false
 ): DesktopPreviewPalette {
-    val base = previewPaletteFor(theme)
+    val base = previewPaletteFor(theme, activePalette, isDark)
     val customTint = style.bgTintHex?.let { Color(it) }
     val customAccent = style.accentHex?.let { Color(it) } ?: base.accentText
     val alpha = style.opacity.coerceIn(0.25f, 1.0f)
@@ -190,8 +224,10 @@ fun DesktopWidgetPhoneStage(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
-    val targetPalette = remember(widgetTheme, widgetStyle) {
-        resolvedPreviewPalette(widgetTheme, widgetStyle)
+    val activePalette = LocalPaletteStyle.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
+    val targetPalette = remember(widgetTheme, widgetStyle, activePalette, isDark) {
+        resolvedPreviewPalette(widgetTheme, widgetStyle, activePalette, isDark)
     }
 
     // Smooth color & alpha transitions when user tweaks swatches or opacity slider

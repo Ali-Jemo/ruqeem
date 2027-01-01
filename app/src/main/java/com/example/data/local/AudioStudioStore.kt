@@ -15,6 +15,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.R
+import com.example.domain.AudioBookmark
 import com.example.domain.AudioEqPreset
 import com.example.domain.AudioPlayerSkin
 import com.example.domain.AudioStudioPreferences
@@ -81,6 +82,12 @@ class AudioStudioStore(context: Context) {
     @Volatile
     private var cachedTrackTunings: Pair<String?, Map<String, TrackPlaybackTuning>>? = null
 
+    @Volatile
+    private var cachedAudioBookmarks: Pair<String?, List<AudioBookmark>>? = null
+
+    @Volatile
+    private var cachedResumePositions: Pair<String?, Map<String, Long>>? = null
+
     private object Keys {
         // Legacy keys (preserved identically for existing users)
         val SKIN = stringPreferencesKey("studio_skin")
@@ -120,6 +127,9 @@ class AudioStudioStore(context: Context) {
         val TOTAL_PLAY_COUNT = intPreferencesKey("studio_total_play_count")
         val DAILY_LISTEN_SEC_JSON = stringPreferencesKey("studio_daily_listen_sec_v1")
         val TRACK_TUNINGS_JSON = stringPreferencesKey("studio_track_tunings_v1")
+        val AUDIO_BOOKMARKS_JSON = stringPreferencesKey("studio_audio_bookmarks_v1")
+        val CROSSFADE_SECONDS = intPreferencesKey("studio_crossfade_seconds")
+        val TRACK_RESUME_POSITIONS_JSON = stringPreferencesKey("studio_track_resume_positions_v1")
     }
 
     val preferencesFlow: Flow<AudioStudioPreferences> = appContext.audioStudioDataStore.data.map { prefs ->
@@ -165,7 +175,10 @@ class AudioStudioStore(context: Context) {
             savedOnlineTracks = decodeSavedOnlineCached(prefs[Keys.SAVED_ONLINE_TRACKS_JSON]),
             totalPlayCount = (prefs[Keys.TOTAL_PLAY_COUNT] ?: 0).coerceAtLeast(0),
             dailyListenMinutes = decodeDailyMinutesCached(prefs[Keys.DAILY_LISTEN_SEC_JSON]),
-            trackTunings = decodeTrackTuningsCached(prefs[Keys.TRACK_TUNINGS_JSON])
+            trackTunings = decodeTrackTuningsCached(prefs[Keys.TRACK_TUNINGS_JSON]),
+            audioBookmarks = decodeAudioBookmarksCached(prefs[Keys.AUDIO_BOOKMARKS_JSON]),
+            crossfadeSeconds = (prefs[Keys.CROSSFADE_SECONDS] ?: 0).coerceIn(0, 6),
+            trackResumePositionsMs = decodeResumePositionsCached(prefs[Keys.TRACK_RESUME_POSITIONS_JSON])
         )
     }.distinctUntilChanged()
 
@@ -242,6 +255,12 @@ class AudioStudioStore(context: Context) {
         appContext.audioStudioDataStore.edit { prefs ->
             val remaining = readLocalTracksMutable(prefs).filterNot { it.id == trackId }
             prefs[Keys.LOCAL_TRACKS_JSON] = encodeTracksJson(remaining)
+        }
+    }
+
+    suspend fun restoreFavoriteTrackIds(ids: Set<String>) {
+        appContext.audioStudioDataStore.edit { prefs ->
+            prefs[Keys.FAVORITES] = ids
         }
     }
 
@@ -497,6 +516,126 @@ class AudioStudioStore(context: Context) {
         }
     }
 
+    suspend fun updatePlaylistDetails(playlistId: String, nameAr: String, descriptionAr: String) {
+        val cleanName = nameAr.trim()
+        if (cleanName.isEmpty()) return
+        val cleanDesc = descriptionAr.trim()
+        appContext.audioStudioDataStore.edit { prefs ->
+            val playlists = decodePlaylists(prefs[Keys.CUSTOM_PLAYLISTS_JSON]).map { pl ->
+                if (pl.id == playlistId) pl.copy(nameAr = cleanName, descriptionAr = cleanDesc) else pl
+            }
+            prefs[Keys.CUSTOM_PLAYLISTS_JSON] = encodePlaylists(playlists)
+        }
+    }
+
+    suspend fun duplicatePlaylist(playlistId: String): MochyPlaylist? {
+        var duplicated: MochyPlaylist? = null
+        appContext.audioStudioDataStore.edit { prefs ->
+            val playlists = decodePlaylists(prefs[Keys.CUSTOM_PLAYLISTS_JSON]).toMutableList()
+            val source = playlists.firstOrNull { it.id == playlistId } ?: return@edit
+            val copy = source.copy(
+                id = "pl_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}",
+                nameAr = "${source.nameAr} (نسخة)",
+                createdAtMs = System.currentTimeMillis()
+            )
+            duplicated = copy
+            playlists.add(0, copy)
+            prefs[Keys.CUSTOM_PLAYLISTS_JSON] = encodePlaylists(playlists.take(MAX_PLAYLISTS))
+        }
+        return duplicated
+    }
+
+    suspend fun moveTrackInPlaylist(playlistId: String, fromIndex: Int, toIndex: Int) {
+        if (fromIndex == toIndex || fromIndex < 0 || toIndex < 0) return
+        appContext.audioStudioDataStore.edit { prefs ->
+            val playlists = decodePlaylists(prefs[Keys.CUSTOM_PLAYLISTS_JSON]).map { pl ->
+                if (pl.id != playlistId) {
+                    pl
+                } else {
+                    val ids = pl.trackIds.toMutableList()
+                    val tracks = pl.tracks.toMutableList()
+                    if (fromIndex in ids.indices && toIndex in ids.indices) {
+                        val movedId = ids.removeAt(fromIndex)
+                        ids.add(toIndex, movedId)
+                    }
+                    if (fromIndex in tracks.indices && toIndex in tracks.indices) {
+                        val movedTrack = tracks.removeAt(fromIndex)
+                        tracks.add(toIndex, movedTrack)
+                    }
+                    pl.copy(trackIds = ids, tracks = tracks)
+                }
+            }
+            prefs[Keys.CUSTOM_PLAYLISTS_JSON] = encodePlaylists(playlists)
+        }
+    }
+
+    suspend fun addAudioBookmark(
+        trackId: String,
+        trackTitleAr: String,
+        positionMs: Long,
+        noteAr: String
+    ) {
+        if (trackId.isBlank()) return
+        val bookmark = AudioBookmark(
+            id = "bm_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}",
+            trackId = trackId,
+            trackTitleAr = trackTitleAr.trim().ifBlank { "مقطع صوتي" },
+            positionMs = positionMs.coerceAtLeast(0L),
+            noteAr = noteAr.trim(),
+            createdAtMs = System.currentTimeMillis()
+        )
+        appContext.audioStudioDataStore.edit { prefs ->
+            val list = decodeAudioBookmarks(prefs[Keys.AUDIO_BOOKMARKS_JSON]).toMutableList()
+            list.add(0, bookmark)
+            prefs[Keys.AUDIO_BOOKMARKS_JSON] = encodeAudioBookmarks(list.take(MAX_AUDIO_BOOKMARKS))
+        }
+    }
+
+    suspend fun deleteAudioBookmark(bookmarkId: String) {
+        appContext.audioStudioDataStore.edit { prefs ->
+            val list = decodeAudioBookmarks(prefs[Keys.AUDIO_BOOKMARKS_JSON])
+                .filterNot { it.id == bookmarkId }
+            prefs[Keys.AUDIO_BOOKMARKS_JSON] = encodeAudioBookmarks(list)
+        }
+    }
+
+    suspend fun setCrossfadeSeconds(seconds: Int) {
+        val safe = seconds.coerceIn(0, 6)
+        appContext.audioStudioDataStore.edit { prefs ->
+            prefs[Keys.CROSSFADE_SECONDS] = safe
+        }
+    }
+
+    suspend fun saveTrackResumePosition(trackId: String, positionMs: Long, durationMs: Long) {
+        if (trackId.isBlank()) return
+        appContext.audioStudioDataStore.edit { prefs ->
+            val map = decodeResumePositions(prefs[Keys.TRACK_RESUME_POSITIONS_JSON]).toMutableMap()
+            val nearStart = positionMs < 5_000L
+            val nearEnd = durationMs > 0L && (durationMs - positionMs) < 10_000L
+            if (nearStart || nearEnd) {
+                map.remove(trackId)
+            } else {
+                map.remove(trackId)
+                map[trackId] = positionMs
+                while (map.size > MAX_RESUME_POSITIONS) {
+                    val oldestKey = map.keys.firstOrNull() ?: break
+                    map.remove(oldestKey)
+                }
+            }
+            prefs[Keys.TRACK_RESUME_POSITIONS_JSON] = encodeResumePositions(map)
+        }
+    }
+
+    suspend fun clearTrackResumePosition(trackId: String) {
+        if (trackId.isBlank()) return
+        appContext.audioStudioDataStore.edit { prefs ->
+            val map = decodeResumePositions(prefs[Keys.TRACK_RESUME_POSITIONS_JSON]).toMutableMap()
+            if (map.remove(trackId) != null) {
+                prefs[Keys.TRACK_RESUME_POSITIONS_JSON] = encodeResumePositions(map)
+            }
+        }
+    }
+
     suspend fun setTrackTuning(trackId: String, tuning: TrackPlaybackTuning?) {
         if (trackId.isBlank()) return
         appContext.audioStudioDataStore.edit { prefs ->
@@ -591,6 +730,22 @@ class AudioStudioStore(context: Context) {
         return parsed
     }
 
+    private fun decodeAudioBookmarksCached(raw: String?): List<AudioBookmark> {
+        val prev = cachedAudioBookmarks
+        if (prev != null && prev.first == raw) return prev.second
+        val parsed = decodeAudioBookmarks(raw)
+        cachedAudioBookmarks = raw to parsed
+        return parsed
+    }
+
+    private fun decodeResumePositionsCached(raw: String?): Map<String, Long> {
+        val prev = cachedResumePositions
+        if (prev != null && prev.first == raw) return prev.second
+        val parsed = decodeResumePositions(raw)
+        cachedResumePositions = raw to parsed
+        return parsed
+    }
+
     private fun readLocalTracksMutable(prefs: Preferences): MutableList<AudioTrackItem> {
         val rawV2 = prefs[Keys.LOCAL_TRACKS_JSON]
         return if (rawV2 != null) {
@@ -635,6 +790,8 @@ class AudioStudioStore(context: Context) {
         if (t.bitrateKbps != null) put("bitrateKbps", t.bitrateKbps)
         put("sourceTag", t.sourceTag)
         if (t.surahNumber != null) put("surahNumber", t.surahNumber)
+        if (t.duaId != null) put("duaId", t.duaId)
+        if (t.fallbackStreamUrl != null) put("fallbackStreamUrl", t.fallbackStreamUrl)
     }
 
     private fun trackFromJson(obj: JSONObject, fallbackIdx: Int): AudioTrackItem? {
@@ -675,7 +832,9 @@ class AudioStudioStore(context: Context) {
                 obj.optInt("surahNumber").takeIf { it in 1..114 }
             } else {
                 null
-            }
+            },
+            duaId = obj.optNullableString("duaId"),
+            fallbackStreamUrl = obj.optNullableString("fallbackStreamUrl")
         )
     }
 
@@ -883,6 +1042,67 @@ class AudioStudioStore(context: Context) {
         }.getOrDefault(emptyMap())
     }
 
+    private fun encodeAudioBookmarks(list: List<AudioBookmark>): String {
+        val arr = JSONArray()
+        for (bm in list) {
+            arr.put(JSONObject().apply {
+                put("id", bm.id)
+                put("trackId", bm.trackId)
+                put("trackTitleAr", bm.trackTitleAr)
+                put("positionMs", bm.positionMs)
+                put("noteAr", bm.noteAr)
+                put("createdAtMs", bm.createdAtMs)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun decodeAudioBookmarks(raw: String?): List<AudioBookmark> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val out = ArrayList<AudioBookmark>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id").trim()
+                val trackId = obj.optString("trackId").trim()
+                if (id.isEmpty() || trackId.isEmpty()) continue
+                out.add(
+                    AudioBookmark(
+                        id = id,
+                        trackId = trackId,
+                        trackTitleAr = obj.optString("trackTitleAr").ifBlank { "مقطع صوتي" },
+                        positionMs = obj.optLong("positionMs", 0L).coerceAtLeast(0L),
+                        noteAr = obj.optString("noteAr", ""),
+                        createdAtMs = obj.optLong("createdAtMs", 0L)
+                    )
+                )
+            }
+            out
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeResumePositions(map: Map<String, Long>): String {
+        val obj = JSONObject()
+        for ((k, v) in map) obj.put(k, v)
+        return obj.toString()
+    }
+
+    private fun decodeResumePositions(raw: String?): Map<String, Long> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val out = LinkedHashMap<String, Long>(obj.length())
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val pos = obj.optLong(k, 0L)
+                if (k.isNotBlank() && pos > 0L) out[k] = pos
+            }
+            out
+        }.getOrDefault(emptyMap())
+    }
+
     // -----------------------------------------------------------------------------------------
     // Transparent Legacy TSV Reader (fixed single-pass unescape for `studio_local_tracks_v1`)
     // -----------------------------------------------------------------------------------------
@@ -986,6 +1206,8 @@ class AudioStudioStore(context: Context) {
         const val MAX_SAVED_ONLINE_TRACKS = 200
         const val MAX_DAILY_HISTORY_DAYS = 14
         const val MAX_TRACK_TUNINGS = 150
+        const val MAX_AUDIO_BOOKMARKS = 200
+        const val MAX_RESUME_POSITIONS = 80
 
         val DEFAULT_EQ_BANDS = listOf(0f, 0f, 0f, 0f, 0f)
 

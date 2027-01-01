@@ -442,7 +442,24 @@ data class UserSettings(
     val desktopWidgetStyles: Map<String, DesktopWidgetStyleConfig> = emptyMap(),
     val keepScreenOnWhileReading: Boolean = true,
     val hapticsEnabled: Boolean = true,
-    val showPrayerSeconds: Boolean = true
+    val showPrayerSeconds: Boolean = true,
+    val mushafPaperThemeId: String = "MADINAH_PARCHMENT",
+    val duaPaperStyleId: String = "WARM_CREAM",
+    val activeTasbeehPresetId: String = "zahra",
+    val activeTasbeehCount: Int = 0,
+    val activeZahraStage: Int = 0,
+    val customRakaatPrayersJson: String = "",
+    val preAdhanMinutes: Int = 0,
+    val dailyQuranPageGoal: Int = 4,
+    val dailyWirdDateKey: String = "",
+    val dailyQuranPagesRead: Int = 0,
+    val dailyAdhkarMorningDone: Boolean = false,
+    val dailyAdhkarEveningDone: Boolean = false,
+    val dailyWirdStreakDays: Int = 0,
+    val bestWirdStreakDays: Int = 0,
+    val lastWirdCompletedDateKey: String = "",
+    val smartHomeOrderingEnabled: Boolean = true,
+    val homeUsageProfile: HomeUsageProfile = HomeUsageProfile.EMPTY
 ) {
     fun currentFontPreset(): FontSizePreset = when {
         quranFontSizeSp <= 21f -> FontSizePreset.SMALL
@@ -450,6 +467,48 @@ data class UserSettings(
         quranFontSizeSp >= 27f -> FontSizePreset.LARGE
         else -> FontSizePreset.DEFAULT
     }
+
+    fun effectiveQuranPagesRead(todayKey: String): Int =
+        if (dailyWirdDateKey == todayKey) dailyQuranPagesRead.coerceAtLeast(0) else 0
+
+    fun effectiveAdhkarMorningDone(todayKey: String): Boolean =
+        dailyWirdDateKey == todayKey && dailyAdhkarMorningDone
+
+    fun effectiveAdhkarEveningDone(todayKey: String): Boolean =
+        dailyWirdDateKey == todayKey && dailyAdhkarEveningDone
+}
+
+@Immutable
+data class DailyWirdProgress(
+    val fardDoneCount: Int,
+    val quranPagesRead: Int,
+    val quranPageGoal: Int,
+    val adhkarMorningDone: Boolean,
+    val adhkarEveningDone: Boolean,
+    val tasbeehCount: Int,
+    val tasbeehGoal: Int = 100,
+    val streakDays: Int = 0,
+    val bestStreakDays: Int = 0
+) {
+    val isFardComplete: Boolean get() = fardDoneCount >= 5
+    val isQuranComplete: Boolean get() = quranPagesRead >= quranPageGoal.coerceAtLeast(1)
+    val isAdhkarComplete: Boolean get() = adhkarMorningDone || adhkarEveningDone
+    val isTasbeehComplete: Boolean get() = tasbeehCount >= tasbeehGoal
+
+    val completedPillars: Int
+        get() = listOf(isFardComplete, isQuranComplete, isAdhkarComplete, isTasbeehComplete).count { it }
+
+    val overallFraction: Float
+        get() {
+            val p1 = (fardDoneCount.coerceIn(0, 5) / 5f)
+            val p2 = (quranPagesRead.toFloat() / quranPageGoal.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+            val p3 = ((if (adhkarMorningDone) 0.5f else 0f) + (if (adhkarEveningDone) 0.5f else 0f))
+            val p4 = (tasbeehCount.toFloat() / tasbeehGoal.toFloat()).coerceIn(0f, 1f)
+            return ((p1 + p2 + p3 + p4) / 4f).coerceIn(0f, 1f)
+        }
+
+    val isRoutineQualifiedForStreak: Boolean
+        get() = completedPillars >= 2 || overallFraction >= 0.65f
 }
 
 fun toArabicDigits(value: Int): String = toArabicDigits(value.toString())

@@ -50,6 +50,14 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material3.AlertDialog
@@ -75,6 +83,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -137,7 +146,13 @@ fun PrayerTimesScreen(
     onSelectMuezzin: (String) -> Unit,
     onPreviewMuezzin: (String, String, String) -> Unit,
     onVerifyAladhan: () -> Unit,
-    onClearAladhanCheck: () -> Unit
+    onClearAladhanCheck: () -> Unit,
+    todayFardLog: com.example.data.local.DailyFardLogEntity = com.example.data.local.DailyFardLogEntity(dateKey = ""),
+    qadaDebt: com.example.data.local.QadaDebtEntity = com.example.data.local.QadaDebtEntity(),
+    onToggleFard: (PrayerName) -> Unit = {},
+    onSetPreAdhanMinutes: (Int) -> Unit = {},
+    onAdjustQada: (fajr: Int, dhuhr: Int, asr: Int, maghrib: Int, isha: Int, fasting: Int) -> Unit = { _, _, _, _, _, _ -> },
+    onOpenFaraidi: () -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
@@ -231,6 +246,31 @@ fun PrayerTimesScreen(
                 method = prayerState.settings.calculationMethod
             )
         }
+    }
+    val nextDayTimings = remember(
+        selectedDayOffset,
+        prayerState.settings.latitude,
+        prayerState.settings.longitude,
+        prayerState.settings.timeZoneOffsetHours,
+        prayerState.settings.calculationMethod
+    ) {
+        val nextCal = (displayedCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
+        PrayerTimeCalculator.calculateForDate(
+            calendar = nextCal,
+            latitude = prayerState.settings.latitude,
+            longitude = prayerState.settings.longitude,
+            timeZoneOffsetHours = prayerState.settings.timeZoneOffsetHours,
+            method = prayerState.settings.calculationMethod
+        )
+    }
+    val nightQiyamTimes = remember(displayedTimings, nextDayTimings) {
+        val maghrib = displayedTimings.maghribMinutes
+        val nextFajr = nextDayTimings.fajrMinutes
+        val nightDuration = ((nextFajr + 1440) - maghrib).let { if (it <= 0) it + 1440 else it }
+        val islamicMidnight = (maghrib + nightDuration / 2) % 1440
+        val lastThirdStart = (maghrib + (nightDuration * 2) / 3) % 1440
+        val imsak = (displayedTimings.fajrMinutes - 10 + 1440) % 1440
+        Triple(islamicMidnight, lastThirdStart, imsak)
     }
 
     val todayCal = remember { Calendar.getInstance() }
@@ -510,158 +550,26 @@ fun PrayerTimesScreen(
                             }
                         }
 
-                        // 3. Astronomical Solar / Lunar Arc Sanctuary Card (only when viewing Today)
+                        // 3. Astronomical Solar / Lunar Arc Sanctuary Card (isolated 1-sec scope)
                         if (selectedDayOffset == 0) {
                             item {
-                                val intervalTotal = prayerState.intervalTotalSeconds.coerceAtLeast(1)
-                                val elapsedFraction = (1f - (prayerState.remainingSeconds.toFloat() / intervalTotal.toFloat()))
-                                    .coerceIn(0.04f, 0.96f)
-                                val isDaylight = prayerState.nextPrayer == PrayerName.DHUHR ||
-                                    prayerState.nextPrayer == PrayerName.ASR ||
-                                    prayerState.nextPrayer == PrayerName.MAGHRIB ||
-                                    prayerState.nextPrayer == PrayerName.SUNRISE
-
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(24.dp))
-                                        .background(
-                                            Brush.linearGradient(
-                                                listOf(palette.heroDeep, palette.heroMid, palette.heroBright)
-                                            )
-                                        )
-                                        .padding(horizontal = 18.dp, vertical = 16.dp)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(
-                                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Text(
-                                                    text = if (isDaylight) "المسار الشمسي • الصلاة القادمة" else "المسار الليلي • الصلاة القادمة",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = GoldLight,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1,
-                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = "صلاة ${prayerState.nextPrayer.titleAr}",
-                                                    style = MaterialTheme.typography.titleLarge,
-                                                    color = Color.White,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            IsolatedPrayerCountdownPill(remainingSecondsFlow = remainingSecondsFlow)
-                                        }
-
-                                        // GPU Astronomical Solar / Lunar Arc Canvas
-                                        androidx.compose.foundation.Canvas(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(64.dp)
-                                        ) {
-                                            val w = size.width
-                                            val h = size.height
-                                            val padX = 18.dp.toPx()
-                                            val arcWidth = (w - padX * 2f).coerceAtLeast(40f)
-                                            val arcHeight = (h * 1.45f).coerceAtLeast(40f)
-                                            val topLeft = androidx.compose.ui.geometry.Offset(padX, 10.dp.toPx())
-                                            val arcSize = androidx.compose.ui.geometry.Size(arcWidth, arcHeight)
-
-                                            // Horizon line
-                                            drawLine(
-                                                color = Color.White.copy(alpha = 0.22f),
-                                                start = androidx.compose.ui.geometry.Offset(padX - 6.dp.toPx(), h - 6.dp.toPx()),
-                                                end = androidx.compose.ui.geometry.Offset(w - padX + 6.dp.toPx(), h - 6.dp.toPx()),
-                                                strokeWidth = 1.dp.toPx()
-                                            )
-                                            // Full subtle celestial arc
-                                            drawArc(
-                                                color = Color.White.copy(alpha = 0.24f),
-                                                startAngle = 180f,
-                                                sweepAngle = 180f,
-                                                useCenter = false,
-                                                topLeft = topLeft,
-                                                size = arcSize,
-                                                style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                                    width = 2.5.dp.toPx(),
-                                                    cap = androidx.compose.ui.graphics.StrokeCap.Round
-                                                )
-                                            )
-                                            // Elapsed illuminated golden progress arc
-                                            drawArc(
-                                                color = GoldLight,
-                                                startAngle = 180f,
-                                                sweepAngle = 180f * elapsedFraction,
-                                                useCenter = false,
-                                                topLeft = topLeft,
-                                                size = arcSize,
-                                                style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                                    width = 3.2.dp.toPx(),
-                                                    cap = androidx.compose.ui.graphics.StrokeCap.Round
-                                                )
-                                            )
-                                            // Celestial orb (Sun/Moon glow) positioned accurately on the elliptical arc
-                                            val angleRad = Math.toRadians(180.0 + 180.0 * elapsedFraction)
-                                            val cx = topLeft.x + arcWidth * 0.5f + (arcWidth * 0.5f) * kotlin.math.cos(angleRad).toFloat()
-                                            val cy = topLeft.y + arcHeight * 0.5f + (arcHeight * 0.5f) * kotlin.math.sin(angleRad).toFloat()
-                                            drawCircle(
-                                                brush = Brush.radialGradient(
-                                                    colors = listOf(GoldLight.copy(alpha = 0.55f), Color.Transparent),
-                                                    center = androidx.compose.ui.geometry.Offset(cx, cy),
-                                                    radius = 16.dp.toPx()
-                                                ),
-                                                radius = 16.dp.toPx(),
-                                                center = androidx.compose.ui.geometry.Offset(cx, cy)
-                                            )
-                                            drawCircle(
-                                                color = if (isDaylight) Color(0xFFFFF3C4) else Color(0xFFE0F2FE),
-                                                radius = 5.5.dp.toPx(),
-                                                center = androidx.compose.ui.geometry.Offset(cx, cy)
-                                            )
-                                        }
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "الفجر ${formatMinutes12hAr(displayedTimings.fajrMinutes)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color.White.copy(alpha = 0.82f)
-                                            )
-                                            Text(
-                                                text = "الظهر ${formatMinutes12hAr(displayedTimings.dhuhrMinutes)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = GoldLight.copy(alpha = 0.92f),
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                            Text(
-                                                text = "المغرب ${formatMinutes12hAr(displayedTimings.maghribMinutes)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color.White.copy(alpha = 0.82f)
-                                            )
-                                        }
-                                    }
-                                }
+                                AstronomicalPrayerArcCard(
+                                    nextPrayer = prayerState.nextPrayer,
+                                    intervalTotalSeconds = prayerState.intervalTotalSeconds,
+                                    remainingSecondsFlow = remainingSecondsFlow,
+                                    timings = displayedTimings,
+                                    palette = palette
+                                )
                             }
                         }
 
-                        // 4. Unified Grouped Prayer Timings Card
+                        // 4. Unified Grouped Prayer Timings Card with Relative Badges
                         item {
                             val rows = displayedTimings.orderedDisplayList()
+                            val nowMinutes = remember(selectedDayOffset, prayerState.nextPrayer) {
+                                val c = Calendar.getInstance()
+                                c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
+                            }
                             SoftNeumorphCard(
                                 cornerRadius = 24.dp,
                                 modifier = Modifier.fillMaxWidth()
@@ -677,6 +585,9 @@ fun PrayerTimesScreen(
                                             PrayerName.ISHA -> prayerState.settings.adhanIsha
                                             else -> false
                                         }
+                                        val relativeLabel = if (selectedDayOffset == 0) {
+                                            formatRelativePrayerBadge(mins, nowMinutes, isNext)
+                                        } else null
 
                                         Row(
                                             modifier = Modifier
@@ -694,7 +605,8 @@ fun PrayerTimesScreen(
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                modifier = Modifier.weight(1f)
                                             ) {
                                                 Box(
                                                     modifier = Modifier
@@ -720,11 +632,12 @@ fun PrayerTimesScreen(
                                                         fontWeight = if (isNext) FontWeight.Bold else FontWeight.SemiBold,
                                                         color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                                     )
-                                                    if (isNext) {
+                                                    if (relativeLabel != null) {
                                                         Text(
-                                                            text = "الصلاة القادمة",
+                                                            text = relativeLabel,
                                                             style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.primary
+                                                            color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            fontWeight = if (isNext) FontWeight.SemiBold else FontWeight.Normal
                                                         )
                                                     }
                                                 }
@@ -740,7 +653,28 @@ fun PrayerTimesScreen(
                                                     fontWeight = FontWeight.Bold,
                                                     color = if (isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                                 )
-                                                if (prayer.isFard) {
+                                                 if (prayer.isFard) {
+                                                    if (selectedDayOffset == 0) {
+                                                        val isFardDone = when (prayer) {
+                                                            PrayerName.FAJR -> todayFardLog.fajrDone
+                                                            PrayerName.DHUHR -> todayFardLog.dhuhrDone
+                                                            PrayerName.ASR -> todayFardLog.asrDone
+                                                            PrayerName.MAGHRIB -> todayFardLog.maghribDone
+                                                            PrayerName.ISHA -> todayFardLog.ishaDone
+                                                            else -> false
+                                                        }
+                                                        IconButton(
+                                                            onClick = { onToggleFard(prayer) },
+                                                            modifier = Modifier.testTag("prayer_fard_done_${prayer.key}")
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = if (isFardDone) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                                                contentDescription = if (isFardDone) "تم أداء صلاة ${prayer.titleAr}" else "تأشير أداء صلاة ${prayer.titleAr}",
+                                                                tint = if (isFardDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                                                modifier = Modifier.size(21.dp)
+                                                            )
+                                                        }
+                                                    }
                                                     IconButton(
                                                         onClick = {
                                                             val nextState = !isEnabled
@@ -776,6 +710,280 @@ fun PrayerTimesScreen(
                                                 thickness = 0.6.dp,
                                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                                             )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 4.5. Astronomical Night & Qiyam Windows Card (Islamic Midnight + Last Third + Imsak)
+                        item {
+                            val (midnightMin, lastThirdMin, imsakMin) = nightQiyamTimes
+                            SoftNeumorphCard(
+                                cornerRadius = 22.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("qiyam_night_windows_card")
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.NightsStay,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = "أوقات الليل والقيام الفلكية",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        QiyamWindowPill(
+                                            label = "منتصف الليل",
+                                            time = formatMinutes12hAr(midnightMin),
+                                            highlight = false,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        QiyamWindowPill(
+                                            label = "الثلث الأخير",
+                                            time = formatMinutes12hAr(lastThirdMin),
+                                            highlight = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        QiyamWindowPill(
+                                            label = "الإمساك",
+                                            time = formatMinutes12hAr(imsakMin),
+                                            highlight = false,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // 4.6. Smart Pre-Adhan Preparation Reminder Card
+                        item {
+                            val currentPreMin = prayerState.settings.preAdhanMinutes
+                            SoftNeumorphCard(
+                                cornerRadius = 22.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pre_adhan_selector_card")
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Schedule,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                            Column {
+                                                Text(
+                                                    text = "التنبيه قبل الأذان",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = if (currentPreMin > 0) {
+                                                        "إشعار هادئ قبل كل صلاة مفعّلة بـ ${toArabicDigits(currentPreMin)} دقيقة"
+                                                    } else {
+                                                        "استعدّ للوضوء قبل دخول الوقت بإشعار هادئ"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        listOf(0 to "إيقاف", 5 to "٥ د", 10 to "١٠ د", 15 to "١٥ د", 20 to "٢٠ د", 30 to "٣٠ د").forEach { (mins, label) ->
+                                            val selected = currentPreMin == mins
+                                            Surface(
+                                                onClick = { onSetPreAdhanMinutes(mins) },
+                                                shape = CircleShape,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("pre_adhan_opt_$mins")
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                    textAlign = TextAlign.Center,
+                                                    modifier = Modifier.padding(vertical = 10.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 4.7. Collapsible Quick Qada Log Card (Progressive Disclosure)
+                        item {
+                            var qadaExpanded by remember { mutableStateOf(false) }
+                            val totalQada = qadaDebt.fajrMissed + qadaDebt.dhuhrMissed +
+                                qadaDebt.asrMissed + qadaDebt.maghribMissed + qadaDebt.ishaMissed
+                            SoftNeumorphCard(
+                                cornerRadius = 22.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("prayer_quick_qada_card")
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable { qadaExpanded = !qadaExpanded }
+                                            .padding(vertical = 2.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "سجل قضاء الفوائت السريع",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = if (totalQada > 0) {
+                                                    "إجمالي الصلوات المسجّلة للقضاء: ${toArabicDigits(totalQada)} صلاة"
+                                                } else {
+                                                    "لا توجد فوائت مسجّلة — اضغط للتعديل السريع"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = if (qadaExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                            contentDescription = if (qadaExpanded) "طي سجل القضاء" else "فتح سجل القضاء السريع",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+
+                                    AnimatedVisibility(visible = qadaExpanded) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            val qadaRows = listOf(
+                                                Triple("الفجر", qadaDebt.fajrMissed) { d: Int -> onAdjustQada(d, 0, 0, 0, 0, 0) },
+                                                Triple("الظهر", qadaDebt.dhuhrMissed) { d: Int -> onAdjustQada(0, d, 0, 0, 0, 0) },
+                                                Triple("العصر", qadaDebt.asrMissed) { d: Int -> onAdjustQada(0, 0, d, 0, 0, 0) },
+                                                Triple("المغرب", qadaDebt.maghribMissed) { d: Int -> onAdjustQada(0, 0, 0, d, 0, 0) },
+                                                Triple("العشاء", qadaDebt.ishaMissed) { d: Int -> onAdjustQada(0, 0, 0, 0, d, 0) }
+                                            )
+                                            qadaRows.forEach { (label, count, adjustFn) ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = "صلاة $label",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        IconButton(
+                                                            onClick = { adjustFn(-1) },
+                                                            enabled = count > 0
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.Remove,
+                                                                contentDescription = "إنقاص قضاء $label",
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                        }
+                                                        Text(
+                                                            text = toArabicDigits(count),
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                        IconButton(onClick = { adjustFn(1) }) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.Add,
+                                                                contentDescription = "إضافة قضاء $label",
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.End
+                                            ) {
+                                                TextButton(onClick = onOpenFaraidi) {
+                                                    Text("فتح سجل فرائضي الكامل")
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1060,7 +1268,7 @@ fun PrayerTimesScreen(
                                                 },
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = if (isCached) {
-                                                    EmeraldPrimary
+                                                    MaterialTheme.colorScheme.primary
                                                 } else {
                                                     MaterialTheme.colorScheme.onSurfaceVariant
                                                 }
@@ -1099,7 +1307,7 @@ fun PrayerTimesScreen(
                                                 Icon(
                                                     imageVector = if (isCached) Icons.Filled.CloudDone else Icons.Filled.CloudDownload,
                                                     contentDescription = if (isCached) "محفوظ محلياً" else "تحميل للتشغيل بدون إنترنت",
-                                                    tint = if (isCached) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                                    tint = if (isCached) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                         }
@@ -1245,28 +1453,287 @@ fun PrayerTimesScreen(
 }
 
 @Composable
-private fun IsolatedPrayerCountdownPill(remainingSecondsFlow: StateFlow<Int>) {
+private fun AstronomicalPrayerArcCard(
+    nextPrayer: PrayerName,
+    intervalTotalSeconds: Int,
+    remainingSecondsFlow: StateFlow<Int>,
+    timings: com.example.domain.PrayerTimings,
+    palette: com.example.ui.theme.PaletteStyle
+) {
     val remSec by remainingSecondsFlow.collectAsStateWithLifecycle()
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = 0.18f)
+    val intervalTotal = intervalTotalSeconds.coerceAtLeast(1)
+    val elapsedFraction = (1f - (remSec.toFloat() / intervalTotal.toFloat())).coerceIn(0.04f, 0.96f)
+    val isDaylight = nextPrayer == PrayerName.DHUHR ||
+        nextPrayer == PrayerName.ASR ||
+        nextPrayer == PrayerName.MAGHRIB ||
+        nextPrayer == PrayerName.SUNRISE
+
+    // 6 prayer milestone fractions mapped proportionally across the day's fajr..isha span
+    val milestoneFractions = remember(timings, nextPrayer) {
+        val start = timings.fajrMinutes.toFloat()
+        val span = (timings.ishaMinutes - timings.fajrMinutes).coerceAtLeast(60).toFloat()
+        listOf(
+            PrayerName.FAJR to 0.04f,
+            PrayerName.SUNRISE to ((timings.sunriseMinutes - start) / span).coerceIn(0.10f, 0.25f),
+            PrayerName.DHUHR to ((timings.dhuhrMinutes - start) / span).coerceIn(0.35f, 0.62f),
+            PrayerName.ASR to ((timings.asrMinutes - start) / span).coerceIn(0.65f, 0.80f),
+            PrayerName.MAGHRIB to ((timings.maghribMinutes - start) / span).coerceIn(0.82f, 0.92f),
+            PrayerName.ISHA to 0.96f
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(palette.heroDeep, palette.heroMid, palette.heroBright)
+                )
+            )
+            .padding(horizontal = 18.dp, vertical = 16.dp)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = if (isDaylight) "المسار الشمسي • الصلاة القادمة" else "المسار الليلي • الصلاة القادمة",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GoldLight,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "صلاة ${nextPrayer.titleAr}",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.White.copy(alpha = 0.18f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "المتبقي",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
+                        Text(
+                            text = formatCountdownHmsAr(remSec),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            // Cached GPU Astronomical Solar / Lunar Arc with Horizon Glow & 6 Prayer Milestones
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp)
+                    .drawWithCache {
+                        val w = size.width
+                        val h = size.height
+                        val padX = 18.dp.toPx()
+                        val arcWidth = (w - padX * 2f).coerceAtLeast(40f)
+                        val arcHeight = (h * 1.48f).coerceAtLeast(40f)
+                        val topLeft = androidx.compose.ui.geometry.Offset(padX, 10.dp.toPx())
+                        val arcSize = androidx.compose.ui.geometry.Size(arcWidth, arcHeight)
+                        val horizonY = h - 6.dp.toPx()
+
+                        val horizonGlow = Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, GoldLight.copy(alpha = 0.16f)),
+                            startY = h * 0.45f,
+                            endY = horizonY
+                        )
+                        val baseStroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = 2.4.dp.toPx(),
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round
+                        )
+                        val activeStroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = 3.2.dp.toPx(),
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round
+                        )
+                        val orbColor = if (isDaylight) Color(0xFFFFF3C4) else Color(0xFFE0F2FE)
+                        val orbGlowRadius = 16.dp.toPx()
+                        val orbRadius = 5.5.dp.toPx()
+                        val milestoneRadius = 3.dp.toPx()
+                        val activeMilestoneRadius = 4.6.dp.toPx()
+
+                        onDrawBehind {
+                            drawRect(
+                                brush = horizonGlow,
+                                topLeft = androidx.compose.ui.geometry.Offset(padX, h * 0.45f),
+                                size = androidx.compose.ui.geometry.Size(arcWidth, horizonY - h * 0.45f)
+                            )
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.24f),
+                                start = androidx.compose.ui.geometry.Offset(padX - 6.dp.toPx(), horizonY),
+                                end = androidx.compose.ui.geometry.Offset(w - padX + 6.dp.toPx(), horizonY),
+                                strokeWidth = 1.dp.toPx()
+                            )
+                            drawArc(
+                                color = Color.White.copy(alpha = 0.24f),
+                                startAngle = 180f,
+                                sweepAngle = 180f,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = baseStroke
+                            )
+                            drawArc(
+                                color = GoldLight,
+                                startAngle = 180f,
+                                sweepAngle = 180f * elapsedFraction,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = activeStroke
+                            )
+                            // 6 Prayer Milestone Dots along the arc
+                            milestoneFractions.forEach { (pName, frac) ->
+                                val mRad = Math.toRadians(180.0 + 180.0 * frac)
+                                val mx = topLeft.x + arcWidth * 0.5f + (arcWidth * 0.5f) * kotlin.math.cos(mRad).toFloat()
+                                val my = topLeft.y + arcHeight * 0.5f + (arcHeight * 0.5f) * kotlin.math.sin(mRad).toFloat()
+                                val isTarget = pName == nextPrayer
+                                if (isTarget) {
+                                    drawCircle(
+                                        color = GoldLight.copy(alpha = 0.35f),
+                                        radius = activeMilestoneRadius * 1.9f,
+                                        center = androidx.compose.ui.geometry.Offset(mx, my)
+                                    )
+                                }
+                                drawCircle(
+                                    color = if (isTarget) GoldLight else Color.White.copy(alpha = 0.65f),
+                                    radius = if (isTarget) activeMilestoneRadius else milestoneRadius,
+                                    center = androidx.compose.ui.geometry.Offset(mx, my)
+                                )
+                            }
+                            // Celestial orb positioned on the elliptical arc
+                            val angleRad = Math.toRadians(180.0 + 180.0 * elapsedFraction)
+                            val cx = topLeft.x + arcWidth * 0.5f + (arcWidth * 0.5f) * kotlin.math.cos(angleRad).toFloat()
+                            val cy = topLeft.y + arcHeight * 0.5f + (arcHeight * 0.5f) * kotlin.math.sin(angleRad).toFloat()
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(GoldLight.copy(alpha = 0.58f), Color.Transparent),
+                                    center = androidx.compose.ui.geometry.Offset(cx, cy),
+                                    radius = orbGlowRadius
+                                ),
+                                radius = orbGlowRadius,
+                                center = androidx.compose.ui.geometry.Offset(cx, cy)
+                            )
+                            drawCircle(
+                                color = orbColor,
+                                radius = orbRadius,
+                                center = androidx.compose.ui.geometry.Offset(cx, cy)
+                            )
+                        }
+                    }
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "الفجر ${formatMinutes12hAr(timings.fajrMinutes)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.84f)
+                )
+                Text(
+                    text = "الظهر ${formatMinutes12hAr(timings.dhuhrMinutes)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = GoldLight.copy(alpha = 0.94f),
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "المغرب ${formatMinutes12hAr(timings.maghribMinutes)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.84f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QiyamWindowPill(
+    label: String,
+    time: String,
+    highlight: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (highlight) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        },
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text(
-                text = "المتبقي",
+                text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.85f)
+                color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (highlight) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1
             )
             Text(
-                text = formatCountdownHmsAr(remSec),
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
-                fontWeight = FontWeight.Bold
+                text = time,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
             )
         }
+    }
+}
+
+private fun formatRelativePrayerBadge(prayerMinutes: Int, nowMinutes: Int, isNext: Boolean): String {
+    val diff = prayerMinutes - nowMinutes
+    if (diff == 0) return "الآن وقت الصلاة"
+    val absDiff = kotlin.math.abs(diff)
+    val h = absDiff / 60
+    val m = absDiff % 60
+    val durationText = when {
+        h > 0 && m > 0 -> "${toArabicDigits(h)} س و ${toArabicDigits(m)} د"
+        h > 0 -> "${toArabicDigits(h)} ساعة"
+        else -> "${toArabicDigits(m)} د"
+    }
+    return when {
+        isNext && diff > 0 -> "الصلاة القادمة • بعد $durationText"
+        isNext -> "الصلاة القادمة"
+        diff > 0 -> "بعد $durationText"
+        else -> "مضت منذ $durationText"
     }
 }
 

@@ -48,7 +48,8 @@ object MochyOnlineSearchEngine {
         val loudnessDb: Float? = null,
         val userAgent: String? = null,
         val contentLength: Long? = null,
-        val expiresAtMs: Long = System.currentTimeMillis() + 3 * 3600_000L
+        val expiresAtMs: Long = System.currentTimeMillis() + 3 * 3600_000L,
+        val clientName: String = "UNKNOWN"
     )
 
     @Immutable
@@ -116,8 +117,10 @@ object MochyOnlineSearchEngine {
 
     private const val MAX_STREAM_CACHE_SIZE = 120
     private const val STREAM_EXPIRY_SAFETY_MS = 60_000L
+    private const val FAILED_CLIENT_TTL_MS = 10 * 60_000L
 
     private val streamCache = ConcurrentHashMap<String, ResolvedAudioStream>()
+    private val failedClientsByVideo = ConcurrentHashMap<String, ConcurrentHashMap<String, Long>>()
 
     private val VIDEO_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
     private val YT_URL_PATTERNS = listOf(
@@ -1665,14 +1668,78 @@ object MochyOnlineSearchEngine {
     // Public API: Multi-Client InnerTube Audio Stream Resolver + Piped API Fallback
     // -----------------------------------------------------------------------------------------
 
+    fun reportStreamFailure(videoId: String, clientName: String?) {
+        val cleanId = extractVideoId(videoId) ?: videoId.trim()
+        if (cleanId.isEmpty()) return
+        streamCache.remove(cleanId)
+        if (!clientName.isNullOrBlank()) {
+            val map = failedClientsByVideo.getOrPut(cleanId) { ConcurrentHashMap() }
+            map[clientName] = System.currentTimeMillis()
+            if (failedClientsByVideo.size > MAX_STREAM_CACHE_SIZE) {
+                failedClientsByVideo.clear()
+            }
+        }
+    }
+
+    private data class CachedSearchHit(val videoIds: List<String>, val cachedAtMs: Long)
+    private val searchQueryHitCache = ConcurrentHashMap<String, CachedSearchHit>()
+
+    suspend fun resolveSearchQueryStream(
+        query: String,
+        forceRefresh: Boolean = false,
+        excludeClient: String? = null
+    ): ResolvedAudioStream? = withContext(Dispatchers.IO) {
+        val cleaned = query.trim()
+        if (cleaned.isEmpty()) return@withContext null
+        val now = System.currentTimeMillis()
+        val cached = searchQueryHitCache[cleaned]
+        val candidateIds = if (!forceRefresh && cached != null && now - cached.cachedAtMs < 30 * 60_000L) {
+            cached.videoIds
+        } else {
+            val response = runCatching { searchOnline(cleaned, MochySearchFilter.ALL) }.getOrNull()
+            val ids = buildList {
+                response?.topResult?.videoId?.takeIf { it.isNotBlank() }?.let(::add)
+                response?.tracks.orEmpty().forEach { t ->
+                    val vid = t.videoId?.takeIf { it.isNotBlank() }
+                    if (vid != null && vid !in this) add(vid)
+                }
+            }.take(4)
+            if (ids.isNotEmpty()) {
+                if (searchQueryHitCache.size > 80) searchQueryHitCache.clear()
+                searchQueryHitCache[cleaned] = CachedSearchHit(ids, now)
+            }
+            ids
+        }
+        val orderedIds = if (forceRefresh && candidateIds.size > 1) {
+            candidateIds.drop(1) + candidateIds.first()
+        } else {
+            candidateIds
+        }
+        for (vid in orderedIds) {
+            val stream = runCatching {
+                resolveStream(videoId = vid, forceRefresh = forceRefresh, excludeClient = excludeClient)
+            }.getOrNull()
+            if (stream != null) return@withContext stream
+        }
+        null
+    }
+
+    suspend fun preResolveStream(videoId: String) {
+        runCatching { resolveStream(videoId, forceRefresh = false) }
+    }
+
     suspend fun resolveStream(
         videoId: String,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        excludeClient: String? = null
     ): ResolvedAudioStream? = withContext(Dispatchers.IO) {
         val cleanId = extractVideoId(videoId) ?: videoId.trim().takeIf { VIDEO_ID_REGEX.matches(it) }
             ?: return@withContext null
 
         val now = System.currentTimeMillis()
+        if (!excludeClient.isNullOrBlank()) {
+            reportStreamFailure(cleanId, excludeClient)
+        }
         if (!forceRefresh) {
             val cached = streamCache[cleanId]
             if (cached != null && cached.expiresAtMs > now + STREAM_EXPIRY_SAFETY_MS) {
@@ -1680,8 +1747,14 @@ object MochyOnlineSearchEngine {
             }
         }
 
+        val failedClients = failedClientsByVideo[cleanId]
+            ?.filterValues { now - it < FAILED_CLIENT_TTL_MS }
+            ?.keys
+            .orEmpty()
+
         val clients = listOf(
             PlayerClientSpec(
+                name = "ANDROID_VR",
                 endpointUrl = YT_PLAYER_URL,
                 userAgent = ANDROID_VR_UA,
                 headers = mapOf(
@@ -1707,6 +1780,7 @@ object MochyOnlineSearchEngine {
                 }
             ),
             PlayerClientSpec(
+                name = "IOS",
                 endpointUrl = YT_PLAYER_URL,
                 userAgent = IOS_UA,
                 headers = mapOf(
@@ -1731,6 +1805,7 @@ object MochyOnlineSearchEngine {
                 }
             ),
             PlayerClientSpec(
+                name = "ANDROID_TESTSUITE",
                 endpointUrl = YT_PLAYER_URL,
                 userAgent = ANDROID_TESTSUITE_UA,
                 headers = mapOf(
@@ -1754,6 +1829,7 @@ object MochyOnlineSearchEngine {
                 }
             ),
             PlayerClientSpec(
+                name = "TV_EMBED",
                 endpointUrl = YT_PLAYER_URL,
                 userAgent = TV_EMBED_UA,
                 headers = mapOf(
@@ -1777,6 +1853,7 @@ object MochyOnlineSearchEngine {
                 }
             ),
             PlayerClientSpec(
+                name = "WEB_REMIX",
                 endpointUrl = YTM_PLAYER_URL,
                 userAgent = WEB_REMIX_UA,
                 headers = webRemixHeaders(),
@@ -1784,7 +1861,11 @@ object MochyOnlineSearchEngine {
             )
         )
 
-        for (spec in clients) {
+        // Try healthy clients first, then fall back to previously failed ones only if all others fail
+        val orderedClients = clients.filter { it.name !in failedClients } +
+            clients.filter { it.name in failedClients }
+
+        for (spec in orderedClients) {
             try {
                 val payload = JSONObject().apply {
                     put("videoId", cleanId)
@@ -1793,7 +1874,7 @@ object MochyOnlineSearchEngine {
                     put("context", spec.contextBuilder())
                 }
                 val raw = postJson(spec.endpointUrl, payload, spec.headers) ?: continue
-                val resolved = parsePlayerAudioStream(raw, spec.userAgent) ?: continue
+                val resolved = parsePlayerAudioStream(raw, spec.userAgent, spec.name) ?: continue
                 cacheResolvedStream(cleanId, resolved)
                 return@withContext resolved
             } catch (ce: CancellationException) {
@@ -1940,13 +2021,18 @@ object MochyOnlineSearchEngine {
     }
 
     private data class PlayerClientSpec(
+        val name: String,
         val endpointUrl: String,
         val userAgent: String,
         val headers: Map<String, String>,
         val contextBuilder: () -> JSONObject
     )
 
-    private fun parsePlayerAudioStream(jsonText: String, clientUserAgent: String): ResolvedAudioStream? {
+    private fun parsePlayerAudioStream(
+        jsonText: String,
+        clientUserAgent: String,
+        clientName: String = "INNERTUBE"
+    ): ResolvedAudioStream? {
         val root = JSONObject(jsonText)
         val playabilityStatus = root.optJSONObject("playabilityStatus")?.optCleanString("status").orEmpty()
         if (!playabilityStatus.equals("OK", ignoreCase = true)) return null
@@ -2027,19 +2113,20 @@ object MochyOnlineSearchEngine {
 
             val winner = bestUnderCap ?: bestOverCap
             if (winner != null) {
-                return ResolvedAudioStream(
-                    streamUrl = winner.url,
-                    mimeType = winner.mimeType,
-                    codecBadge = winner.codecBadge,
-                    bitrateKbps = winner.kbps,
-                    durationSec = winner.durationSec,
-                    loudnessDb = loudnessDb,
-                    userAgent = clientUserAgent,
-                    contentLength = winner.contentLength,
-                    expiresAtMs = expiresAtMs
-                )
+                    return ResolvedAudioStream(
+                        streamUrl = winner.url,
+                        mimeType = winner.mimeType,
+                        codecBadge = winner.codecBadge,
+                        bitrateKbps = winner.kbps,
+                        durationSec = winner.durationSec,
+                        loudnessDb = loudnessDb,
+                        userAgent = clientUserAgent,
+                        contentLength = winner.contentLength,
+                        expiresAtMs = expiresAtMs,
+                        clientName = clientName
+                    )
+                }
             }
-        }
 
         // 2. Fallback to HLS manifest URL (iOS & live broadcasts)
         val hlsUrl = streamingData.optCleanString("hlsManifestUrl")
@@ -2053,7 +2140,8 @@ object MochyOnlineSearchEngine {
                 loudnessDb = loudnessDb,
                 userAgent = clientUserAgent,
                 contentLength = null,
-                expiresAtMs = expiresAtMs
+                expiresAtMs = expiresAtMs,
+                clientName = "${clientName}_HLS"
             )
         }
 
@@ -2076,7 +2164,8 @@ object MochyOnlineSearchEngine {
                     loudnessDb = loudnessDb,
                     userAgent = clientUserAgent,
                     contentLength = contentLength,
-                    expiresAtMs = expiresAtMs
+                    expiresAtMs = expiresAtMs,
+                    clientName = "${clientName}_MUXED"
                 )
             }
         }

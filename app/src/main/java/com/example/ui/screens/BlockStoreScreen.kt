@@ -94,8 +94,10 @@ import com.example.domain.HomeBlockConfig
 import com.example.domain.RaqeemBlockCatalog
 import com.example.domain.toArabicDigits
 import com.example.service.ExportUtils
+import androidx.compose.ui.graphics.luminance
 import com.example.ui.LivePrayerUiState
 import com.example.ui.components.RaqeemSubScreenTopBar
+import com.example.ui.theme.LocalPaletteStyle
 import com.example.widget.DesktopWidgetType
 import com.example.widget.RaqeemWidgetUpdater
 import kotlin.math.roundToInt
@@ -530,19 +532,22 @@ private fun DesktopWidgetsStudioTab(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                val activeAppPalette = LocalPaletteStyle.current
+                val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.3f
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(DesktopWidgetTheme.entries, key = { it.id }) { theme ->
                         val selected = widgetTheme == theme
-                        val palette = previewPaletteFor(theme)
+                        val palette = previewPaletteFor(theme, activeAppPalette, isDarkTheme)
                         Surface(
                             onClick = { onSelectTheme(theme) },
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface,
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .testTag("desktop_theme_${theme.id}")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
@@ -550,13 +555,23 @@ private fun DesktopWidgetsStudioTab(
                                     modifier = Modifier
                                         .size(18.dp)
                                         .clip(CircleShape)
-                                        .background(palette.swatchColor)
-                                )
+                                        .background(palette.swatchColor),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = theme.titleAr,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }

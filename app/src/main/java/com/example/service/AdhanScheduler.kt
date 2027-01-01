@@ -42,12 +42,15 @@ private const val EXTRA_ALARM_TYPE = AdhanPlaybackService.EXTRA_ALARM_TYPE
 private const val ALARM_TYPE_ADHAN = AdhanPlaybackService.ALARM_TYPE_ADHAN
 private const val ALARM_TYPE_IMSAK = AdhanPlaybackService.ALARM_TYPE_IMSAK
 private const val ALARM_TYPE_SELF_TEST = AdhanPlaybackService.ALARM_TYPE_SELF_TEST
+private const val ALARM_TYPE_PRE_ADHAN = "pre_adhan"
+private const val EXTRA_PRE_ADHAN_MINUTES = "extra_pre_adhan_minutes"
 
 private const val ACTION_QUICKBOOT_POWERON = "android.intent.action.QUICKBOOT_POWERON"
 private const val WINDOW_DAYS = 3
 private const val MIN_LEAD_TIME_MS = 5_000L
 private const val IMSAK_BEFORE_FAJR_MINUTES = 10
 private const val IMSAK_BASE_CODE = 1900
+private const val PRE_ADHAN_BASE_CODE = 2100
 private const val SELF_TEST_REQUEST_CODE = 1990
 
 @Immutable
@@ -78,19 +81,23 @@ class AdhanReceiver : BroadcastReceiver() {
         val cityName = intent.getStringExtra(EXTRA_CITY_NAME) ?: ""
         val muezzinId = intent.getStringExtra(EXTRA_MUEZZIN_ID) ?: "alkafeel"
         val alarmType = intent.getStringExtra(EXTRA_ALARM_TYPE) ?: ALARM_TYPE_ADHAN
+        val preMinutes = intent.getIntExtra(EXTRA_PRE_ADHAN_MINUTES, 10)
 
-        // Prefer launching the Foreground Adhan Playback Service (plays cached Muezzin MP3 or
-        // bundled Hijaz sanctuary chime while strictly respecting Silent/Vibrate mosque safety).
-        val serviceStarted = AdhanPlaybackService.start(
-            context = context,
-            prayerTitle = prayerTitle,
-            cityName = cityName,
-            muezzinId = muezzinId,
-            alarmType = alarmType
-        )
-        if (serviceStarted) return
+        // Pre-Adhan preparation reminder posts a calm notification without launching full Adhan audio
+        if (alarmType != ALARM_TYPE_PRE_ADHAN) {
+            // Prefer launching the Foreground Adhan Playback Service (plays cached Muezzin MP3 or
+            // bundled Hijaz sanctuary chime while strictly respecting Silent/Vibrate mosque safety).
+            val serviceStarted = AdhanPlaybackService.start(
+                context = context,
+                prayerTitle = prayerTitle,
+                cityName = cityName,
+                muezzinId = muezzinId,
+                alarmType = alarmType
+            )
+            if (serviceStarted) return
+        }
 
-        // Graceful fallback if an OEM blocks background FGS start: still post high-priority alert
+        // Graceful fallback if an OEM blocks background FGS start or for calm Pre-Adhan reminders
         AdhanScheduler.ensureChannel(context)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -105,6 +112,15 @@ class AdhanReceiver : BroadcastReceiver() {
         )
 
         val (title, body, notifId) = when (alarmType) {
+            ALARM_TYPE_PRE_ADHAN -> Triple(
+                "تبقّت ${com.example.domain.toArabicDigits(preMinutes)} دقيقة على أذان $prayerTitle",
+                if (cityName.isNotBlank()) {
+                    "استعدّ للوضوء والسكينة في $cityName — حيّ على الصلاة"
+                } else {
+                    "استعدّ للوضوء واستقبال وقت الصلاة بسكينة"
+                },
+                PRE_ADHAN_BASE_CODE + prayerTitle.hashCode()
+            )
             ALARM_TYPE_SELF_TEST -> Triple(
                 "نجح اختبار منبه الأذان — رقيم",
                 "استيقظ النظام بدقة بعد ٥ ثوانٍ. منبهات الصلاة في $cityName تعمل بكفاءة تامة.",
@@ -464,10 +480,30 @@ object AdhanScheduler {
 
                 if (triggerAt - nowMs < MIN_LEAD_TIME_MS) {
                     alarmManager.cancel(broadcastPending)
-                    return@forEach
+                } else if (armAlarmResilient(context, alarmManager, triggerAt, requestCode, broadcastPending)) {
+                    scheduledCount += 1
                 }
 
-                if (armAlarmResilient(context, alarmManager, triggerAt, requestCode, broadcastPending)) {
+                // Pre-Adhan preparation reminder (e.g., 5/10/15/20/30 minutes before prayer)
+                val preCode = PRE_ADHAN_BASE_CODE + (prayer.ordinal * 100) + dayOffset
+                val preMinutes = settings.preAdhanMinutes.coerceIn(0, 30)
+                val preIntent = Intent(context, AdhanReceiver::class.java).apply {
+                    putExtra(EXTRA_PRAYER_TITLE, prayer.titleAr)
+                    putExtra(EXTRA_CITY_NAME, settings.cityNameAr)
+                    putExtra(EXTRA_MUEZZIN_ID, settings.selectedMuezzinId)
+                    putExtra(EXTRA_ALARM_TYPE, ALARM_TYPE_PRE_ADHAN)
+                    putExtra(EXTRA_PRE_ADHAN_MINUTES, preMinutes)
+                }
+                val prePending = PendingIntent.getBroadcast(
+                    context,
+                    preCode,
+                    preIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val preTriggerAt = triggerAt - (preMinutes * 60_000L)
+                if (!isEnabled || preMinutes <= 0 || preTriggerAt - nowMs < MIN_LEAD_TIME_MS) {
+                    alarmManager.cancel(prePending)
+                } else if (armAlarmResilient(context, alarmManager, preTriggerAt, preCode, prePending)) {
                     scheduledCount += 1
                 }
             }

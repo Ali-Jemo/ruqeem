@@ -178,6 +178,9 @@ interface RaqeemDao {
     @Query("SELECT * FROM daily_fard_log WHERE dateKey = :dateKey LIMIT 1")
     fun observeDailyFard(dateKey: String): Flow<DailyFardLogEntity?>
 
+    @Query("SELECT * FROM daily_fard_log ORDER BY dateKey DESC LIMIT :limit")
+    fun observeRecentDailyFard(limit: Int = 14): Flow<List<DailyFardLogEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertDailyFard(entity: DailyFardLogEntity)
 
@@ -187,6 +190,49 @@ interface RaqeemDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertQadaDebt(entity: QadaDebtEntity)
+
+    // One-shot snapshots & restore helpers for Local JSON Backup
+    @Query("SELECT * FROM quran_bookmarks ORDER BY createdAt DESC")
+    suspend fun getBookmarksSnapshot(): List<QuranBookmarkEntity>
+
+    @Query("DELETE FROM quran_bookmarks")
+    suspend fun clearAllBookmarks()
+
+    @Query("SELECT duaId FROM favorite_duas")
+    suspend fun getFavoriteDuaIdsSnapshot(): List<String>
+
+    @Query("DELETE FROM favorite_duas")
+    suspend fun clearAllFavoriteDuas()
+
+    @Query("SELECT dhikrId FROM favorite_adhkar")
+    suspend fun getFavoriteDhikrIdsSnapshot(): List<String>
+
+    @Query("DELETE FROM favorite_adhkar")
+    suspend fun clearAllFavoriteAdhkar()
+
+    @Query("SELECT * FROM custom_tasbeeh ORDER BY id DESC")
+    suspend fun getCustomTasbeehSnapshot(): List<CustomTasbeehEntity>
+
+    @Query("DELETE FROM custom_tasbeeh")
+    suspend fun clearAllCustomTasbeeh()
+
+    @Query("SELECT * FROM khatmah_juz ORDER BY juzNumber ASC")
+    suspend fun getKhatmahJuzSnapshot(): List<KhatmahJuzEntity>
+
+    @Query("SELECT * FROM personal_adhkar ORDER BY createdAt DESC")
+    suspend fun getPersonalAdhkarSnapshot(): List<PersonalDhikrEntity>
+
+    @Query("DELETE FROM personal_adhkar")
+    suspend fun clearAllPersonalAdhkar()
+
+    @Query("SELECT * FROM daily_fard_log ORDER BY dateKey DESC")
+    suspend fun getAllDailyFardSnapshot(): List<DailyFardLogEntity>
+
+    @Query("DELETE FROM daily_fard_log")
+    suspend fun clearAllDailyFard()
+
+    @Query("SELECT * FROM qada_debt WHERE id = 1 LIMIT 1")
+    suspend fun getQadaDebtSnapshot(): QadaDebtEntity?
 }
 
 @Database(

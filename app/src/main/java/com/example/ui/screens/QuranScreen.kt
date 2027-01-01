@@ -53,11 +53,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.OfflineQuranStore
@@ -81,10 +86,12 @@ import com.example.ui.components.islamicLatticeBackground
 import com.example.ui.components.softNeumorphBevel
 import com.example.ui.components.softNeumorphCircle
 import com.example.ui.components.softNeumorphInset
+import com.example.ui.components.RaqeemBlurChip
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.GoldLight
+import com.example.ui.theme.LocalPaletteStyle
 import com.example.ui.theme.LocalUiSurfaceStyle
 import kotlinx.coroutines.flow.StateFlow
 
@@ -211,11 +218,13 @@ private fun QuranIndexPane(
     val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
+    var revelationFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = Meccan, 2 = Medinan
     var ayahSearchHits by remember { mutableStateOf<List<QuranSearchHit>>(emptyList()) }
     var isSearchingAyahs by remember { mutableStateOf(false) }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
     val wellColor = MaterialTheme.colorScheme.surfaceVariant
+    val activePalette = LocalPaletteStyle.current
 
     LaunchedEffect(searchQuery) {
         val q = searchQuery.trim()
@@ -230,13 +239,18 @@ private fun QuranIndexPane(
         isSearchingAyahs = false
     }
 
-    val filteredSurahs = remember(searchQuery) {
+    val filteredSurahs = remember(searchQuery, revelationFilter) {
+        val base = when (revelationFilter) {
+            1 -> QuranCatalog.allSurahs.filter { it.isMeccan }
+            2 -> QuranCatalog.allSurahs.filter { !it.isMeccan }
+            else -> QuranCatalog.allSurahs
+        }
         val q = searchQuery.trim()
         if (q.isEmpty()) {
-            QuranCatalog.allSurahs
+            base
         } else {
             val normalizedQ = OfflineQuranStore.normalizeArabicForSearch(q)
-            QuranCatalog.allSurahs.filter {
+            base.filter {
                 it.nameAr.contains(q, ignoreCase = true) ||
                     OfflineQuranStore.normalizeArabicForSearch(it.nameAr).contains(normalizedQ) ||
                     it.nameEn.contains(q, ignoreCase = true) ||
@@ -314,7 +328,9 @@ private fun QuranIndexPane(
                     },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.testTag("quran_open_mushaf_chip")
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("quran_open_mushaf_chip")
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -337,14 +353,14 @@ private fun QuranIndexPane(
                 }
             }
 
-            // Sculpted Emerald Sanctuary Resume Card
+            // Sculpted Theme-Unified Sanctuary Resume Card
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(EmeraldDeep, EmeraldPrimary, Color(0xFF0E8F6E))
+                            colors = listOf(activePalette.heroDeep, activePalette.heroMid, activePalette.heroBright)
                         )
                     )
                     .islamicLatticeBackground(
@@ -547,6 +563,26 @@ private fun QuranIndexPane(
                         )
                         .testTag("quran_search_input")
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val filters = listOf(
+                        Triple(0, "الكل (١١٤)", "quran_filter_all"),
+                        Triple(1, "مكية (٨٦)", "quran_filter_meccan"),
+                        Triple(2, "مدنية (٢٨)", "quran_filter_medinan")
+                    )
+                    filters.forEach { (idx, label, tag) ->
+                        RaqeemBlurChip(
+                            selected = revelationFilter == idx,
+                            onClick = { revelationFilter = idx },
+                            modifier = Modifier.testTag(tag)
+                        ) {
+                            Text(label)
+                        }
+                    }
+                }
             }
         }
 
@@ -627,8 +663,18 @@ private fun QuranIndexPane(
                                             )
                                         }
                                     }
+                                    val highlightBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                    val highlightFg = MaterialTheme.colorScheme.primary
+                                    val highlightedText = remember(hit.textAr, searchQuery, highlightBg, highlightFg) {
+                                        highlightArabicSearchMatch(
+                                            text = hit.textAr,
+                                            query = searchQuery.trim(),
+                                            highlightBg = highlightBg,
+                                            highlightFg = highlightFg
+                                        )
+                                    }
                                     Text(
-                                        text = hit.textAr,
+                                        text = highlightedText,
                                         style = MaterialTheme.typography.bodyLarge.copy(
                                             fontFamily = AmiriFontFamily,
                                             fontSize = 19.sp,
@@ -1049,3 +1095,79 @@ private fun SurahRowCard(
         }
     }
 }
+
+private fun highlightArabicSearchMatch(
+    text: String,
+    query: String,
+    highlightBg: Color,
+    highlightFg: Color
+): AnnotatedString {
+    val normQuery = OfflineQuranStore.normalizeArabicForSearch(query)
+    if (normQuery.isBlank() || text.isEmpty()) return AnnotatedString(text)
+
+    // Map each normalized character back to its original character span in `text`
+    val normBuilder = StringBuilder(text.length)
+    val origStartIndices = IntArray(text.length)
+    var normLen = 0
+    for (i in text.indices) {
+        val normChar = OfflineQuranStore.normalizeArabicForSearch(text[i].toString())
+        if (normChar.isNotEmpty()) {
+            for (c in normChar) {
+                if (normLen < origStartIndices.size) {
+                    origStartIndices[normLen] = i
+                }
+                normBuilder.append(c)
+                normLen++
+            }
+        }
+    }
+    val normText = normBuilder.toString()
+    if (normText.isEmpty()) return AnnotatedString(text)
+
+    val ranges = mutableListOf<IntRange>()
+    var searchFrom = 0
+    while (searchFrom < normText.length) {
+        val matchIdx = normText.indexOf(normQuery, startIndex = searchFrom)
+        if (matchIdx < 0) break
+        val matchEndNorm = matchIdx + normQuery.length - 1
+        if (matchIdx < normLen && matchEndNorm < normLen) {
+            val origStart = origStartIndices[matchIdx]
+            var origEnd = origStartIndices[matchEndNorm] + 1
+            // Extend through any trailing Arabic combining marks/diacritics attached to the final letter
+            while (origEnd < text.length && OfflineQuranStore.normalizeArabicForSearch(text[origEnd].toString()).isEmpty()) {
+                val ch = text[origEnd]
+                if (ch.isWhitespace()) break
+                origEnd++
+            }
+            ranges.add(origStart until origEnd)
+        }
+        searchFrom = matchIdx + normQuery.length
+    }
+
+    if (ranges.isEmpty()) return AnnotatedString(text)
+
+    return buildAnnotatedString {
+        var cursor = 0
+        for (range in ranges) {
+            val start = range.first.coerceIn(cursor, text.length)
+            val end = (range.last + 1).coerceIn(start, text.length)
+            if (start > cursor) {
+                append(text.substring(cursor, start))
+            }
+            withStyle(
+                SpanStyle(
+                    background = highlightBg,
+                    color = highlightFg,
+                    fontWeight = FontWeight.Bold
+                )
+            ) {
+                append(text.substring(start, end))
+            }
+            cursor = end
+        }
+        if (cursor < text.length) {
+            append(text.substring(cursor))
+        }
+    }
+}
+

@@ -216,6 +216,28 @@ object OfflineQuranStore {
         }
     }
 
+    fun isQuranLoaded(): Boolean = quranLoaded
+
+    fun isTafsirLoaded(): Boolean = tafsirLoaded
+
+    /**
+     * Releases inflated in-memory Tafsir (and optionally Quran text) caches under Android
+     * memory pressure so 2GB/3GB devices stay crash-free. Data reloads lazily in ~25ms on demand.
+     */
+    fun trimMemory(releaseAll: Boolean = false) {
+        if (tafsirLoaded) {
+            tafsirLoaded = false
+            tafsirBySurah = Array(115) { emptyList() }
+        }
+        if (releaseAll && quranLoaded) {
+            quranLoaded = false
+            ayahsBySurah = Array(115) { emptyList() }
+            ayahsByPage = Array(TOTAL_MUSHAF_PAGES + 1) { emptyList() }
+            allAyahs = emptyList()
+            firstPageByJuz = IntArray(31) { 1 }
+        }
+    }
+
     suspend fun getSurahAyahs(
         context: Context,
         surahNumber: Int,

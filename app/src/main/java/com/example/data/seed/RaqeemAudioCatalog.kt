@@ -123,7 +123,8 @@ object RaqeemAudioCatalog {
             codecBadge = "MP3",
             bitrateKbps = 128,
             sourceTag = "raqeem",
-            surahNumber = 1
+            surahNumber = 1,
+            fallbackStreamUrl = "mochy://search/سورة الفاتحة عبد الباسط عبد الصمد"
         ),
         AudioTrackItem(
             id = "surah_yasin_minshawi",
@@ -139,7 +140,8 @@ object RaqeemAudioCatalog {
             codecBadge = "MP3",
             bitrateKbps = 128,
             sourceTag = "raqeem",
-            surahNumber = 36
+            surahNumber = 36,
+            fallbackStreamUrl = "mochy://search/سورة يس محمد صديق المنشاوي"
         ),
         AudioTrackItem(
             id = "surah_rahman_abdulbasit",
@@ -155,7 +157,8 @@ object RaqeemAudioCatalog {
             codecBadge = "MP3",
             bitrateKbps = 128,
             sourceTag = "raqeem",
-            surahNumber = 55
+            surahNumber = 55,
+            fallbackStreamUrl = "mochy://search/سورة الرحمن عبد الباسط عبد الصمد"
         ),
         AudioTrackItem(
             id = "surah_mulk_alafasy",
@@ -171,7 +174,8 @@ object RaqeemAudioCatalog {
             codecBadge = "MP3",
             bitrateKbps = 128,
             sourceTag = "raqeem",
-            surahNumber = 67
+            surahNumber = 67,
+            fallbackStreamUrl = "mochy://search/سورة الملك مشاري العفاسي"
         ),
         AudioTrackItem(
             id = "surah_kahf_maher",
@@ -187,7 +191,8 @@ object RaqeemAudioCatalog {
             codecBadge = "MP3",
             bitrateKbps = 128,
             sourceTag = "raqeem",
-            surahNumber = 18
+            surahNumber = 18,
+            fallbackStreamUrl = "mochy://search/سورة الكهف ماهر المعيقلي"
         ),
         AudioTrackItem(
             id = "surah_waqiah_husary",
@@ -300,8 +305,226 @@ object RaqeemAudioCatalog {
         }
     }
 
+    private fun syncedLinesFromDua(duaId: String): List<SyncedTextLine> {
+        val dua = DuasCatalog.duaById(duaId) ?: return emptyList()
+        val chunks = dua.contentAr
+            .split("\n\n", "\n")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        if (chunks.isEmpty()) return emptyList()
+        val total = chunks.size.coerceAtLeast(1)
+        return chunks.mapIndexed { idx, line ->
+            val progress = (idx.toFloat() / total.toFloat()).coerceIn(0f, 0.94f)
+            SyncedTextLine(
+                fraction = progress,
+                textAr = line,
+                noteAr = "مقطع ${toArabicDigits(idx + 1)}"
+            )
+        }
+    }
+
+    val duaZiyaratTracks: List<AudioTrackItem> by lazy {
+        listOf(
+            AudioTrackItem(
+                id = "audio_dua_kumayl",
+                titleAr = "دعاء كميل بن زياد",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "ليلة الجمعة • مرتبط بنص الدعاء الكامل",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء كميل أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/دعاء كميل بصوت خاشع كامل",
+                artworkRes = R.drawable.img_hero_sanctuary_1798542810713,
+                durationHintSec = 980,
+                syncedLines = syncedLinesFromDua("dua_kumayl"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "dua_kumayl"
+            ),
+            AudioTrackItem(
+                id = "audio_ziyarat_ashura",
+                titleAr = "زيارة عاشوراء المباركة",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "العتبة الحسينية • مرتبط بنص الزيارة",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/زيارة عاشوراء أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/زيارة عاشوراء ميثم التمار",
+                artworkRes = R.drawable.img_wallpaper_shrine_1798542814551,
+                durationHintSec = 780,
+                syncedLines = syncedLinesFromDua("ziyarat_ashura"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "ziyarat_ashura"
+            ),
+            AudioTrackItem(
+                id = "audio_dua_sabah",
+                titleAr = "دعاء الصباح — الإمام علي (ع)",
+                artistAr = "ميثم التمار",
+                subtitleAr = "بعد صلاة الفجر • مرتبط بنص الدعاء",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء الصباح ميثم التمار",
+                fallbackStreamUrl = "mochy://search/دعاء الصباح أباذر الحلواجي",
+                artworkRes = R.drawable.img_ziyarat_najaf_1798554791110,
+                durationHintSec = 520,
+                syncedLines = syncedLinesFromDua("dua_sabah"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "dua_sabah"
+            ),
+            AudioTrackItem(
+                id = "audio_dua_tawassul",
+                titleAr = "دعاء التوسل",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "ليلة الأربعاء • مرتبط بنص الدعاء",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء التوسل أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/دعاء التوسل باسم الكربلائي",
+                artworkRes = R.drawable.img_ziyarat_abbas_1798554791690,
+                durationHintSec = 640,
+                syncedLines = syncedLinesFromDua("dua_tawassul"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "dua_tawassul"
+            ),
+            AudioTrackItem(
+                id = "audio_dua_ahd",
+                titleAr = "دعاء العهد",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "أذكار الصباح وتجديد العهد",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء العهد أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/دعاء العهد ميثم التمار",
+                artworkRes = R.drawable.img_ziyarat_samarra_1798554793819,
+                durationHintSec = 420,
+                syncedLines = syncedLinesFromDua("dua_ahd"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "dua_ahd"
+            ),
+            AudioTrackItem(
+                id = "audio_dua_faraj",
+                titleAr = "دعاء الفرج (إلهي عظم البلاء)",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "تفريج الكروب وتعجيل الفرج",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء الفرج الهي عظم البلاء أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/دعاء الفرج بصوت خاشع",
+                artworkRes = R.drawable.img_block_night_sky_1798548561786,
+                durationHintSec = 260,
+                syncedLines = syncedLinesFromDua("dua_faraj"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "dua_faraj"
+            ),
+            AudioTrackItem(
+                id = "audio_dua_nudbah",
+                titleAr = "دعاء الندبة",
+                artistAr = "مهدي سماواتي",
+                subtitleAr = "صباح يوم الجمعة والأعياد",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء الندبة مهدي سماواتي",
+                fallbackStreamUrl = "mochy://search/دعاء الندبة أباذر الحلواجي",
+                artworkRes = R.drawable.img_ziyarat_samarra_1798554793819,
+                durationHintSec = 1080,
+                syncedLines = syncedLinesFromDua("dua_nudbah"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "dua_nudbah"
+            ),
+            AudioTrackItem(
+                id = "audio_dua_simat",
+                titleAr = "دعاء السمات",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "آخر ساعة من نهار الجمعة",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء السمات أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/دعاء السمات ميثم التمار",
+                artworkRes = R.drawable.img_wallpaper_kaaba_1798542810704,
+                durationHintSec = 540,
+                syncedLines = syncedLinesFromDua("dua_simat"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "dua_simat"
+            ),
+            AudioTrackItem(
+                id = "audio_ziyarat_warith",
+                titleAr = "زيارة وارث",
+                artistAr = "ميثم التمار",
+                subtitleAr = "الحائر الحسيني • ليلة الجمعة",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/زيارة وارث ميثم التمار",
+                fallbackStreamUrl = "mochy://search/زيارة وارث أباذر الحلواجي",
+                artworkRes = R.drawable.img_ziyarat_arbaeen_1798554792633,
+                durationHintSec = 480,
+                syncedLines = syncedLinesFromDua("ziyarat_warith"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "ziyarat_warith"
+            ),
+            AudioTrackItem(
+                id = "audio_ziyarat_amin_allah",
+                titleAr = "زيارة أمين الله",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "النجف الأشرف • العتبة العلوية",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/زيارة أمين الله أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/زيارة أمين الله ميثم التمار",
+                artworkRes = R.drawable.img_ziyarat_najaf_1798554791110,
+                durationHintSec = 390,
+                syncedLines = syncedLinesFromDua("ziyarat_amin_allah"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "ziyarat_amin_allah"
+            ),
+            AudioTrackItem(
+                id = "audio_ziyarat_al_yasin",
+                titleAr = "زيارة آل ياسين",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "السلام على صاحب العصر والزمان",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/زيارة آل ياسين أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/زيارة آل ياسين ميثم التمار",
+                artworkRes = R.drawable.img_ziyarat_samarra_1798554793819,
+                durationHintSec = 450,
+                syncedLines = syncedLinesFromDua("ziyarat_al_yasin"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "ziyarat_al_yasin"
+            ),
+            AudioTrackItem(
+                id = "audio_dua_iftitah",
+                titleAr = "دعاء الافتتاح",
+                artistAr = "أباذر الحلواجي",
+                subtitleAr = "ليالي شهر رمضان المبارك",
+                category = AudioTrackCategory.DUA_ZIYARAT,
+                streamUrl = "mochy://search/دعاء الافتتاح أباذر الحلواجي",
+                fallbackStreamUrl = "mochy://search/دعاء الافتتاح ميثم التمار",
+                artworkRes = R.drawable.img_block_night_sky_1798548561786,
+                durationHintSec = 840,
+                syncedLines = syncedLinesFromDua("dua_iftitah"),
+                albumAr = "مكتبة الأدعية والزيارات",
+                codecBadge = "DUA",
+                sourceTag = "raqeem",
+                duaId = "dua_iftitah"
+            )
+        )
+    }
+
+    fun duaTrackForDuaId(duaId: String): AudioTrackItem? =
+        duaZiyaratTracks.firstOrNull { it.duaId == duaId }
+
     val allBuiltInTracks: List<AudioTrackItem> by lazy {
-        quranSurahTracks + liveRadioTracks + adhanTracks
+        quranSurahTracks + duaZiyaratTracks + liveRadioTracks + adhanTracks
     }
 
     @Immutable
@@ -362,7 +585,8 @@ object RaqeemAudioCatalog {
             codecBadge = "MP3",
             bitrateKbps = 128,
             sourceTag = "raqeem",
-            surahNumber = s.number
+            surahNumber = s.number,
+            fallbackStreamUrl = "mochy://search/سورة ${s.nameAr} ${reciter.nameAr}"
         )
     }
 
@@ -577,6 +801,13 @@ object RaqeemAudioCatalog {
                     buildFullSurahTrack(shur, 36),
                     buildFullSurahTrack(maher, 55)
                 )
+            ),
+            CuratedMixCollection(
+                id = "mix_duas_ziyarat",
+                titleAr = "باقة الأدعية والزيارات",
+                subtitleAr = "كميل وعاشوراء والصباح والتوسل مع النص الكامل",
+                artworkRes = R.drawable.img_hero_sanctuary_1798542810713,
+                tracks = duaZiyaratTracks
             ),
             CuratedMixCollection(
                 id = "mix_radio_247",

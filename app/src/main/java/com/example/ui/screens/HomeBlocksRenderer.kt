@@ -52,9 +52,11 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -168,9 +170,10 @@ data class HomeBlockRenderState(
 )
 
 /**
- * Clean, zero-conflict Edit Mode wrapper for every Home block:
- * instant ↑/↓ reorder (for all sizes including COMPACT), 1-tap resize,
- * per-block color & opacity picker, and hide button — never fights LazyColumn scrolling.
+ * Elderly-friendly, zero-conflict Edit Mode wrapper for every Home block:
+ * displays clear card title + rank badge, instant ↑/↓ reorder, 1-tap Jump-to-Top,
+ * Pin/Lock toggle (protects from smart re-ordering), 1-tap resize, color/opacity picker,
+ * and hide button — with generous 48.dp+ touch targets and zero scroll conflict.
  */
 @Composable
 fun EditableBlockWrapper(
@@ -184,6 +187,10 @@ fun EditableBlockWrapper(
     onOpenStyleEditor: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    positionIndex: Int = 0,
+    blockTitle: String = "",
+    onMoveToTop: () -> Unit = {},
+    onTogglePin: () -> Unit = {},
     content: @Composable () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
@@ -195,120 +202,218 @@ fun EditableBlockWrapper(
                 if (isEditMode) {
                     Modifier
                         .clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f))
+                        .background(
+                            if (config.pinned) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
+                            }
+                        )
                         .padding(6.dp)
                 } else {
                     Modifier
                 }
             ),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (isEditMode) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(0.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onMoveUp()
-                        },
-                        enabled = canMoveUp,
-                        modifier = Modifier.testTag("block_up_${config.id}")
+                // Clear title & rank row so elderly users immediately know which card they are moving
+                if (blockTitle.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowUpward,
-                            contentDescription = "تحريك لأعلى",
-                            tint = if (canMoveUp) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onMoveDown()
-                        },
-                        enabled = canMoveDown,
-                        modifier = Modifier.testTag("block_down_${config.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowDownward,
-                            contentDescription = "تحريك لأسفل",
-                            tint = if (canMoveDown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = toArabicDigits(positionIndex + 1),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = blockTitle,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (!isCompact && config.pinned) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary
+                            ) {
+                                Text(
+                                    text = "مثبّت",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
+                // Controls bar: Move (Up / Down / Jump-to-Top) + Pin / Color / Resize / Hide
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
-                        onClick = onOpenStyleEditor,
-                        modifier = Modifier.testTag("block_style_${config.id}")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Palette,
-                            contentDescription = "تخصيص اللون والشفافية",
-                            tint = config.tintHex?.let { Color(it) } ?: MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    Surface(
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onCycleSize()
-                        },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("block_resize_${config.id}")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = if (isCompact) 7.dp else 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        IconButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onMoveUp()
+                            },
+                            enabled = canMoveUp,
+                            modifier = Modifier.testTag("block_up_${config.id}")
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.AspectRatio,
-                                contentDescription = "تغيير الحجم",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(13.dp)
+                                imageVector = Icons.Filled.ArrowUpward,
+                                contentDescription = "تحريك لأعلى",
+                                tint = if (canMoveUp) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+                                modifier = Modifier.size(20.dp)
                             )
-                            if (!isCompact) {
-                                Text(
-                                    text = config.size.labelAr,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    fontWeight = FontWeight.Bold
+                        }
+                        IconButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onMoveDown()
+                            },
+                            enabled = canMoveDown,
+                            modifier = Modifier.testTag("block_down_${config.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ArrowDownward,
+                                contentDescription = "تحريك لأسفل",
+                                tint = if (canMoveDown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        if (!isCompact && canMoveUp && positionIndex >= 2) {
+                            IconButton(
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onMoveToTop()
+                                },
+                                modifier = Modifier.testTag("block_top_${config.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.VerticalAlignTop,
+                                    contentDescription = "نقل للمقدمة",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
                     }
 
-                    IconButton(
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onRemove()
-                        },
-                        modifier = Modifier.testTag("block_remove_${config.id}")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "إخفاء البلوك",
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        IconButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onTogglePin()
+                            },
+                            modifier = Modifier.testTag("block_pin_${config.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PushPin,
+                                contentDescription = if (config.pinned) "إلغاء تثبيت البطاقة" else "تثبيت البطاقة في مكانها",
+                                tint = if (config.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        if (!isCompact) {
+                            IconButton(
+                                onClick = onOpenStyleEditor,
+                                modifier = Modifier.testTag("block_style_${config.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Palette,
+                                    contentDescription = "تخصيص اللون والشفافية",
+                                    tint = config.tintHex?.let { Color(it) } ?: MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onCycleSize()
+                            },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("block_resize_${config.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = if (isCompact) 7.dp else 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AspectRatio,
+                                    contentDescription = "تغيير الحجم",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                if (!isCompact) {
+                                    Text(
+                                        text = config.size.labelAr,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
+                        IconButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onRemove()
+                            },
+                            modifier = Modifier.testTag("block_remove_${config.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "إخفاء البطاقة",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                 }
             }

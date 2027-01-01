@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,20 +23,28 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.WbTwilight
 import com.example.ui.components.RaqeemGlassButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import com.example.ui.components.RaqeemGlassIconButton as IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import com.example.ui.components.RaqeemGlassSurface as Surface
 import androidx.compose.material3.Text
+import com.example.ui.components.RaqeemGlassTextButton as TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,7 +66,6 @@ import com.example.data.seed.AdhkarAndSeasonsCatalog
 import com.example.domain.HijriCalendarEngine
 import com.example.domain.MonthlyPrayerRow
 import com.example.domain.PrayerTimeCalculator
-import com.example.domain.UiSurfaceStyle
 import com.example.domain.UserSettings
 import com.example.domain.formatMinutes12hAr
 import com.example.domain.toArabicDigits
@@ -68,9 +76,10 @@ import com.example.ui.components.RaqeemSubScreenTopBar
 import com.example.ui.components.SoftNeumorphCard
 import com.example.ui.components.softNeumorphInset
 import com.example.ui.theme.AmiriFontFamily
-import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.GoldLight
+import com.example.ui.theme.LocalPaletteStyle
 import com.example.ui.theme.LocalUiSurfaceStyle
+import kotlinx.coroutines.delay
 import java.util.Calendar
 
 @Composable
@@ -80,11 +89,18 @@ fun HajjPortalScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
+    val palette = LocalPaletteStyle.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.3f
     val wellColor = MaterialTheme.colorScheme.surfaceVariant
 
     var isTawafMode by remember { mutableStateOf(true) }
     var roundCount by remember { mutableIntStateOf(0) }
+    var completedSteps by remember { mutableStateOf(setOf<Int>()) }
+    val totalSteps = AdhkarAndSeasonsCatalog.hajjSteps.size
+    val stepsProgress by animateFloatAsState(
+        targetValue = if (totalSteps > 0) completedSteps.size / totalSteps.toFloat() else 0f,
+        label = "hajj_steps_progress"
+    )
 
     val hajjMetrics = com.example.ui.components.LocalAdaptiveMetrics.current
     Scaffold(
@@ -129,7 +145,10 @@ fun HajjPortalScreen(
                                 .matchParentSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(Color(0x9C041A14), Color(0xEE03120E))
+                                        listOf(
+                                            palette.heroDeep.copy(alpha = 0.68f),
+                                            palette.heroDeep.copy(alpha = 0.94f)
+                                        )
                                     )
                                 )
                         )
@@ -165,7 +184,7 @@ fun HajjPortalScreen(
                                             text = "عداد الطواف",
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isTawafMode) EmeraldDeep else Color.White,
+                                            color = if (isTawafMode) palette.heroDeep else Color.White,
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                                         )
                                     }
@@ -181,19 +200,40 @@ fun HajjPortalScreen(
                                             text = "عداد السعي",
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (!isTawafMode) EmeraldDeep else Color.White,
+                                            color = if (!isTawafMode) palette.heroDeep else Color.White,
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                                         )
                                     }
                                 }
-                                IconButton(
-                                    onClick = { roundCount = 0 },
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.14f))
-                                        .testTag("hajj_reset_rounds")
-                                ) {
-                                    Icon(Icons.Filled.Refresh, contentDescription = "إعادة العداد", tint = Color.White)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    IconButton(
+                                        onClick = {
+                                            if (roundCount > 0) {
+                                                triggerHaptic(context, 15L)
+                                                roundCount--
+                                            }
+                                        },
+                                        enabled = roundCount > 0,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.14f))
+                                            .testTag("hajj_undo_round")
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Remove,
+                                            contentDescription = "تراجع شوط واحد",
+                                            tint = if (roundCount > 0) Color.White else Color.White.copy(alpha = 0.4f)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { roundCount = 0 },
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.14f))
+                                            .testTag("hajj_reset_rounds")
+                                    ) {
+                                        Icon(Icons.Filled.Refresh, contentDescription = "إعادة العداد", tint = Color.White)
+                                    }
                                 }
                             }
 
@@ -221,7 +261,7 @@ fun HajjPortalScreen(
                                             text = toArabicDigits(idx),
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (reached) EmeraldDeep else Color.White
+                                            color = if (reached) palette.heroDeep else Color.White
                                         )
                                     }
                                 }
@@ -244,7 +284,7 @@ fun HajjPortalScreen(
                                 shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = GoldLight,
-                                    contentColor = EmeraldDeep
+                                    contentColor = palette.heroDeep
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -267,10 +307,64 @@ fun HajjPortalScreen(
                     IslamicSectionHeader(title = "مناسك الحج خطوة بخطوة")
                 }
 
-                items(AdhkarAndSeasonsCatalog.hajjSteps, key = { it.stepNumber }) { step ->
+                // Interactive Ritual Progress Tracker Card
+                item {
                     SoftNeumorphCard(
-                        cornerRadius = 22.dp,
+                        cornerRadius = 20.dp,
                         modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "تقدّم المناسك: ${toArabicDigits(completedSteps.size)} من ${toArabicDigits(totalSteps)}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (completedSteps.isNotEmpty()) {
+                                    TextButton(onClick = { completedSteps = emptySet() }) {
+                                        Text("تصفير")
+                                    }
+                                }
+                            }
+                            LinearProgressIndicator(
+                                progress = { stepsProgress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(8.dp)),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = wellColor
+                            )
+                            Text(
+                                text = "اضغط على أي منسك أدناه لتحديده كمنجز أثناء أداء المناسك.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                items(AdhkarAndSeasonsCatalog.hajjSteps, key = { it.stepNumber }) { step ->
+                    val isDone = completedSteps.contains(step.stepNumber)
+                    SoftNeumorphCard(
+                        onClick = {
+                            triggerHaptic(context, 18L)
+                            completedSteps = if (isDone) completedSteps - step.stepNumber else completedSteps + step.stepNumber
+                        },
+                        cornerRadius = 22.dp,
+                        surfaceColor = if (isDone) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface,
+                        accentRim = if (isDone) MaterialTheme.colorScheme.primary else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("hajj_step_${step.stepNumber}")
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -284,17 +378,29 @@ fun HajjPortalScreen(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                        .background(
+                                            if (isDone) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.primaryContainer
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = toArabicDigits(step.stepNumber),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    if (isDone) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = "منسك منجز",
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    } else {
+                                        Text(
+                                            text = toArabicDigits(step.stepNumber),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = step.titleAr,
                                         style = MaterialTheme.typography.titleMedium,
@@ -305,6 +411,20 @@ fun HajjPortalScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
+                                }
+                                if (isDone) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                    ) {
+                                        Text(
+                                            text = "منجز",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
                                 }
                             }
                             Text(
@@ -320,8 +440,8 @@ fun HajjPortalScreen(
                                         wellColor = wellColor,
                                         isDark = isDark,
                                         style = LocalUiSurfaceStyle.current,
-                                primaryAccent = MaterialTheme.colorScheme.primary,
-                                secondaryAccent = MaterialTheme.colorScheme.secondary
+                                        primaryAccent = MaterialTheme.colorScheme.primary,
+                                        secondaryAccent = MaterialTheme.colorScheme.secondary
                                     )
                                     .padding(12.dp)
                             ) {
@@ -352,44 +472,59 @@ fun RamadanImsakiyahScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
+    val palette = LocalPaletteStyle.current
     val todayHijri = remember(settings.hijriOffsetDays) {
         HijriCalendarEngine.fromGregorian(Calendar.getInstance(), settings.hijriOffsetDays)
     }
-    val ramadanHijriYear = remember(todayHijri) {
-        if (todayHijri.month <= 9) todayHijri.year else todayHijri.year + 1
+    val initialRamadanDay = remember(todayHijri) {
+        if (todayHijri.month == 9) todayHijri.day.coerceIn(1, 30) else 1
     }
-    val ramadanDaysCount = remember(ramadanHijriYear) {
-        HijriCalendarEngine.hijriMonthLength(ramadanHijriYear, 9)
-    }
-    var selectedDay by remember(todayHijri) {
-        mutableIntStateOf(
-            if (todayHijri.month == 9) todayHijri.day.coerceIn(1, 30) else 1
-        )
-    }
+    var selectedDay by remember { mutableIntStateOf(initialRamadanDay) }
 
-    // Calculate true 30-day Imsakiyah schedule from the exact astronomical 1 Ramadan Gregorian date
-    val ramadanStartCal = remember(ramadanHijriYear, settings.hijriOffsetDays) {
-        val (gYear, gMonth, gDay) = HijriCalendarEngine.convertHijriToGregorian(
-            hYear = ramadanHijriYear,
-            hMonth = 9,
-            hDay = 1,
-            offsetDays = settings.hijriOffsetDays
-        )
-        Calendar.getInstance().apply {
-            set(gYear, gMonth - 1, gDay, 12, 0, 0)
-            set(Calendar.MILLISECOND, 0)
+    // Live ticker for Suhoor (Imsak) & Iftar (Maghrib) countdown
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000L)
+            nowMillis = System.currentTimeMillis()
         }
     }
-    val schedule = remember(
-        settings.latitude,
-        settings.longitude,
-        settings.timeZoneOffsetHours,
-        settings.calculationMethod,
-        ramadanStartCal,
-        ramadanDaysCount
-    ) {
-        (1..ramadanDaysCount).map { day ->
-            val cal = (ramadanStartCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, day - 1) }
+    val todayTimings = remember(settings.latitude, settings.longitude, settings.calculationMethod) {
+        PrayerTimeCalculator.calculateForDate(
+            calendar = Calendar.getInstance(),
+            latitude = settings.latitude,
+            longitude = settings.longitude,
+            timeZoneOffsetHours = settings.timeZoneOffsetHours,
+            method = settings.calculationMethod
+        )
+    }
+    val todayImsakMinutes = (todayTimings.fajrMinutes - 10).coerceAtLeast(0)
+    val todayMaghribMinutes = todayTimings.maghribMinutes
+
+    val liveCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+    val nowSecondsOfDay = liveCal.get(Calendar.HOUR_OF_DAY) * 3600 +
+        liveCal.get(Calendar.MINUTE) * 60 + liveCal.get(Calendar.SECOND)
+    val imsakSeconds = todayImsakMinutes * 60
+    val maghribSeconds = todayMaghribMinutes * 60
+    val isAwaitingIftar = nowSecondsOfDay in imsakSeconds until maghribSeconds
+    val countdownSeconds = when {
+        nowSecondsOfDay < imsakSeconds -> imsakSeconds - nowSecondsOfDay
+        nowSecondsOfDay < maghribSeconds -> maghribSeconds - nowSecondsOfDay
+        else -> (24 * 3600 - nowSecondsOfDay) + imsakSeconds
+    }.coerceAtLeast(0)
+    val cdHours = countdownSeconds / 3600
+    val cdMinutes = (countdownSeconds % 3600) / 60
+    val cdSeconds = countdownSeconds % 60
+    val countdownFormatted = toArabicDigits(String.format("%02d:%02d:%02d", cdHours, cdMinutes, cdSeconds))
+
+    // Calculate a 30-day Imsakiyah schedule starting from the next/current Ramadan reference date
+    val schedule = remember(settings.latitude, settings.longitude, settings.calculationMethod) {
+        val baseCal = Calendar.getInstance().apply {
+            set(Calendar.MONTH, Calendar.MARCH)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }
+        (1..30).map { day ->
+            val cal = (baseCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, day - 1) }
             val timings = PrayerTimeCalculator.calculateForDate(
                 calendar = cal,
                 latitude = settings.latitude,
@@ -415,8 +550,8 @@ fun RamadanImsakiyahScreen(
         containerColor = Color.Transparent,
         topBar = {
             RaqeemSubScreenTopBar(
-                title = "إمساكية رمضان ${toArabicDigits(ramadanHijriYear)} هـ",
-                subtitle = "${settings.cityNameAr} • يبدأ ${HijriCalendarEngine.formatGregorianAr(ramadanStartCal)}",
+                title = "إمساكية شهر رمضان",
+                subtitle = "${settings.cityNameAr} • ${settings.calculationMethod.nameAr}",
                 onBack = onBack,
                 actions = {
                     IconButton(
@@ -424,7 +559,7 @@ fun RamadanImsakiyahScreen(
                             ExportUtils.exportMonthlyPrayerPdf(
                                 context = context,
                                 cityNameAr = settings.cityNameAr,
-                                monthLabelAr = "إمساكية شهر رمضان المبارك ${toArabicDigits(ramadanHijriYear)} هـ",
+                                monthLabelAr = "إمساكية شهر رمضان المبارك",
                                 methodNameAr = settings.calculationMethod.nameAr,
                                 rows = schedule
                             )
@@ -451,6 +586,100 @@ fun RamadanImsakiyahScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                // Live Imsak & Iftar Countdown Banner
+                item {
+                    SoftNeumorphCard(
+                        cornerRadius = 22.dp,
+                        accentRim = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("ramadan_live_countdown_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isAwaitingIftar) Icons.Filled.WbTwilight else Icons.Filled.NightsStay,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = if (isAwaitingIftar) "المتبقي على الإفطار (المغرب)" else "المتبقي على الإمساك (السحور)",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (todayHijri.month == 9) "اليوم ${toArabicDigits(todayHijri.day)} رمضان المبارك" else "حساب مباشر حسب توقيت اليوم",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = countdownFormatted,
+                                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = AmiriFontFamily),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("الإمساك", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(formatMinutes12hAr(todayImsakMinutes), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("الإفطار", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(formatMinutes12hAr(todayMaghribMinutes), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Celestial Ramadan Night Sky Daily Dua Hero Card
                 item {
                     Box(
@@ -469,7 +698,10 @@ fun RamadanImsakiyahScreen(
                                 .matchParentSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(Color(0xA6041B15), Color(0xEC03120E))
+                                        listOf(
+                                            palette.heroDeep.copy(alpha = 0.72f),
+                                            palette.heroDeep.copy(alpha = 0.94f)
+                                        )
                                     )
                                 )
                         )
@@ -508,7 +740,7 @@ fun RamadanImsakiyahScreen(
                                             text = "يوم ${toArabicDigits(day)}",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (active) EmeraldDeep else Color.White,
+                                            color = if (active) palette.heroDeep else Color.White,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                         )
                                     }

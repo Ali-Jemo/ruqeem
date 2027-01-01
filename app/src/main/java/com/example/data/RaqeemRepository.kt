@@ -63,6 +63,7 @@ class RaqeemRepository(
     val cachedSurahCountFlow: Flow<Int> = dao.observeCachedSurahCount()
 
     fun observeDailyFard(dateKey: String): Flow<DailyFardLogEntity?> = dao.observeDailyFard(dateKey)
+    fun observeRecentDailyFard(limit: Int = 14): Flow<List<DailyFardLogEntity>> = dao.observeRecentDailyFard(limit)
 
     private fun mapCachedToAyahItems(
         cached: List<CachedAyahEntity>,
@@ -305,6 +306,11 @@ class RaqeemRepository(
     suspend fun updateWalkSteps(steps: Int) = settingsStore.updateWalkSteps(steps)
     suspend fun updateBackdropStyle(style: HomeBackdropStyle) = settingsStore.updateBackdropStyle(style)
     suspend fun updateHomeBlocks(blocks: List<HomeBlockConfig>) = settingsStore.updateHomeBlocks(blocks)
+    suspend fun updateSmartHomeOrderingEnabled(enabled: Boolean) = settingsStore.updateSmartHomeOrderingEnabled(enabled)
+    suspend fun recordHomeFeatureUsage(featureId: String, nowEpochDay: Long, hourOfDay: Int, weight: Double = 1.0) =
+        settingsStore.recordHomeFeatureUsage(featureId, nowEpochDay, hourOfDay, weight)
+    suspend fun dismissSmartHomeSuggestion(blockId: String) = settingsStore.dismissSmartHomeSuggestion(blockId)
+    suspend fun resetHomeUsageProfile() = settingsStore.resetHomeUsageProfile()
     suspend fun updateCustomBlocks(plugins: List<CustomBlockPlugin>) = settingsStore.updateCustomBlocks(plugins)
     suspend fun incrementSalawat(delta: Int = 1) = settingsStore.incrementSalawat(delta)
     suspend fun resetSalawat() = settingsStore.resetSalawat()
@@ -318,4 +324,45 @@ class RaqeemRepository(
     suspend fun updateShowPrayerSeconds(enabled: Boolean) =
         settingsStore.updateShowPrayerSeconds(enabled)
     suspend fun resetAppearanceDefaults() = settingsStore.resetAppearanceDefaults()
+    suspend fun updateMushafPaperTheme(themeId: String) = settingsStore.updateMushafPaperTheme(themeId)
+    suspend fun updateDuaPaperStyle(styleId: String) = settingsStore.updateDuaPaperStyle(styleId)
+    suspend fun updateActiveTasbeehState(presetId: String, count: Int, zahraStage: Int) =
+        settingsStore.updateActiveTasbeehState(presetId, count, zahraStage)
+    suspend fun updateCustomRakaatPrayersJson(json: String) =
+        settingsStore.updateCustomRakaatPrayersJson(json)
+    suspend fun updatePreAdhanMinutes(minutes: Int) =
+        settingsStore.updatePreAdhanMinutes(minutes)
+    suspend fun updateDailyQuranPageGoal(goalPages: Int) =
+        settingsStore.updateDailyQuranPageGoal(goalPages)
+    suspend fun logDailyQuranPages(deltaPages: Int, todayKey: String, yesterdayKey: String, fardDoneCount: Int) =
+        settingsStore.logDailyQuranPages(deltaPages, todayKey, yesterdayKey, fardDoneCount)
+    suspend fun toggleDailyAdhkarMorning(todayKey: String, yesterdayKey: String, fardDoneCount: Int) =
+        settingsStore.toggleDailyAdhkarMorning(todayKey, yesterdayKey, fardDoneCount)
+    suspend fun toggleDailyAdhkarEvening(todayKey: String, yesterdayKey: String, fardDoneCount: Int) =
+        settingsStore.toggleDailyAdhkarEvening(todayKey, yesterdayKey, fardDoneCount)
+    suspend fun syncDailyWirdStreak(todayKey: String, yesterdayKey: String, fardDoneCount: Int) =
+        settingsStore.syncDailyWirdStreak(todayKey, yesterdayKey, fardDoneCount)
+
+    suspend fun exportLocalBackupJson(
+        settings: UserSettings,
+        audioPrefs: com.example.domain.AudioStudioPreferences
+    ): String = com.example.data.local.RaqeemBackupManager.exportBackupJson(
+        settings = settings,
+        dao = dao,
+        audioPrefs = audioPrefs
+    )
+
+    suspend fun inspectLocalBackupJson(rawJson: String): Result<com.example.data.local.RaqeemBackupSummary> =
+        com.example.data.local.RaqeemBackupManager.inspectBackupJson(rawJson)
+
+    suspend fun restoreLocalBackupJson(
+        rawJson: String,
+        audioStore: com.example.data.local.AudioStudioStore
+    ): Result<com.example.data.local.RaqeemBackupSummary> =
+        com.example.data.local.RaqeemBackupManager.restoreBackupJson(
+            rawJson = rawJson,
+            settingsStore = settingsStore,
+            dao = dao,
+            audioStore = audioStore
+        )
 }
