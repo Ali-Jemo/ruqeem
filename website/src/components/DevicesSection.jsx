@@ -1,18 +1,41 @@
+import { motion } from 'framer-motion';
 import { BookOpen, Compass, Headphones, Moon, Smartphone, Tablet } from 'lucide-react';
+
+function handleSpotlight(e) {
+  const rect = e.currentTarget.getBoundingClientRect();
+  e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+  e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
+}
 
 export default function DevicesSection({ t, lang, clock }) {
   return (
     <section className="section" id="devices">
       <div className="container">
-        <div className="section-head-center">
+        <motion.div
+          className="section-head-center"
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.3 }}
+          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+        >
           <h2>{t.devicesTitle}</h2>
-        </div>
+        </motion.div>
 
         <div className="devices-grid">
-          {/* Mobile Card */}
-          <article className="device-card">
+          <motion.article
+            className="device-card spotlight-card"
+            onMouseMove={handleSpotlight}
+            initial={{ opacity: 0, y: 24 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+          >
             <div className="device-preview">
-              <div className="dev-phone-mock">
+              <motion.div
+                className="dev-phone-mock"
+                whileHover={{ y: -4 }}
+                transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+              >
                 <div className="dev-phone-top">
                   <span>{clock.statusClock}</span>
                   <strong>{t.brand}</strong>
@@ -28,7 +51,7 @@ export default function DevicesSection({ t, lang, clock }) {
                   <span><Headphones size={11} /> Mochy</span>
                   <span><Compass size={11} /> {lang === 'ar' ? 'القبلة' : 'Qibla'}</span>
                 </div>
-              </div>
+              </motion.div>
             </div>
 
             <div className="device-info">
@@ -42,12 +65,22 @@ export default function DevicesSection({ t, lang, clock }) {
                 <span className="dev-badge">iPhone · {lang === 'ar' ? 'قريباً' : 'soon'}</span>
               </div>
             </div>
-          </article>
+          </motion.article>
 
-          {/* Tablet Split-View Card */}
-          <article className="device-card">
+          <motion.article
+            className="device-card spotlight-card"
+            onMouseMove={handleSpotlight}
+            initial={{ opacity: 0, y: 24 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.6, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+          >
             <div className="device-preview">
-              <div className="dev-tablet-mock">
+              <motion.div
+                className="dev-tablet-mock"
+                whileHover={{ y: -4 }}
+                transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+              >
                 <div className="dev-tablet-rail">
                   <span className="rail-dot active"><BookOpen size={12} /></span>
                   <span className="rail-dot"><Compass size={12} /></span>
@@ -64,7 +97,7 @@ export default function DevicesSection({ t, lang, clock }) {
                     <p>الم ﴿١﴾ ذَٰلِكَ الْكِتَابُ لَا رَيْبَ فِيهِ هُدًى لِّلْمُتَّقِينَ ﴿٢﴾</p>
                   </div>
                 </div>
-              </div>
+              </motion.div>
             </div>
 
             <div className="device-info">
@@ -79,7 +112,7 @@ export default function DevicesSection({ t, lang, clock }) {
                 <span className="dev-badge is-live">{lang === 'ar' ? 'مصحف صفحتين' : '2-Page Mushaf'}</span>
               </div>
             </div>
-          </article>
+          </motion.article>
         </div>
       </div>
     </section>

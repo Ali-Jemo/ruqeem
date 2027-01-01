@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { motion, useScroll, useSpring } from 'framer-motion';
+import { MotionConfig, motion, useScroll, useSpring } from 'framer-motion';
 import { APP_ASSETS } from './data/assets';
 import { I18N } from './data/content';
 import { useLivePrayerClock } from './hooks/useLivePrayerClock';
@@ -43,7 +43,7 @@ export default function App() {
   }, []);
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       <div className="scroll-progress" aria-hidden="true">
         <motion.div className="scroll-progress-bar" style={{ scaleX }} />
       </div>
@@ -87,6 +87,6 @@ export default function App() {
 
         <FinalCtaFooter t={t} lang={lang} />
       </main>
-    </>
+    </MotionConfig>
   );
 }

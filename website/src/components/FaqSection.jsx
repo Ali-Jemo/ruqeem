@@ -8,15 +8,28 @@ export default function FaqSection({ t }) {
   return (
     <section className="section" id="faq">
       <div className="container faq-container">
-        <div className="section-head-center">
+        <motion.div
+          className="section-head-center"
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.3 }}
+          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+        >
           <h2>{t.faqTitle}</h2>
-        </div>
+        </motion.div>
 
         <div className="faq-list">
           {t.faqs.map((item, idx) => {
             const isOpen = openIdx === idx;
             return (
-              <div key={item.q} className={`faq-item ${isOpen ? 'is-open' : ''}`}>
+              <motion.div
+                key={item.q}
+                className={`faq-item ${isOpen ? 'is-open' : ''}`}
+                initial={{ opacity: 0, y: 14 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.45, delay: idx * 0.05, ease: [0.16, 1, 0.3, 1] }}
+              >
                 <button
                   type="button"
                   className="faq-trigger"
@@ -32,14 +45,14 @@ export default function FaqSection({ t }) {
                       initial={{ height: 0, opacity: 0 }}
                       animate={{ height: 'auto', opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                      transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
                       className="faq-body-wrap"
                     >
                       <p className="faq-body">{item.a}</p>
                     </motion.div>
                   )}
                 </AnimatePresence>
-              </div>
+              </motion.div>
             );
           })}
         </div>

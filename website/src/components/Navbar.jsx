@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Menu, Moon, Sparkles, Sun, X } from 'lucide-react';
 import { APP_ASSETS } from '../data/assets';
 import { LINKS } from '../data/content';
@@ -14,7 +15,15 @@ export default function Navbar({
   onSelectMode,
 }) {
   const [activeId, setActiveId] = useState('');
+  const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 18);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     const sections = document.querySelectorAll('section[id]');
@@ -43,7 +52,7 @@ export default function Navbar({
   };
 
   return (
-    <header className="nav-shell">
+    <header className={`nav-shell ${scrolled ? 'is-scrolled' : ''}`}>
       <nav className="nav-inner" aria-label="Main navigation">
         <a className="nav-brand" href="#raqeem-top">
           <img src={APP_ASSETS.icon} alt="Raqeem icon" className="nav-logo" />
@@ -51,20 +60,31 @@ export default function Navbar({
         </a>
 
         <ul className="nav-links">
-          {links.map((item) => (
-            <li key={item.id}>
-              <a
-                href={`#${item.id}`}
-                className={activeId === item.id ? 'active' : ''}
-              >
-                {item.label}
-              </a>
-            </li>
-          ))}
+          {links.map((item) => {
+            const isActive = activeId === item.id;
+            return (
+              <li key={item.id} className="nav-link-item">
+                <a
+                  href={`#${item.id}`}
+                  className={isActive ? 'active' : ''}
+                >
+                  {item.label}
+                  {isActive && (
+                    <motion.span
+                      layoutId="nav-active-dot"
+                      className="nav-active-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    />
+                  )}
+                </a>
+              </li>
+            );
+          })}
         </ul>
 
         <div className="nav-actions">
-          <button
+          <motion.button
+            whileTap={{ scale: 0.94 }}
             type="button"
             className="nav-icon-btn"
             onClick={cycleMode}
@@ -79,15 +99,25 @@ export default function Navbar({
               <Moon size={15} />
             )}
             <span className="nav-mode-label">{t.modeLabels[modeSelection]}</span>
-          </button>
+          </motion.button>
 
-          <button type="button" className="nav-icon-btn" onClick={onToggleLang}>
+          <motion.button
+            whileTap={{ scale: 0.94 }}
+            type="button"
+            className="nav-icon-btn"
+            onClick={onToggleLang}
+          >
             {lang === 'ar' ? 'EN' : 'عربي'}
-          </button>
+          </motion.button>
 
-          <a className="btn btn-primary btn-sm" href={LINKS.apkDirect}>
+          <motion.a
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.96 }}
+            className="btn btn-primary btn-sm"
+            href={LINKS.apkDirect}
+          >
             {t.navDownload}
-          </a>
+          </motion.a>
 
           <button
             type="button"
@@ -100,19 +130,27 @@ export default function Navbar({
         </div>
       </nav>
 
-      {mobileOpen && (
-        <div className="nav-mobile-drawer">
-          {links.map((item) => (
-            <a
-              key={item.id}
-              href={`#${item.id}`}
-              onClick={() => setMobileOpen(false)}
-            >
-              {item.label}
-            </a>
-          ))}
-        </div>
-      )}
+      <AnimatePresence>
+        {mobileOpen && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+            className="nav-mobile-drawer"
+          >
+            {links.map((item) => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                onClick={() => setMobileOpen(false)}
+              >
+                {item.label}
+              </a>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

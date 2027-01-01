@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion';
 import { Download, GitBranch } from 'lucide-react';
 import { APP_ASSETS } from '../data/assets';
 import { LINKS } from '../data/content';
@@ -6,15 +7,29 @@ export default function FinalCtaFooter({ t, lang }) {
   return (
     <>
       <section className="section cta-section" id="download">
-        <div className="container cta-box">
+        <motion.div
+          className="container cta-box"
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.25 }}
+          transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+        >
           <h2>{t.ctaTitle}</h2>
           <p>{t.ctaSubtitle}</p>
           <div className="cta-actions">
-            <a className="btn btn-primary btn-lg" href={LINKS.apkDirect}>
+            <motion.a
+              whileHover={{ y: -2, scale: 1.015 }}
+              whileTap={{ scale: 0.97 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 24 }}
+              className="btn btn-primary btn-lg btn-shimmer"
+              href={LINKS.apkDirect}
+            >
               <Download size={18} />
               <span>{t.ctaPrimary}</span>
-            </a>
-            <a
+            </motion.a>
+            <motion.a
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.97 }}
               className="btn btn-ghost btn-lg"
               href={LINKS.sourceRepo}
               target="_blank"
@@ -22,7 +37,7 @@ export default function FinalCtaFooter({ t, lang }) {
             >
               <GitBranch size={17} />
               <span>{t.ctaSecondary}</span>
-            </a>
+            </motion.a>
           </div>
           <div className="cta-platforms">
             {t.platforms.map((p) => (
@@ -31,7 +46,7 @@ export default function FinalCtaFooter({ t, lang }) {
               </span>
             ))}
           </div>
-        </div>
+        </motion.div>
       </section>
 
       <footer className="site-footer">

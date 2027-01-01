@@ -1,5 +1,12 @@
+import { motion } from 'framer-motion';
 import { Bell, BookOpen, Check, Search, Sparkles } from 'lucide-react';
 import { THEMES } from '../data/themes';
+
+function handleSpotlight(e) {
+  const rect = e.currentTarget.getBoundingClientRect();
+  e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+  e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
+}
 
 export default function HighlightsGrid({
   t,
@@ -27,16 +34,33 @@ export default function HighlightsGrid({
           ['97', 'Vocalized Adhkar'],
         ];
 
+  const cardMotion = (idx) => ({
+    initial: { opacity: 0, y: 24 },
+    whileInView: { opacity: 1, y: 0 },
+    viewport: { once: true, amount: 0.2 },
+    transition: { duration: 0.58, delay: idx * 0.08, ease: [0.16, 1, 0.3, 1] },
+  });
+
   return (
     <section className="section" id="highlights">
       <div className="container">
-        <div className="section-head-center">
+        <motion.div
+          className="section-head-center"
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.3 }}
+          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+        >
           <h2>{t.highlightsTitle}</h2>
-        </div>
+        </motion.div>
 
         <div className="highlights-grid">
           {/* Card 1: Offline Library */}
-          <article className="hl-card">
+          <motion.article
+            className="hl-card spotlight-card"
+            onMouseMove={handleSpotlight}
+            {...cardMotion(0)}
+          >
             <div className="hl-copy">
               <h3>{offlineCard.title}</h3>
               <p>{offlineCard.desc}</p>
@@ -55,10 +79,14 @@ export default function HighlightsGrid({
                 <span>{lang === 'ar' ? 'حزمة محلية مضغوطة 516 KB · تعمل 100% بدون نت' : 'Compressed 516 KB local pack · 100% Offline'}</span>
               </div>
             </div>
-          </article>
+          </motion.article>
 
-          {/* Card 2: Background Adhan Notification Shade (Netron-inspired) */}
-          <article className="hl-card">
+          {/* Card 2: Background Adhan Notification Shade */}
+          <motion.article
+            className="hl-card spotlight-card"
+            onMouseMove={handleSpotlight}
+            {...cardMotion(1)}
+          >
             <div className="hl-copy">
               <h3>{adhanCard.title}</h3>
               <p>{adhanCard.desc}</p>
@@ -68,6 +96,7 @@ export default function HighlightsGrid({
                 <div className="notif-card is-primary">
                   <div className="notif-meta">
                     <span className="notif-app">
+                      <span className="live-pulse-dot" />
                       <Bell size={12} /> {t.brand} · {lang === 'ar' ? 'يعمل في الخلفية' : 'Running'}
                     </span>
                     <small>{clock.statusClock}</small>
@@ -96,10 +125,14 @@ export default function HighlightsGrid({
                 </div>
               </div>
             </div>
-          </article>
+          </motion.article>
 
           {/* Card 3: Smart Dua Reader */}
-          <article className="hl-card">
+          <motion.article
+            className="hl-card spotlight-card"
+            onMouseMove={handleSpotlight}
+            {...cardMotion(2)}
+          >
             <div className="hl-copy">
               <h3>{readerCard.title}</h3>
               <p>{readerCard.desc}</p>
@@ -115,17 +148,21 @@ export default function HighlightsGrid({
                   </span>
                 </div>
                 <div className="mini-reader-progress">
-                  <div className="mini-reader-progress-fill" />
+                  <div className="mini-reader-progress-fill is-animated" />
                 </div>
                 <p className="mini-reader-arabic">
                   اللَّهُمَّ إِنِّي أَسْأَلُكَ بِرَحْمَتِكَ الَّتِي وَسِعَتْ كُلَّ شَيْءٍ، وَبِقُوَّتِكَ الَّتِي قَهَرْتَ بِهَا كُلَّ شَيْءٍ، وَخَضَعَ لَهَا كُلُّ شَيْءٍ...
                 </p>
               </div>
             </div>
-          </article>
+          </motion.article>
 
           {/* Card 4: Live 12-Theme & Mode Studio */}
-          <article className="hl-card">
+          <motion.article
+            className="hl-card spotlight-card"
+            onMouseMove={handleSpotlight}
+            {...cardMotion(3)}
+          >
             <div className="hl-copy">
               <h3>{themesCard.title}</h3>
               <p>{themesCard.desc}</p>
@@ -134,22 +171,25 @@ export default function HighlightsGrid({
               <div className="mini-studio">
                 <div className="mini-mode-row">
                   {(['auto', 'light', 'dark', 'amoled']).map((m) => (
-                    <button
+                    <motion.button
                       key={m}
+                      whileTap={{ scale: 0.94 }}
                       type="button"
                       className={`mini-mode-pill ${modeSelection === m ? 'active' : ''}`}
                       onClick={() => setModeSelection(m)}
                     >
                       {t.modeLabels[m]}
-                    </button>
+                    </motion.button>
                   ))}
                 </div>
                 <div className="mini-swatches">
                   {THEMES.map((th) => {
                     const active = th.id === themeId;
                     return (
-                      <button
+                      <motion.button
                         key={th.id}
+                        whileHover={{ y: -1 }}
+                        whileTap={{ scale: 0.94 }}
                         type="button"
                         className={`mini-swatch ${active ? 'active' : ''}`}
                         onClick={() => setThemeId(th.id)}
@@ -162,7 +202,7 @@ export default function HighlightsGrid({
                         <span className="mini-swatch-name">
                           {lang === 'ar' ? th.nameAr.split(' ')[0] : th.nameEn}
                         </span>
-                      </button>
+                      </motion.button>
                     );
                   })}
                 </div>
@@ -172,7 +212,7 @@ export default function HighlightsGrid({
                 </div>
               </div>
             </div>
-          </article>
+          </motion.article>
         </div>
       </div>
     </section>
