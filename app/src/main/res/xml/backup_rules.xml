@@ -2,7 +2,4 @@
 <full-backup-content>
     <include domain="database" path="raqeem_database" />
     <include domain="file" path="datastore/" />
-    <exclude domain="file" path="offline_audio/" />
-    <exclude domain="file" path="adhan_cache/" />
-    <exclude domain="sharedpref" path="raqeem_widget_guard.xml" />
 </full-backup-content>
