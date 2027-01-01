@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bell, BookOpen, ChevronLeft, ChevronRight, Search, Sliders } from 'lucide-react';
+import { Bell, BookOpen, ChevronLeft, ChevronRight, Search, Sliders, X } from 'lucide-react';
 import { APP_ASSETS } from '../data/assets';
 import { EQ_PRESETS, MUSHAF_SPREADS } from '../data/content';
 
@@ -10,9 +10,18 @@ function spotlight(e) {
   e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`);
 }
 
+const ARTWORK_ITEMS = [
+  { src: APP_ASSETS.sanctuary, titleAr: 'واجهة الحرم والمواقيت', titleEn: 'Sanctuary & Prayer Backdrop' },
+  { src: APP_ASSETS.quran,     titleAr: 'خلفية المصحف الشريف',  titleEn: 'Uthmani Mushaf Artwork' },
+  { src: APP_ASSETS.najaf,     titleAr: 'النجف الأشرف',          titleEn: 'Najaf Al-Ashraf' },
+  { src: APP_ASSETS.abbas,     titleAr: 'كربلاء — زيارة العباس', titleEn: 'Karbala Sanctuary' },
+  { src: APP_ASSETS.arbaeen,   titleAr: 'دليل الزائر والأربعين',  titleEn: 'Visitor & Arbaeen Guide' },
+];
+
 export default function BentoExperience({ t, lang, clock }) {
   const [eqIdx, setEqIdx] = useState(1);
   const [spreadIdx, setSpreadIdx] = useState(0);
+  const [lightbox, setLightbox] = useState(null);
   const eq = EQ_PRESETS[eqIdx];
   const spread = MUSHAF_SPREADS[spreadIdx];
 
@@ -128,7 +137,7 @@ export default function BentoExperience({ t, lang, clock }) {
             </div>
           </motion.article>
 
-          {/* Medium Card 2: Smart Dua Reader + Real Artwork */}
+          {/* Medium Card 2: Smart Dua Reader */}
           <motion.article
             className="ob-bento-card ob-spot"
             onPointerMove={spotlight}
@@ -206,20 +215,56 @@ export default function BentoExperience({ t, lang, clock }) {
           </motion.article>
         </div>
 
-        {/* Real App Artwork Strip */}
+        {/* Clickable Real App Artwork Strip with Lightbox */}
         <div className="ob-art-strip">
-          {[APP_ASSETS.sanctuary, APP_ASSETS.quran, APP_ASSETS.najaf, APP_ASSETS.abbas, APP_ASSETS.arbaeen].map((src, i) => (
-            <motion.div
-              key={i}
+          {ARTWORK_ITEMS.map((item) => (
+            <motion.button
+              key={item.titleEn}
+              type="button"
               className="ob-art-tile"
               whileHover={{ y: -4, scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
               transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+              onClick={() => setLightbox(item)}
             >
-              <img src={src} alt="Raqeem app artwork" loading="lazy" />
-            </motion.div>
+              <img src={item.src} alt={lang === 'ar' ? item.titleAr : item.titleEn} loading="lazy" />
+              <span className="ob-art-cap">{lang === 'ar' ? item.titleAr : item.titleEn}</span>
+            </motion.button>
           ))}
         </div>
       </div>
+
+      <AnimatePresence>
+        {lightbox && (
+          <motion.div
+            className="ob-lightbox"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setLightbox(null)}
+          >
+            <motion.div
+              className="ob-lightbox-inner"
+              initial={{ scale: 0.92, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.92, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                className="ob-lightbox-close"
+                onClick={() => setLightbox(null)}
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+              <img src={lightbox.src} alt={lang === 'ar' ? lightbox.titleAr : lightbox.titleEn} />
+              <p>{lang === 'ar' ? lightbox.titleAr : lightbox.titleEn}</p>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }

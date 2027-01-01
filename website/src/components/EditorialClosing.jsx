@@ -1,11 +1,28 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, ChevronDown, Download, GitBranch, Minus } from 'lucide-react';
+import { Check, ChevronDown, Copy, Download, GitBranch, Minus, Terminal } from 'lucide-react';
 import { APP_ASSETS } from '../data/assets';
 import { COMPARISON_ROWS, LINKS } from '../data/content';
 
+const TIMELINE = [
+  { tag: 'v1.6.0', labelAr: 'المكتبة الكاملة + Liquid Glass v3', labelEn: 'Full Library + Liquid Glass v3', url: 'https://github.com/Ali-Jemo/raqeem-releases/releases/tag/v1.6.0', latest: true },
+  { tag: 'v1.5.1', labelAr: 'تباين الليلي و AMOLED', labelEn: 'Dark & AMOLED Contrast', url: 'https://github.com/Ali-Jemo/raqeem-releases/releases/tag/v1.5.1' },
+  { tag: 'v1.5.0', labelAr: 'توازن لوني + 5 تشكيلات', labelEn: 'Eye-Comfort Palettes', url: 'https://github.com/Ali-Jemo/raqeem-releases/releases/tag/v1.5.0' },
+  { tag: 'v1.3.0', labelAr: 'مصحف صفحتين للتابلت + DSP', labelEn: 'Tablet Split-View + DSP', url: 'https://github.com/Ali-Jemo/raqeem-releases/releases/tag/v1.3.0' },
+];
+
 export default function EditorialClosing({ t, lang }) {
   const [openFaq, setOpenFaq] = useState(0);
+  const [copied, setCopied] = useState(false);
+
+  const copyClone = () => {
+    const cmd = 'git clone https://github.com/Ali-Jemo/ruqeem.git';
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(cmd).catch(() => {});
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
 
   return (
     <>
@@ -88,7 +105,7 @@ export default function EditorialClosing({ t, lang }) {
         </div>
       </section>
 
-      {/* Final CTA */}
+      {/* Final CTA + Release Timeline + 1-Click Clone */}
       <section className="ob-section ob-final-cta" id="download">
         <div className="ob-container ob-final-inner">
           <h2>{t.ctaTitle}</h2>
@@ -113,6 +130,32 @@ export default function EditorialClosing({ t, lang }) {
               <span>{t.heroSecondaryCta}</span>
             </a>
           </div>
+
+          {/* Release Timeline Strip */}
+          <div className="ob-timeline">
+            {TIMELINE.map((r) => (
+              <a
+                key={r.tag}
+                href={r.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`ob-rel-chip ${r.latest ? 'is-latest' : ''}`}
+              >
+                <strong className="ob-mono">{r.tag}</strong>
+                <span>{lang === 'ar' ? r.labelAr : r.labelEn}</span>
+              </a>
+            ))}
+          </div>
+
+          {/* 1-Click Developer Clone Bar */}
+          <div className="ob-clone-bar">
+            <Terminal size={14} />
+            <code className="ob-mono">git clone https://github.com/Ali-Jemo/ruqeem.git</code>
+            <button type="button" className="ob-copy-btn" onClick={copyClone}>
+              {copied ? <Check size={13} /> : <Copy size={13} />}
+              <span>{copied ? (lang === 'ar' ? 'تم النسخ' : 'Copied') : (lang === 'ar' ? 'نسخ' : 'Copy')}</span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -130,6 +173,7 @@ export default function EditorialClosing({ t, lang }) {
             <h4>{lang === 'ar' ? 'التطبيق' : 'App'}</h4>
             <a href="#features">{t.navFeatures}</a>
             <a href="#bento">{t.navBento}</a>
+            <a href="#engine">Liquid Glass v3</a>
             <a href="#compare">{t.navCompare}</a>
           </div>
           <div className="ob-fcol">

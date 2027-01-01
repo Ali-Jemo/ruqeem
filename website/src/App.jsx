@@ -8,6 +8,7 @@ import Navbar from './components/Navbar';
 import HeroStage from './components/HeroStage';
 import InteractiveShowcase from './components/InteractiveShowcase';
 import BentoExperience from './components/BentoExperience';
+import EngineLab from './components/EngineLab';
 import EditorialClosing from './components/EditorialClosing';
 
 export default function App() {
@@ -50,7 +51,13 @@ export default function App() {
       />
 
       <main>
-        <HeroStage t={t} lang={lang} clock={clock} mode={theme.mode} />
+        <HeroStage
+          t={t}
+          lang={lang}
+          clock={clock}
+          mode={theme.mode}
+          accentColor={theme.activeAccent.color}
+        />
         <InteractiveShowcase
           t={t}
           lang={lang}
@@ -58,6 +65,12 @@ export default function App() {
           onCycleAccent={theme.cycleAccent}
         />
         <BentoExperience t={t} lang={lang} clock={clock} />
+        <EngineLab
+          lang={lang}
+          accents={theme.accents}
+          accentId={theme.accentId}
+          setAccentId={theme.setAccentId}
+        />
         <EditorialClosing t={t} lang={lang} />
       </main>
     </MotionConfig>
